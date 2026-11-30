@@ -6,7 +6,7 @@ import pytest
 
 from review_memo import (
     MAX_MEMO_LENGTH, MemoError,
-    create_memo, describe_processing, edit_memo, memos_for_case,
+    can_write_memo, create_memo, describe_processing, edit_memo, memos_for_case,
 )
 from review_status import ADMIN, ASSIGNED, COMPLETED, IN_REVIEW, REVIEWER
 
@@ -36,6 +36,7 @@ def test_create_memo_basic():
     assert m["text"] == "좌심실 윤곽 확인"  # 앞뒤 공백 제거
     assert m["by"] == "rev1" and m["case_id"] == "SC-001"
     assert m["processing"] is None and m["edits"] == []
+    assert m["after_completion"] is False
 
 
 def test_create_memo_with_processing_record():
@@ -54,7 +55,7 @@ def test_processing_params_are_copied():
 
 @pytest.mark.parametrize("case, uid, role", [
     (make_case(status=ASSIGNED), "rev1", REVIEWER),   # 검토 시작 전
-    (make_case(status=COMPLETED), "rev1", REVIEWER),  # 완료 후
+    (make_case(status=COMPLETED), "rev2", REVIEWER),  # 완료 후라도 다른 검토자
     (make_case(), "rev2", REVIEWER),                  # 다른 검토자
     (make_case(), "admin1", ADMIN),                   # 관리자
 ])
@@ -86,7 +87,8 @@ def test_edit_keeps_history():
     m = create_memo(case, "rev1", REVIEWER, "첫 메모", now=T1)
     m2 = edit_memo(case, m, "rev1", REVIEWER, "고친 메모", now=T2)
     assert m2["text"] == "고친 메모"
-    assert m2["edits"] == [{"old_text": "첫 메모", "by": "rev1", "at": T2.isoformat()}]
+    assert m2["edits"] == [{"old_text": "첫 메모", "by": "rev1", "at": T2.isoformat(),
+                            "after_completion": False}]
     assert m["text"] == "첫 메모" and m["edits"] == []  # 원본은 그대로
 
 
@@ -103,8 +105,8 @@ def test_edit_rejected_cases():
     m = create_memo(case, "rev1", REVIEWER, "메모")
     with pytest.raises(MemoError, match="작성자"):
         edit_memo(make_case(assignee="rev2"), m, "rev2", REVIEWER, "남이 수정")
-    with pytest.raises(MemoError, match="수정할 수 없습니다"):
-        edit_memo(make_case(status=COMPLETED), m, "rev1", REVIEWER, "완료 후 수정")
+    with pytest.raises(MemoError, match="수정할 수 있습니다"):
+        edit_memo(make_case(status=ASSIGNED), m, "rev1", REVIEWER, "검토 시작 전 수정")
     with pytest.raises(MemoError, match="변경된 내용"):
         edit_memo(case, m, "rev1", REVIEWER, "메모")
     with pytest.raises(MemoError, match="이 케이스"):
@@ -126,3 +128,24 @@ def test_memos_for_case_sorted():
     other = create_memo(make_case(case_id="SC-002"), "rev1", REVIEWER, "다른", now=T1)
     result = memos_for_case([late, other, early], "SC-001")
     assert [m["text"] for m in result] == ["먼저", "나중"]
+
+
+# ── 완료 후 추가·수정 (허락 없이 가능, 기록에 표시) ─────────
+def test_add_memo_after_completion_is_flagged():
+    m = create_memo(make_case(status=COMPLETED), "rev1", REVIEWER, "다시 보니 추가 소견")
+    assert m["after_completion"] is True
+
+
+def test_edit_after_completion_is_flagged():
+    m = create_memo(make_case(), "rev1", REVIEWER, "처음 소견")
+    m2 = edit_memo(make_case(status=COMPLETED), m, "rev1", REVIEWER, "완료 후 고친 소견")
+    assert m2["text"] == "완료 후 고친 소견"
+    assert m2["edits"][-1]["after_completion"] is True and m2["edits"][-1]["old_text"] == "처음 소견"
+
+
+def test_can_write_memo_rules():
+    assert can_write_memo(make_case(), "rev1", REVIEWER)
+    assert can_write_memo(make_case(status=COMPLETED), "rev1", REVIEWER)
+    assert not can_write_memo(make_case(status=COMPLETED), "rev2", REVIEWER)
+    assert not can_write_memo(make_case(status=COMPLETED), "admin1", ADMIN)
+    assert not can_write_memo(make_case(status=ASSIGNED), "rev1", REVIEWER)
