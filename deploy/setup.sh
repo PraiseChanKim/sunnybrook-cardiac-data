@@ -7,8 +7,8 @@ APP_DIR="$(cd "$(dirname "$0")/.." && pwd)"
 PORT="${PORT:-3000}" # 앱이 사용하는 서버 포트. 바꾸려면 PORT=번호 bash deploy/setup.sh
 cd "$APP_DIR"
 
-if ! python3 -c 'import sys; sys.exit(sys.version_info < (3, 11))'; then
-    echo "Python 3.11 이상이 필요합니다. Ubuntu 24.04 인스턴스를 사용하세요."
+if ! python3 -c 'import sys; sys.exit(sys.version_info < (3, 12))'; then
+    echo "Python 3.12 이상이 필요합니다. Ubuntu 24.04 인스턴스를 사용하세요."
     exit 1
 fi
 

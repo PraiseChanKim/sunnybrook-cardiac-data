@@ -5,6 +5,8 @@
 > 교육용이며 실제 의료 진단용이 아닙니다.
 
 ## 빠른 시작
+**Python 3.12 이상**이 필요합니다. 라이브러리 버전은 `requirements.txt`에 고정되어 있으며, 바꿀 때는 테스트를 통과시킨 뒤 팀에 알립니다.
+
 ```bash
 python3 -m venv .venv
 source .venv/bin/activate
