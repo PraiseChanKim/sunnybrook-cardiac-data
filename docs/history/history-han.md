@@ -41,6 +41,19 @@
 - `.streamlit/secrets.toml.example` 추가 (설정 형식 공유, 실제 키는 커밋하지 않음)
 - `tests/test_firebase_client.py`: 설정 오류 2건, Firestore 쓰기·읽기·삭제 연결 테스트 1건 작성, 3개 통과
 - `requirements.txt`에 `firebase-admin`, `requests`, `pytest` 추가
+- 관련 PR: #18
+
+## 2026-11-26
+
+**2026-11-26 | 팀원 han**
+
+**Firebase 이메일/비밀번호 로그인·로그아웃**
+
+- `src/backend/auth.py`: Firebase Authentication REST API로 로그인, 세션에 사용자 저장·조회·삭제(로그아웃)
+- 빈 입력 검사, Firebase 오류 코드와 서버 연결 실패를 한국어 안내로 변환
+- `tests/test_auth.py`: 가짜 응답을 사용하는 테스트 14건 작성 (입력 검사, 오류 변환, 로그인·로그아웃 상태)
+- `app.py` 로그인 화면 연결은 추후 작업
+- 커밋: bf85a97
 - 관련 PR: 추후 수정
 
 ## 작성 규칙
