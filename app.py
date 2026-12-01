@@ -19,6 +19,7 @@ from src.imaging.image_processing import (
     apply_gaussian_blur,
     apply_canny,
 )
+from src.ui.auth_view import pages_for, render_account, require_login
 
 st.set_page_config(
     page_title="Sunnybrook Cardiac PACS",
@@ -313,6 +314,13 @@ def show_roi_comparison(before, after, algorithm, title):
 
 
 # ------------------------------------------
+# Login
+# ------------------------------------------
+
+# 로그인하지 않았거나 역할이 없으면 여기서 실행이 멈춥니다.
+user, role = require_login()
+
+# ------------------------------------------
 # Sidebar
 # ------------------------------------------
 
@@ -322,17 +330,12 @@ st.sidebar.divider()
 
 page = st.sidebar.radio(
     "메뉴",
-    [
-        "대시보드",
-        "MRI 뷰어",
-        "케이스 관리",
-        "검토 관리",
-        "사용자 관리",
-    ],
+    pages_for(role),
     index=1,
 )
 
 st.sidebar.divider()
+render_account(user, role)
 st.sidebar.caption("교육 및 연구용 시스템")
 st.sidebar.caption("실제 의료 진단용이 아닙니다.")
 
