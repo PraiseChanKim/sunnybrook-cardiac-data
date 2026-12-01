@@ -1,0 +1,14 @@
+[Unit]
+Description=Sunnybrook Cardiac PACS (Streamlit)
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+User=__USER__
+WorkingDirectory=__APP_DIR__
+ExecStart="__APP_DIR__/venv/bin/streamlit" run app.py --server.address 0.0.0.0 --server.port __PORT__ --server.headless true --browser.gatherUsageStats false
+Restart=always
+RestartSec=5
+
+[Install]
+WantedBy=multi-user.target
