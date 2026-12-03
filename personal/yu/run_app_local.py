@@ -44,6 +44,11 @@ class TestUser:
 
 
 def fake_require_login():
+    # app.py가 화면 설정(넓은 화면)을 마친 뒤 호출되므로 여기서 사이드바를 그린다
+    st.sidebar.warning("로컬 테스트 모드: 로그인·서버 역할 확인을 흉내 냅니다.")
+    if st.sidebar.button("🧹 검토 기록 초기화"):
+        review_page._shared_store.clear()
+        seed_test_cases()
     label = st.sidebar.selectbox("🧪 테스트 사용자 (로그인 흉내)", list(TEST_USERS),
                                  index=1, key="local_test_user")  # 기본: rev1 (검토 담당)
     uid, role = TEST_USERS[label]
@@ -59,8 +64,6 @@ auth_view.require_login = fake_require_login
 review_page.check_role = fake_check_role
 review_page.list_reviewers = lambda: ["rev1", "rev2"]
 
-st.set_page_config = lambda *a, **k: None  # app.py의 set_page_config 중복 호출 방지
-st.sidebar.warning("로컬 테스트 모드: 로그인·서버 역할 확인을 흉내 냅니다.")
 
 
 
@@ -84,8 +87,5 @@ def seed_test_cases():
 
 
 seed_test_cases()
-if st.sidebar.button("🧹 검토 기록 초기화"):
-    review_page._shared_store.clear()
-    st.rerun()
 
 runpy.run_path(str(ROOT / "app.py"), run_name="__main__")
