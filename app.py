@@ -20,6 +20,7 @@ from src.imaging.image_processing import (
     apply_canny,
 )
 from src.ui.auth_view import pages_for, render_account, require_login
+from src.review.review_page import render_review_page, render_review_panel
 
 st.set_page_config(
     page_title="Sunnybrook Cardiac PACS",
@@ -564,6 +565,9 @@ elif page == "MRI 뷰어":
 
         st.divider()
 
+        # 영상을 보면서 바로 검토 상태·메모를 남기는 패널 (C 담당 검토 기능)
+        render_review_panel(selected_case.name, selected_file.stem, algorithm, params, user, role)
+
     # Load and process the selected MRI
     try:
         original, metadata = load_dicom(selected_file)
@@ -1036,7 +1040,7 @@ elif page == "케이스 관리":
 
 elif page == "검토 관리":
     st.header("Review Management")
-    st.info("C 담당 검토 기능을 연결할 예정입니다.")
+    render_review_page(cases, user, role)
 
 elif page == "사용자 관리":
     st.header("User Management")
