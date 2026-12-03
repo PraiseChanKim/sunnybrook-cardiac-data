@@ -46,6 +46,15 @@
 - `tests/test_review_page.py` 화면 통합 테스트 5개, `tests/test_review_report.py` 7개 작성, 전체 통과
 - 관련 Issue: #36
 
+**2026-12-03 | 팀원 yusin**
+
+**로컬 테스트 실행 도구**
+
+- `personal/yu/run_app_local.py` 추가: Firebase 로그인 없이 팀 `app.py`를 내 컴퓨터에서 실행
+- 사이드바에서 테스트 사용자(admin/reviewer/registrar)를 바꿔 역할별 메뉴·검토 흐름 확인
+- 시작 시 케이스 5개를 rev1에게 배정해 검토자 화면부터 바로 확인, 검토 기록 초기화 버튼
+- 로그인·서버 역할 재확인만 흉내 내고 `app.py`와 배포 서버에는 영향 없음 (테스트 전용)
+
 ---
 
 ## 작성 규칙
