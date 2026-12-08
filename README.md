@@ -75,7 +75,7 @@ cp .streamlit/secrets.toml.example .streamlit/secrets.toml
 ```toml
 [gemini]
 api_key = "발급받은 키"
-model = "gemini-3.1-flash-lite"
+model = "gemini-3.5-flash-lite"
 ```
 
 무료 등급은 보낸 영상과 답변이 Google 서비스 개선에 쓰일 수 있으므로 공개 데이터만 보냅니다. 의견은 교육용 참고이며 진단이 아닙니다.

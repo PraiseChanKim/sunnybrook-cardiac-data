@@ -19,7 +19,7 @@ SECRETS_PATH = Path(__file__).resolve().parents[2] / ".streamlit" / "secrets.tom
 API_URL = "https://generativelanguage.googleapis.com/v1beta/interactions"
 
 MAX_ATTEMPTS = 3
-TIMEOUT_SECONDS = 60
+TIMEOUT_SECONDS = 30
 MAX_IMAGE_BYTES = 10 * 1024 * 1024  # 요청 전체 제한(20MB)보다 작게 둔다 (base64로 늘어남)
 _PNG_SIGNATURE = b"\x89PNG\r\n\x1a\n"
 
@@ -50,10 +50,15 @@ RESPONSE_SCHEMA = {
 
 # 요청 문구는 초안이다. 팀에서 물을 내용을 정하면 바꾼다.
 DEFAULT_INSTRUCTION = (
-    "심장 MRI의 같은 단면에 대한 영상과 분할 결과 수치입니다. "
-    "AI 분할과 알고리즘 분할이 어디서 얼마나 다른지 비교하고, "
-    "검토자가 확인할 점을 한국어로 정리하세요. "
-    "질병이나 정상 여부는 판단하지 말고, 알 수 없는 것은 unknown으로 두세요."
+    "심장 MRI의 같은 단면에서 AI 분할과 알고리즘 분할을 비교한 영상과 수치입니다. "
+    "당신의 역할은 이미 계산된 결과를 해석하고 짧은 코멘트를 남기는 것입니다. 한국어로 답하세요.\n"
+    "- 직접 분할하거나 수치를 새로 계산하지 말고, 주어진 수치만 인용하세요.\n"
+    "- 수치를 나열하지 말고 뜻을 설명하세요. 어느 쪽이 더 넓게 잡았는지, "
+    "차이가 한 방향에 몰려 있는지, 겹친 영상에서 어느 위치가 다른지 쓰세요.\n"
+    "- check_points는 검토자가 영상에서 실제로 살펴볼 위치나 항목으로 쓰세요.\n"
+    "- summary는 2문장 이내, comment는 부위마다 1~2문장, check_points는 3개 이내로 쓰세요.\n"
+    "- 수치가 주어진 부위만 structures에 넣으세요.\n"
+    "- 질병이나 정상 여부는 판단하지 말고, 영상에서 확인할 수 없는 것은 추측하지 마세요."
 )
 
 
