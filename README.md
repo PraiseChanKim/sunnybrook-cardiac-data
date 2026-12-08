@@ -67,7 +67,7 @@ cp .streamlit/secrets.toml.example .streamlit/secrets.toml
 | `reviewer` | 검토 담당자 | 대시보드, MRI 뷰어, 검토 관리 |
 | `admin` | 관리 담당자 | 전체 메뉴 (사용자 관리 포함) |
 
-역할이 없는 계정은 로그인해도 화면을 사용할 수 없습니다. 케이스 관리, 검토 관리, 사용자 관리 화면은 아직 안내 문구만 있습니다.
+역할이 없는 계정은 로그인해도 화면을 사용할 수 없습니다. 케이스 관리와 사용자 관리 화면은 아직 안내 문구만 있습니다. 검토 관리의 상태·메모·이력은 지금은 서버 메모리에 저장되어 서버를 다시 시작하면 초기화됩니다.
 
 ## LLM 참고 의견 설정
 분할 결과 비교 의견은 Google AI Studio API를 사용합니다. AI Studio에서 키를 발급받아 `secrets.toml`의 `[gemini]`에 **따옴표로 감싸** 넣습니다.
@@ -77,6 +77,8 @@ cp .streamlit/secrets.toml.example .streamlit/secrets.toml
 api_key = "발급받은 키"
 model = "gemini-3.5-flash-lite"
 ```
+
+분할 비교·저장·의견 요청 함수는 `src/backend/`의 `comparison.py`, `analysis.py`, `llm.py`에 있으며 아직 화면에 연결되지 않았습니다.
 
 무료 등급은 보낸 영상과 답변이 Google 서비스 개선에 쓰일 수 있으므로 공개 데이터만 보냅니다. 의견은 교육용 참고이며 진단이 아닙니다.
 
@@ -111,8 +113,8 @@ JCloud 서버에 설치하고 항상 실행되게 하는 방법은 [docs/deploy.
 
 ## 폴더 구조
 - `app.py`: 앱 진입점
-- `src/`: 공통 모듈 (`imaging` 영상처리, `backend` 로그인·역할, `ui` 로그인 화면, `review`)
+- `src/`: 공통 모듈 (`imaging` 영상처리, `backend` 로그인·역할·케이스·분할 비교·LLM 의견, `ui` 로그인 화면, `review` 검토 화면·메모·상태)
 - `tests/`: 공통 모듈 테스트
 - `deploy/`: 배포 스크립트
-- `personal/`: 팀원별 개인 작업 폴더 (`personal/yu`에 검토 상태·메모 함수)
+- `personal/`: 팀원별 개인 작업 폴더
 - `docs/`: 프로젝트 기준과 문서
