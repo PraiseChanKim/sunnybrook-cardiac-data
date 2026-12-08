@@ -11,22 +11,23 @@ app.py에서 이렇게 연결합니다.
     render_review_page(cases, user, role)
 
 - user, role: src.ui.auth_view.require_login()이 돌려준 로그인 사용자와 역할
-- 상태·메모·이력은 지금은 서버 메모리의 공용 저장소에 둡니다. 로그인한 모든 사용자가 같은
-  기록을 보지만 서버를 다시 시작하면 초기화됩니다. (Firestore 저장은 후속 작업)
+- 상태·메모·이력은 Firestore에 저장합니다. (src/backend/review_store.py)
 - 화면에서 버튼을 숨기는 것과 별개로, 기록을 바꾸기 직전에 users.require_role()로
   서버에 저장된 역할을 다시 확인합니다.
 """
 
 from __future__ import annotations
 
-import threading
 import time
+import uuid
 from datetime import datetime, timedelta, timezone
 
 import streamlit as st
 
+from src.backend.review_store import Change, ReviewStore, ReviewStoreError
+
 from .review_memo import (
-    MemoError, can_write_memo, create_memo, describe_processing, edit_memo, memos_for_case,
+    MemoError, can_write_memo, describe_processing, edit_memo,
 )
 from .review_quick import QUICK_PHRASES, quick_save
 from .review_report import build_report, report_to_markdown
@@ -88,34 +89,17 @@ def list_reviewers() -> list[str]:
     return uids
 
 
-# ── 공용 저장소 (서버 메모리) ──────────────────────────
+# ── 저장소 (Firestore) ────────────────────────────────
 @st.cache_resource
-def _shared_store() -> dict:
-    return {
-        "lock": threading.Lock(),
-        "cases": {},     # case_id → {"case_id", "status", "assignee"}
-        "memos": [],
-        "history": [],
-        "names": {},     # uid → email (화면 표시용)
-        "rec_seq": 0,
-    }
-
-
-def _store() -> dict:
-    return _shared_store()
-
-
-def _get_case(case_id: str) -> dict:
-    store = _store()
-    with store["lock"]:
-        return dict(store["cases"].setdefault(
-            case_id, {"case_id": case_id, "status": RECEIVED, "assignee": None}))
+def get_store():
+    """테스트와 로컬 실행에서는 이 함수를 MemoryReviewStore를 돌려주도록 바꿔 끼운다."""
+    return ReviewStore()
 
 
 def _name(uid: str | None) -> str:
     if not uid:
         return "-"
-    return _store()["names"].get(uid, uid[:8])
+    return st.session_state.get("review_names", {}).get(uid) or uid[:8]
 
 
 def _hhmm(iso: str) -> str:
@@ -145,12 +129,8 @@ def _viewing_record(case_id: str) -> dict | None:
     v = st.session_state.get("review_viewing")
     if not v or v["case_id"] != case_id or v["algorithm"] not in ALGORITHM_KEYS:
         return None
-    store = _store()
-    with store["lock"]:
-        store["rec_seq"] += 1
-        seq = store["rec_seq"]
     return {
-        "record_id": f"proc_{seq:04d}", "case_id": case_id, "frame": v["frame"],
+        "record_id": f"proc_{uuid.uuid4().hex[:8]}", "case_id": case_id, "frame": v["frame"],
         "algorithm": ALGORITHM_KEYS[v["algorithm"]], "params": v["params"],
     }
 
@@ -166,19 +146,18 @@ def _viewing_preview(case_id: str) -> str:
 
 # ── 버튼 콜백 ────────────────────────────────────────
 def _on_action(case_id, action, uid, role):
-    store = _store()
+    assignee = st.session_state.get("review_assign_to") if action == "assign" else None
+    reason = st.session_state.get("review_reason", "")
+
+    def change(case):
+        r = apply_action(case, action, uid, role, assignee=assignee, reason=reason)
+        return Change(r.new_status, r.assignee, history=[r.history_entry])
+
     try:
         check_role(uid, *ACTION_ROLES[action])
-        with store["lock"]:
-            case = store["cases"][case_id]
-            r = apply_action(case, action, uid, role,
-                             assignee=st.session_state.get("review_assign_to")
-                             if action == "assign" else None,
-                             reason=st.session_state.get("review_reason", ""))
-            store["cases"][case_id] = {**case, "status": r.new_status, "assignee": r.assignee}
-            store["history"].append({**r.history_entry, "case_id": case_id})
+        get_store().apply(case_id, uid, change)
         _msg("success", f"{ACTION_LABELS[action]} 완료")
-    except (TransitionError, AccessDenied) as e:
+    except (TransitionError, AccessDenied, ReviewStoreError) as e:
         _msg("error", str(e))
 
 
@@ -188,33 +167,32 @@ def _on_phrase(phrase):
 
 
 def _on_save(case_id, uid, role, complete=False):
-    store = _store()
     text = st.session_state.get("review_new_memo", "")
     try:
         check_role(uid, REVIEWER)
         viewing = _viewing_record(case_id)
-        with store["lock"]:
-            r = quick_save(store["cases"][case_id], uid, role, text,
-                           viewing=viewing, complete=complete)
-            store["memos"].append(r.memo)
-            store["cases"][case_id] = {**store["cases"][case_id], **r.case}
-            store["history"].extend({**h, "case_id": case_id} for h in r.history)
+
+        def change(case):
+            r = quick_save(case, uid, role, text, viewing=viewing, complete=complete)
+            return Change(r.case["status"], r.case["assignee"], memos=[r.memo],
+                          history=r.history)
+
+        get_store().apply(case_id, uid, change)
         st.session_state["review_new_memo"] = ""
         _msg("success", "메모를 저장했습니다." + (" 검토를 완료했습니다." if complete else ""))
-    except (MemoError, TransitionError, AccessDenied) as e:
+    except (MemoError, TransitionError, AccessDenied, ReviewStoreError) as e:
         _msg("error", str(e))
 
 
 def _on_edit(case_id, memo_id, uid, role):
-    store = _store()
+    new_text = st.session_state.get(f"review_edit_{memo_id}", "")
     try:
         check_role(uid, REVIEWER)
-        with store["lock"]:
-            idx = next(i for i, m in enumerate(store["memos"]) if m["memo_id"] == memo_id)
-            store["memos"][idx] = edit_memo(store["cases"][case_id], store["memos"][idx], uid,
-                                            role, st.session_state.get(f"review_edit_{memo_id}", ""))
+        get_store().update_memo(
+            case_id, memo_id,
+            lambda case, memo: edit_memo(case, memo, uid, role, new_text))
         _msg("success", "메모를 수정했습니다.")
-    except (MemoError, AccessDenied) as e:
+    except (MemoError, AccessDenied, ReviewStoreError) as e:
         _msg("error", str(e))
 
 
@@ -288,21 +266,29 @@ def _memo_editor(case: dict, uid: str, role: str, key: str) -> None:
                   help="메모를 저장하고 검토 상태를 '완료'로 바꿉니다. 이후에도 메모는 더 쓸 수 있어요.")
 
 
-def _remember_name(user) -> None:
-    store = _store()
-    with store["lock"]:
-        store["names"][user.uid] = getattr(user, "email", user.uid)
+def _load_names(user) -> None:
+    """내 이름을 한 번 저장하고, 화면 표시용 이름 목록을 읽는다."""
+    store = get_store()
+    if st.session_state.get("review_name_saved") != user.uid:
+        store.remember_name(user.uid, getattr(user, "email", "") or user.uid)
+        st.session_state["review_name_saved"] = user.uid
+    st.session_state["review_names"] = store.get_names()
 
 
 # ── MRI 뷰어 옆 검토 패널 ─────────────────────────────
 def render_review_panel(case_id: str, image_name: str, algorithm: str, params: dict,
                         user, role: str) -> None:
     """영상을 보면서 바로 상태를 바꾸고 메모를 남기는 작은 패널."""
-    _remember_name(user)
     remember_viewing(case_id, image_name, algorithm, params)
-    case = _get_case(case_id)
-
     st.subheader("검토 패널")
+    try:
+        _load_names(user)
+        case = get_store().get_case(case_id)
+        memos = get_store().list_memos(case_id)
+    except ReviewStoreError as e:  # 저장소 오류가 있어도 영상 보기는 계속한다
+        st.error(str(e))
+        return
+
     st.caption(f"{case_id} · 상태 **{STATUS_LABELS[case['status']]}** · "
                f"담당 {_name(case['assignee'])}")
     _show_msg()
@@ -310,7 +296,6 @@ def render_review_panel(case_id: str, image_name: str, algorithm: str, params: d
     if role == REVIEWER:
         _memo_editor(case, user.uid, role, key="panel")
 
-    memos = memos_for_case(_store()["memos"], case_id)
     if memos:
         st.caption(f"이 케이스의 메모 {len(memos)}개 (최근 3개)")
         for m in list(reversed(memos))[:3]:
@@ -324,20 +309,27 @@ def render_review_panel(case_id: str, image_name: str, algorithm: str, params: d
 # ── 검토 관리 페이지 ──────────────────────────────────
 def render_review_page(cases, user, role: str) -> None:
     """cases: app.py의 케이스 폴더 목록(Path) 또는 케이스 ID 문자열 목록."""
-    _remember_name(user)
-    store = _store()
+    try:
+        _render_review_page(cases, user, role)
+    except ReviewStoreError as e:
+        st.error(str(e))
+
+
+def _render_review_page(cases, user, role: str) -> None:
+    _load_names(user)
+    store = get_store()
     case_ids = [getattr(c, "name", str(c)) for c in cases]
     if not case_ids:
         st.error("케이스가 없습니다. data 폴더를 확인하세요.")
         return
 
-    st.caption("교육용 모의 검토입니다. 기록은 서버를 다시 시작하면 초기화됩니다.")
+    st.caption("교육용 모의 검토입니다. 검토 기록은 Firestore에 저장됩니다.")
     _show_msg()
     list_col, detail_col = st.columns([2, 5], gap="large")
 
     with list_col:
         st.subheader("업무 목록")
-        all_cases = [_get_case(c) for c in case_ids]
+        all_cases = store.get_cases(case_ids)
         if role == REVIEWER:
             work = split_work_list(all_cases, user.uid)
             st.caption(f"처리할 업무 {len(work['todo'])}건 · 완료 {len(work['done'])}건")
@@ -358,7 +350,9 @@ def render_review_page(cases, user, role: str) -> None:
             hide_index=True, height=420,
         )
 
-    case = _get_case(case_id)
+    case = store.get_case(case_id)
+    memos = store.list_memos(case_id)
+    history = store.list_history(case_id)
     with detail_col:
         st.subheader(f"케이스 {case_id}")
         st.write(f"상태: **{STATUS_LABELS[case['status']]}** · "
@@ -369,7 +363,7 @@ def render_review_page(cases, user, role: str) -> None:
         with tab_memo:
             if role == REVIEWER:
                 _memo_editor(case, user.uid, role, key="page")
-            for m in reversed(memos_for_case(store["memos"], case_id)):
+            for m in reversed(memos):
                 with st.container(border=True):
                     st.write(m["text"])
                     st.caption(f"{_name(m['by'])} · {_hhmm(m['at'])} · {describe_processing(m)}"
@@ -387,7 +381,7 @@ def render_review_page(cases, user, role: str) -> None:
                         st.caption(f"↳ {_hhmm(e['at'])}{tag} 이전 내용: {e['old_text']}")
 
         with tab_history:
-            rows = [h for h in store["history"] if h["case_id"] == case_id]
+            rows = history
             if not rows:
                 st.caption("아직 상태 변경 기록이 없습니다.")
             for h in reversed(rows):
@@ -397,7 +391,7 @@ def render_review_page(cases, user, role: str) -> None:
                          f"{STATUS_LABELS[h['to_status']]}{auto} · {_name(h['by'])}{reason}")
 
         with tab_report:
-            rep = build_report(case, store["memos"], store["history"],
+            rep = build_report(case, memos, history,
                                generated_by=_name(user.uid))
             st.caption(rep["disclaimer"])
             m1, m2, m3, m4 = st.columns(4)

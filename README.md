@@ -67,7 +67,7 @@ cp .streamlit/secrets.toml.example .streamlit/secrets.toml
 | `reviewer` | 검토 담당자 | 대시보드, MRI 뷰어, 검토 관리 |
 | `admin` | 관리 담당자 | 전체 메뉴 (사용자 관리 포함) |
 
-역할이 없는 계정은 로그인해도 화면을 사용할 수 없습니다. 케이스 관리와 사용자 관리 화면은 아직 안내 문구만 있습니다. 검토 관리의 상태·메모·이력은 지금은 서버 메모리에 저장되어 서버를 다시 시작하면 초기화됩니다.
+역할이 없는 계정은 로그인해도 화면을 사용할 수 없습니다. 케이스 관리와 사용자 관리 화면은 아직 안내 문구만 있습니다. 검토 상태·메모·이력은 Firestore에 저장됩니다. 케이스는 `cases`, 메모와 이력은 그 아래 `memos`, `history`, 화면 표시 이름은 `profiles`를 사용합니다.
 
 ## LLM 참고 의견 설정
 분할 결과 비교 의견은 Google AI Studio API를 사용합니다. AI Studio에서 키를 발급받아 `secrets.toml`의 `[gemini]`에 **따옴표로 감싸** 넣습니다.
@@ -95,7 +95,7 @@ python -m pytest tests personal/yu -k "not live and not firestore_write"
 python -m pytest tests personal/yu
 ```
 
-전체 테스트는 `secrets.toml`이 있으면 실제 Firestore의 시험용 컬렉션(`_healthcheck`, `_pytest_users`)에 문서를 쓰고 지웁니다. 파일이 없으면 해당 테스트는 건너뜁니다.
+전체 테스트는 `secrets.toml`이 있으면 실제 Firestore의 시험용 컬렉션(`_healthcheck`, `_pytest_users`)과 `cases`의 `_pytest_` 문서를 쓰고 지웁니다. 파일이 없으면 해당 테스트는 건너뜁니다.
 
 ## 배포
 JCloud 서버에 설치하고 항상 실행되게 하는 방법은 [docs/deploy.md](docs/deploy.md)를 따릅니다.

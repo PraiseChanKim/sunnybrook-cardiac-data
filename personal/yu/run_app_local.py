@@ -25,6 +25,7 @@ import streamlit as st  # noqa: E402
 
 import src.review.review_page as review_page  # noqa: E402
 import src.ui.auth_view as auth_view  # noqa: E402
+from src.backend.review_store import Change, MemoryReviewStore  # noqa: E402
 
 TEST_USERS = {
     "admin1 (관리 담당)": ("admin1", "admin"),
@@ -47,7 +48,7 @@ def fake_require_login():
     # app.py가 화면 설정(넓은 화면)을 마친 뒤 호출되므로 여기서 사이드바를 그린다
     st.sidebar.warning("로컬 테스트 모드: 로그인·서버 역할 확인을 흉내 냅니다.")
     if st.sidebar.button("🧹 검토 기록 초기화"):
-        review_page._shared_store.clear()
+        memory_store.clear()
         seed_test_cases()
     label = st.sidebar.selectbox("🧪 테스트 사용자 (로그인 흉내)", list(TEST_USERS),
                                  index=1, key="local_test_user")  # 기본: rev1 (검토 담당)
@@ -60,7 +61,14 @@ def fake_check_role(uid, *allowed):
         raise review_page.AccessDenied("이 작업을 할 권한이 없습니다.")
 
 
+@st.cache_resource
+def memory_store():
+    """실제 Firestore 대신 쓰는 메모리 저장소."""
+    return MemoryReviewStore()
+
+
 auth_view.require_login = fake_require_login
+review_page.get_store = memory_store
 review_page.check_role = fake_check_role
 review_page.list_reviewers = lambda: ["rev1", "rev2"]
 
@@ -69,21 +77,21 @@ review_page.list_reviewers = lambda: ["rev1", "rev2"]
 
 def seed_test_cases():
     """처음 한 번: 케이스 몇 개를 미리 rev1에게 배정해 둔다 (관리자 단계 생략)."""
-    store = review_page._shared_store()
-    if store.get("seeded"):
+    store = memory_store()
+    if store.cases:
         return
     from src.review.review_status import ADMIN, apply_action
 
+    def assign(case):
+        r = apply_action(case, "assign", "admin1", ADMIN, assignee="rev1")
+        return Change(r.new_status, r.assignee, history=[r.history_entry])
+
     data = ROOT / "data"
     cases = sorted(p.name for p in data.glob("*/*/TrainingDataDICOM/*") if p.is_dir())
-    with store["lock"]:
-        for cid in cases[:5]:
-            case = {"case_id": cid, "status": "received", "assignee": None}
-            r = apply_action(case, "assign", "admin1", ADMIN, assignee="rev1")
-            store["cases"][cid] = {**case, "status": r.new_status, "assignee": r.assignee}
-            store["history"].append({**r.history_entry, "case_id": cid})
-        store["names"].update({u: f"{u}@test.local" for u in ROLE_OF})
-        store["seeded"] = True
+    for cid in cases[:5]:
+        store.apply(cid, "admin1", assign)
+    for uid in ROLE_OF:
+        store.remember_name(uid, f"{uid}@test.local")
 
 
 seed_test_cases()
