@@ -69,6 +69,17 @@ cp .streamlit/secrets.toml.example .streamlit/secrets.toml
 
 역할이 없는 계정은 로그인해도 화면을 사용할 수 없습니다. 케이스 관리, 검토 관리, 사용자 관리 화면은 아직 안내 문구만 있습니다.
 
+## LLM 참고 의견 설정
+분할 결과 비교 의견은 Google AI Studio API를 사용합니다. AI Studio에서 키를 발급받아 `secrets.toml`의 `[gemini]`에 **따옴표로 감싸** 넣습니다.
+
+```toml
+[gemini]
+api_key = "발급받은 키"
+model = "gemini-3.1-flash-lite"
+```
+
+무료 등급은 보낸 영상과 답변이 Google 서비스 개선에 쓰일 수 있으므로 공개 데이터만 보냅니다. 의견은 교육용 참고이며 진단이 아닙니다.
+
 ## 테스트
 저장소 루트에서 가상환경을 켠 상태로 실행합니다.
 
