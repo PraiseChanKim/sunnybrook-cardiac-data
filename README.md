@@ -7,22 +7,85 @@
 ## 빠른 시작
 **Python 3.12 이상**이 필요합니다. 라이브러리 버전은 `requirements.txt`에 고정되어 있으며, 바꿀 때는 테스트를 통과시킨 뒤 팀에 알립니다.
 
+### 1. 설치
 ```bash
 python3 -m venv .venv
-source .venv/bin/activate
+source .venv/bin/activate   # Windows: .venv\Scripts\activate
 pip install -r requirements.txt
 ```
-데이터는 [docs/data.md](docs/data.md)를 따라 준비한 뒤 실행합니다.
 
-메인 앱 (진입점):
+### 2. 데이터 준비
+데이터는 [docs/data.md](docs/data.md)를 따라 받습니다. 앱은 다음 위치를 읽습니다.
+
+```text
+data/
+├── Sunnybrook Cardiac MR Database DICOMPart3/
+│   └── Sunnybrook Cardiac MR Database DICOMPart3/
+│       └── TrainingDataDICOM/<케이스>/DICOM/*.dcm
+└── Sunnybrook Cardiac MR Database ContoursPart3/
+    └── Sunnybrook Cardiac MR Database ContoursPart3/
+        └── TrainingDataContours/<케이스>/contours-manual/IRCCI-expert/*.txt
+```
+
+### 3. Firebase 설정
+로그인해야 앱을 사용할 수 있으므로 [Firebase 설정](#firebase-설정)을 먼저 합니다.
+
+### 4. 실행
 ```bash
 streamlit run app.py
 ```
 
-현재 동작하는 개인 테스트 뷰어 (`app.py`가 채워지기 전까지):
+## Firebase 설정
+로그인은 Firebase Authentication, 사용자 역할은 Cloud Firestore를 사용합니다.
+
+### 설정 파일
+팀원은 팀의 Firebase 프로젝트 설정값을 **저장소 밖에서** 전달받습니다. 새 프로젝트로 시작한다면 Firebase 콘솔에서 Authentication의 **이메일/비밀번호** 로그인을 켜고 **Firestore Database**를 만듭니다.
+
 ```bash
-streamlit run personal/yechan/test_dicom.py
+cp .streamlit/secrets.toml.example .streamlit/secrets.toml
 ```
+
+| 항목 | Firebase 콘솔에서 찾는 곳 |
+|---|---|
+| `[firebase]`의 `api_key` | 프로젝트 설정 → 일반 → 웹 API 키 |
+| `[firebase.service_account]` | 프로젝트 설정 → 서비스 계정 → 새 비공개 키 생성 (JSON의 값을 항목별로 옮김) |
+
+`secrets.toml`과 서비스 계정 키는 커밋하거나 공개된 곳에 올리지 않습니다.
+
+### 계정과 역할
+1. **Authentication → 사용자 → 사용자 추가**로 계정을 만들고 사용자 UID를 복사합니다.
+2. **Firestore Database**의 `users` 컬렉션에 문서를 추가합니다. 첫 계정이라면 컬렉션부터 만듭니다.
+
+| 칸 | 값 |
+|---|---|
+| 문서 ID | 사용자 UID |
+| 필드 | `role` (string) |
+
+| `role` 값 | 담당 | 메뉴 |
+|---|---|---|
+| `registrar` | 등록 담당자 | 대시보드, MRI 뷰어, 케이스 관리 |
+| `reviewer` | 검토 담당자 | 대시보드, MRI 뷰어, 검토 관리 |
+| `admin` | 관리 담당자 | 전체 메뉴 (사용자 관리 포함) |
+
+역할이 없는 계정은 로그인해도 화면을 사용할 수 없습니다. 케이스 관리, 검토 관리, 사용자 관리 화면은 아직 안내 문구만 있습니다.
+
+## 테스트
+저장소 루트에서 가상환경을 켠 상태로 실행합니다.
+
+실제 Firestore에 쓰지 않는 테스트:
+```bash
+python -m pytest tests personal/yu -k "not live and not firestore_write"
+```
+
+전체 테스트:
+```bash
+python -m pytest tests personal/yu
+```
+
+전체 테스트는 `secrets.toml`이 있으면 실제 Firestore의 시험용 컬렉션(`_healthcheck`, `_pytest_users`)에 문서를 쓰고 지웁니다. 파일이 없으면 해당 테스트는 건너뜁니다.
+
+## 배포
+JCloud 서버에 설치하고 항상 실행되게 하는 방법은 [docs/deploy.md](docs/deploy.md)를 따릅니다.
 
 ## 문서
 작업 전에 아래 문서를 먼저 확인하세요.
@@ -31,10 +94,14 @@ streamlit run personal/yechan/test_dicom.py
 |---|---|
 | [docs/project-guide.md](docs/project-guide.md) | 과제 기준 (구현 요구사항, 제출 방법, 평가 관련) |
 | [docs/data.md](docs/data.md) | 데이터 다운로드와 폴더 구조 |
+| [docs/deploy.md](docs/deploy.md) | JCloud 배포 |
 | [docs/conventions.md](docs/conventions.md) | 브랜치, 커밋, PR 규칙 |
 | [docs/history/](docs/history/) | 팀원별 개발 이력 (`history-<이름>.md`, 본인 파일만 수정) |
 
 ## 폴더 구조
-- `src/`: 공통 모듈 (`imaging`, `backend`, `review`)
-- `personal/`: 팀원별 개인 작업 폴더
+- `app.py`: 앱 진입점
+- `src/`: 공통 모듈 (`imaging` 영상처리, `backend` 로그인·역할, `ui` 로그인 화면, `review`)
+- `tests/`: 공통 모듈 테스트
+- `deploy/`: 배포 스크립트
+- `personal/`: 팀원별 개인 작업 폴더 (`personal/yu`에 검토 상태·메모 함수)
 - `docs/`: 프로젝트 기준과 문서
