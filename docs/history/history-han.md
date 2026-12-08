@@ -111,6 +111,40 @@
 - 관련 Issue: #30
 - 관련 PR: #29
 
+**케이스 등록·조회·검색**
+
+- `src/backend/cases.py`: 케이스 등록, 조회, 검색과 상태 필터
+- 등록은 `registrar`, `admin`만 가능. `reviewer`는 담당 케이스만 조회
+- 같은 케이스 ID는 덮어쓰지 않고 거절
+- `tests/test_cases.py`: 테스트 37건 통과 (실제 Firestore 1건 포함)
+- 화면 연결은 추후 작업
+- 커밋: 9b3ba22
+- 관련 Issue: #34
+- 관련 PR: #35
+
+## 2026-12-08
+
+**2026-12-08 | 팀원 han**
+
+**LLM 참고 의견 요청**
+
+- `src/backend/llm.py`: Google AI Studio(Interactions API)에 PNG 영상과 수치를 보내고 정해진 JSON 형식으로 받기
+- 형식 오류, 연결 실패, 호출 한도 초과, 서버 오류는 최대 3번 시도. 키·요청 오류는 재호출하지 않음
+- 요청 문구는 계산된 결과의 해석과 짧은 코멘트로 제한 (진단 판단 제외)
+- `.streamlit/secrets.toml.example`에 `[gemini]` 설정 추가
+- 직접 그린 시험용 도형으로 `gemini-3.5-flash-lite` 실제 호출 확인. 실제 MRI로는 미확인
+- 커밋: d5ef846, 50ea499
+
+**분할 결과 비교와 저장**
+
+- `src/backend/comparison.py`: AI 분할과 알고리즘 분할의 Dice, 면적, 한쪽에만 있는 영역, 겹친 윤곽 PNG
+- `src/backend/analysis.py`: 분석 결과와 LLM 의견을 Firestore에 저장·조회, 저장된 의견 재사용. 저장과 호출은 담당 검토자만
+- `tests/test_llm.py`, `tests/test_comparison.py`, `tests/test_analysis.py` 작성
+- 전체 테스트 188개 통과 (실제 DB 쓰기 3건 제외). 실제 Firestore 저장은 미확인
+- 분할 코드·모델 파일 연결, 화면, 검토 메모 연결은 추후 작업
+- 커밋: ca34aa9, 636d04e
+- 관련 PR: 생성 전 (브랜치 `feature/llm-opinion`)
+
 ## 작성 규칙
 
 작업을 완료한 팀원은 다음 내용을 추가합니다.
