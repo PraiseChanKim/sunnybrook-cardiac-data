@@ -1,4 +1,4 @@
-"""분할 결과 비교에 대한 LLM 참고 의견 요청 (Google AI Studio, Interactions API).
+"""AI 분할 결과에 대한 LLM 참고 의견 요청 (Google AI Studio, Interactions API).
 
 교육용 참고 의견이며 진단에 쓰지 않는다. 보내는 것은 PNG 영상과 수치뿐이다.
 """
@@ -50,13 +50,17 @@ RESPONSE_SCHEMA = {
 
 # 요청 문구는 초안이다. 팀에서 물을 내용을 정하면 바꾼다.
 DEFAULT_INSTRUCTION = (
-    "심장 MRI의 같은 단면에서 AI 분할과 알고리즘 분할을 비교한 영상과 수치입니다. "
+    "심장 MRI 한 장에 대한 AI 분할 결과의 영상과 수치입니다. 일부 부위는 전문가가 그린 "
+    "윤곽(비교 기준)이 함께 있습니다. "
     "당신의 역할은 이미 계산된 결과를 해석하고 짧은 코멘트를 남기는 것입니다. 한국어로 답하세요.\n"
     "- 직접 분할하거나 수치를 새로 계산하지 말고, 주어진 수치만 인용하세요.\n"
-    "- 수치를 나열하지 말고 뜻을 설명하세요. 어느 쪽이 더 넓게 잡았는지, "
-    "차이가 한 방향에 몰려 있는지, 겹친 영상에서 어느 위치가 다른지 쓰세요.\n"
-    "- check_points는 검토자가 영상에서 실제로 살펴볼 위치나 항목으로 쓰세요.\n"
-    "- summary는 2문장 이내, comment는 부위마다 1~2문장, check_points는 3개 이내로 쓰세요.\n"
+    "- expert_available이 true인 부위: AI가 전문가보다 넓게 또는 좁게 잡았는지, 차이가 한쪽에 "
+    "몰려 있는지, 겹친 영상에서 어느 위치가 다른지 설명하세요.\n"
+    "- expert_available이 false인 부위: 비교 기준이 없으므로 맞고 틀림을 말하지 말고, AI가 칠한 "
+    "위치와 모양만 설명하며 agreement는 unknown으로 두세요. '잘', '정확히', '적절히'처럼 "
+    "품질을 평가하는 표현을 쓰지 마세요.\n"
+    "- summary는 2문장 이내, comment는 부위마다 1~2문장, check_points는 3개 이내로 쓰세요. "
+    "check_points는 검토자가 영상에서 실제로 살펴볼 위치나 항목입니다.\n"
     "- 수치가 주어진 부위만 structures에 넣으세요.\n"
     "- 질병이나 정상 여부는 판단하지 말고, 영상에서 확인할 수 없는 것은 추측하지 마세요."
 )
@@ -164,6 +168,15 @@ def _parse_response(body) -> dict:
     return validate_opinion(data)
 
 
+def _mark_without_expert(opinion: dict, metrics: dict) -> dict:
+    """비교 기준이 없는 부위는 모델의 답과 관계없이 일치도를 unknown으로 둔다."""
+    for item in opinion["structures"]:
+        entry = metrics.get(item["name"])
+        if not isinstance(entry, dict) or entry.get("expert_available") is False:
+            item["agreement"] = "unknown"
+    return opinion
+
+
 def _build_input(
     images: list[tuple[str, bytes]], metrics: dict, instruction: str
 ) -> list[dict]:
@@ -200,7 +213,7 @@ def request_opinion(
 ) -> dict:
     """영상과 수치를 보내 참고 의견을 받는다.
 
-    images: (설명, PNG 바이트) 목록. 예: [("원본", ...), ("AI 분할", ...)]
+    images: (설명, PNG 바이트) 목록. comparison.build_images의 결과
     metrics: JSON으로 바꿀 수 있는 수치 dict (NaN 불가)
     반환: {"opinion", "model", "instruction", "metrics", "attempts", "requested_at"}
 
@@ -239,7 +252,9 @@ def request_opinion(
             status = response.status_code
             if status == 200:
                 try:
-                    opinion = _parse_response(response.json())
+                    opinion = _mark_without_expert(
+                        _parse_response(response.json()), metrics
+                    )
                 except (ValueError, _FormatError) as error:
                     feedback = str(error)
                     failure = "LLM 응답이 약속한 형식이 아닙니다."

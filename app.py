@@ -40,6 +40,7 @@ from src.imaging.image_processing import (
     apply_gaussian_blur,
     apply_canny,
 )
+from src.ui.ai_comment_view import render_ai_comment
 from src.ui.auth_view import pages_for, render_account, require_login
 from src.review.review_page import render_review_page, render_review_panel
 
@@ -1222,6 +1223,17 @@ elif page == "MRI 뷰어":
 
 
 
+
+                    render_ai_comment(
+                        case_id=selected_case.name,
+                        frame=selected_file.stem,
+                        dicom_file=selected_file,
+                        image=original,
+                        ai_labels=ai_mask,
+                        contours=expert_contours,
+                        user=user,
+                        role=role,
+                    )
 
                 # ==============================================
                 # CASE-LEVEL AI PERFORMANCE VALIDATION (2D)

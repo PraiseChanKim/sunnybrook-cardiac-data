@@ -51,7 +51,7 @@ class FakePost:
 def ask(post, waits=None, **kwargs):
     waits = [] if waits is None else waits
     kwargs.setdefault("images", IMAGES)
-    kwargs.setdefault("metrics", {"dice": 0.9})
+    kwargs.setdefault("metrics", {"lv_cavity": {"expert_available": True, "dice": 0.9}})
     return llm.request_opinion(config=CONFIG, post=post, sleep=waits.append, **kwargs)
 
 
@@ -88,6 +88,12 @@ def test_bad_format_is_retried_with_feedback(bad):
     assert result["attempts"] == 2
     assert waits == []
     assert "형식이 틀렸습니다" in post.calls[1][1]["json"]["input"][-1]["text"]
+
+
+def test_structure_without_expert_is_always_unknown():
+    metrics = {"lv_cavity": {"expert_available": False, "ai_area_px": 10}}
+    result = ask(FakePost(ok()), metrics=metrics)  # 모델은 good이라고 답함
+    assert result["opinion"]["structures"][0]["agreement"] == "unknown"
 
 
 def test_bad_format_gives_up_after_max_attempts():
