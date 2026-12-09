@@ -45,3 +45,4 @@ google-services.json
 # Jupyter / logs
 .ipynb_checkpoints/
 *.log
+models/*.onnx

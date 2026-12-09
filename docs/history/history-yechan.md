@@ -175,6 +175,62 @@
 
 - 관련 PR: b3e1f5729c73f90f7c4e7f7dc872da67e2b5f147
 
+**2026-12-08 | 팀원 yechan**
+
+**AI Cardiac Segmentation 및 성능 검증 기능 구현**
+
+**작업 내용**
+
+- 사전학습된 AI Segmentation 모델을 ONNX Runtime으로 연동
+- DICOM 심장 MRI 영상에서 좌심실 내강(LV Cavity), 심근(Myocardium), 우심실 내강(RV Cavity) 자동 분할 기능 구현
+- AI 예측 결과를 원본 MRI 영상에 컬러 마스크로 시각화
+- AI 분할 영역의 클래스별 픽셀 면적 계산
+- AI 예측 결과와 전문가 윤곽선(Ground Truth) 비교 기능 구현
+- Dice Score, IoU, 면적 차이 및 면적 오차율 계산
+- 전문가 윤곽선과 AI 예측 결과의 픽셀별 일치 영역 시각화
+- 케이스 전체 MRI 영상에 대한 AI 일괄 성능 검증 기능 구현
+- 프레임별 성능 분석 및 평균 Dice, 평균 IoU 계산
+- 성능이 높은 영상과 낮은 영상 자동 비교
+- 전문가 영역 선택에 따른 AI 클래스 자동 지정 및 고정
+- AI 성능 평가 결과 CSV 저장 기능 추가
+- 기존 MRI Viewer 및 영상처리 기능과 통합
+
+**구현 및 수정 파일**
+
+- app.py
+- src/imaging/ai_segmentation.py
+- src/imaging/ai_evaluation.py
+- src/imaging/ai_batch_evaluation.py
+- src/imaging/ai_class_labels.py
+- requirements.txt
+- tests/test_ai_evaluation.py
+- tests/test_ai_batch_evaluation.py
+- tests/test_ai_class_labels.py
+
+**테스트 결과**
+
+- ONNX 모델 로딩 및 실제 MRI 영상 추론 정상 동작 확인
+- AI 예측 결과의 컬러 마스크 출력 및 면적 계산 확인
+- 전문가 윤곽선과 AI 예측 결과의 Dice Score 및 IoU 계산 확인
+- SC-HF-I-01 케이스 기준 좌심실 내강 평균 Dice 0.8746 (18장)
+- SC-HF-I-01 케이스 기준 좌심실 심근 평균 Dice 0.7098 (9장)
+- 케이스별 AI 일괄 검증 및 CSV 저장 기능 정상 동작 확인
+- 전문가 영역에 따른 AI 클래스 자동 고정 기능 확인
+- 기존 PACS 기능과 AI 기능의 코드 통합 완료
+- 전체 단위 테스트 114개 통과, 3개 건너뜀
+- Windows 및 Ubuntu 환경의 Git 코드 일치 확인
+
+
+**향후 개선**
+
+- AI 모델의 클래스별 해부학적 라벨 정의 최종 검증
+- 다양한 MRI 케이스에서 AI 분할 정확도 및 한계 분석
+- DICOM PixelSpacing을 활용한 실제 분할 면적(mm²) 계산
+- AI 모델 다운로드 및 설치 과정 문서화
+- 실제 운영 서버와 AI 분석 기능의 최종 통합 검증
+
+관련 PR: feature/ai-segmentation-final (PR 번호 생성 후 기재)
+
 ---
 
 ## 작성 규칙

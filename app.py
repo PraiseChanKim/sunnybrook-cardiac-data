@@ -1,3 +1,24 @@
+from src.imaging.ai_class_labels import (
+    class_display_name,
+    class_for_expert_region,
+    class_option,
+)
+from src.imaging.ai_segmentation import (
+    load_model,
+    predict_dicom,
+    overlay_ai,
+)
+from src.imaging.ai_evaluation import (
+    expert_region_masks,
+    compare_masks,
+    difference_overlay,
+)
+from src.imaging.ai_batch_evaluation import (
+    eligible_case_frames,
+    run_case_evaluation,
+    LV_CAVITY,
+    LV_MYO,
+)
 from src.imaging.contour import (
     load_contours,
     calculate_contour_areas,
@@ -110,6 +131,13 @@ section[data-testid="stSidebar"] [role="radiogroup"] label p {
 
 
 ROOT = Path(__file__).resolve().parent
+
+MODEL_PATH = ROOT / "models" / "cine_model.onnx"
+
+@st.cache_resource
+def get_ai_model():
+    return load_model(MODEL_PATH)
+
 
 TRAIN_DIR = (
     ROOT
@@ -1005,7 +1033,329 @@ elif page == "MRI 뷰어":
                         algorithm,
                         f"{region_label} - Before / After",
                     )
-        
+                    
+            # ==================================
+            # AI Cardiac Segmentation
+            # ==================================
+
+            st.divider()
+
+            with st.expander("AI Cardiac Segmentation"):
+
+                st.caption(
+                    "사전학습 AI 모델을 이용한 심장 MRI 자동 분할"
+                )
+
+                if st.button("AI 분석 실행"):
+
+                    with st.spinner("AI 분석 중..."):
+
+                        ai_mask = predict_dicom(
+                            selected_file,
+                            get_ai_model(),
+                        )
+
+                        st.session_state["ai_result"] = {
+                            "file": str(selected_file),
+                            "mask": ai_mask,
+                        }
+
+                result = st.session_state.get("ai_result")
+
+                if (
+                    result is not None
+                    and result["file"] == str(selected_file)
+                ):
+
+                    ai_mask = result["mask"]
+
+                    col1, col2 = st.columns(2)
+
+                    with col1:
+                        st.markdown("**Original MRI**")
+                        st.image(
+                            original,
+                            use_container_width=True,
+                        )
+
+                    with col2:
+                        st.markdown("**AI Prediction**")
+                        st.image(
+                            overlay_ai(original, ai_mask),
+                            use_container_width=True,
+                        )
+
+                    st.subheader("AI Segmentation Statistics")
+
+                    labels, counts = np.unique(
+                        ai_mask,
+                        return_counts=True,
+                    )
+
+                    for label, count in zip(labels, counts):
+
+                        if label == 0:
+                            continue
+
+                        st.metric(
+                            class_display_name(int(label)),
+                            f"{int(count):,} px²",
+                        )
+
+                    st.caption(
+                        "클래스 대응(잠정): Class 1=좌심실 내강, "
+                        "Class 2=좌심실 심근, Class 3=우심실 내강. "
+                        "모델 원본의 클래스 인덱스와 최종 교차검증이 필요합니다."
+                    )
+
+                    # ==============================================
+                    # AI prediction vs Sunnybrook expert contours
+                    # This runs even if the viewer contour toggle is off.
+                    # ==============================================
+                    st.divider()
+                    st.subheader("AI vs Expert Contour Evaluation")
+                    st.caption(
+                        "동일한 DICOM 프레임의 전문가 윤곽선을 픽셀 마스크로 변환하여 "
+                        "AI 예측과 비교합니다."
+                    )
+
+                    expert_contours = contours if contours else load_contours(
+                        CONTOUR_DIR,
+                        selected_case.name,
+                        selected_file.stem,
+                    )
+                    expert_masks = expert_region_masks(
+                        original.shape, expert_contours
+                    )
+
+                    if not expert_masks:
+                        st.info(
+                            "이 프레임에는 비교 가능한 전문가 윤곽선이 없습니다. "
+                            "왼쪽의 '윤곽선 있는 영상만 보기'를 체크하고 "
+                            "내벽(i-contour)이 있는 영상을 선택해 주세요. "
+                            "심근 평가에는 내벽과 외벽이 모두 필요합니다."
+                        )
+                    else:
+                        region_name = st.selectbox(
+                            "비교할 전문가 영역",
+                            list(expert_masks.keys()),
+                            key="ai_expert_region",
+                        )
+                        class_id = class_for_expert_region(region_name)
+                        st.caption(f"AI 비교 클래스 (자동 고정): {class_option(class_id)}")
+                        reference = expert_masks[region_name]
+                        predicted = (ai_mask == class_id)
+                        metrics = compare_masks(predicted, reference)
+
+                        left, right = st.columns(2)
+                        with left:
+                            st.markdown("**Expert Contour (Ground Truth)**")
+                            st.image(
+                                draw_contours(original, expert_contours),
+                                use_container_width=True,
+                            )
+                        with right:
+                            st.markdown("**Pixel-level Agreement**")
+                            st.image(
+                                difference_overlay(
+                                    original, predicted, reference
+                                ),
+                                use_container_width=True,
+                            )
+
+                        st.caption(
+                            "🟢 일치(TP) · 🟠 AI만 예측(FP) · "
+                            "🔵 전문가만 표시(FN)"
+                        )
+
+                        metric_cols = st.columns(3)
+                        metric_cols[0].metric(
+                            "Dice Score", f"{metrics['dice']:.4f}"
+                        )
+                        metric_cols[1].metric(
+                            "IoU", f"{metrics['iou']:.4f}"
+                        )
+                        metric_cols[2].metric(
+                            "면적 오차율", f"{metrics['area_error_percent']:.2f}%"
+                        )
+
+                        st.table([
+                            {
+                                "비교 영역": region_name,
+                                "AI 클래스": class_option(class_id),
+                                "AI 면적": f"{metrics['ai_area']:,} px²",
+                                "전문가 면적": f"{metrics['expert_area']:,} px²",
+                                "면적 차이 (AI-전문가)": (
+                                    f"{metrics['area_difference']:+,} px²"
+                                ),
+                            }
+                        ])
+
+                        # Compare every raw class ID against the same expert
+                        # mask. High Dice is evidence, not anatomical proof.
+                        with st.expander("전체 클래스별 Dice 비교"):
+                            rows = []
+                            for candidate in (1, 2, 3):
+                                score = compare_masks(
+                                    ai_mask == candidate, reference
+                                )
+                                rows.append({
+                                    "AI Class": class_option(candidate),
+                                    "Dice": round(score["dice"], 4),
+                                    "IoU": round(score["iou"], 4),
+                                    "AI 면적(px²)": score["ai_area"],
+                                    "전문가 면적(px²)": score["expert_area"],
+                                })
+                            st.dataframe(
+                                rows,
+                                use_container_width=True,
+                                hide_index=True,
+                            )
+
+                        st.caption(
+                            "이 평가는 선택한 한 장의 2D MRI에서 계산한 값입니다. "
+                            "심장 부피나 진단 정확도를 의미하지 않으며, "
+                            "학습 데이터와 Sunnybrook 데이터의 차이로 "
+                            "성능이 달라질 수 있습니다."
+                        )
+
+
+
+
+
+                # ==============================================
+                # CASE-LEVEL AI PERFORMANCE VALIDATION (2D)
+                # ==============================================
+                st.divider()
+                st.subheader("케이스 전체 AI 성능 검증")
+                st.caption(
+                    "현재 케이스에서 전문가 윤곽선이 있는 프레임을 한 번에 평가합니다. "
+                    "정답 윤곽선은 모델 입력에 사용되지 않고, 추론 후 점수 계산에만 사용됩니다."
+                )
+
+                batch_region = st.selectbox(
+                    "일괄 검증할 전문가 영역",
+                    [LV_CAVITY, LV_MYO],
+                    key="ai_batch_region",
+                )
+                batch_class = class_for_expert_region(batch_region)
+                st.caption(f"AI 비교 클래스 (자동 고정): {class_option(batch_class)}")
+                eligible_batch_files = eligible_case_frames(
+                    dicom_files, CONTOUR_DIR, selected_case.name, batch_region
+                )
+                st.caption(
+                    f"검증 대상: {len(eligible_batch_files)}장 / 전체 {len(dicom_files)}장 "
+                    f"· 선택한 클래스: {class_option(batch_class)}"
+                )
+                if st.button(
+                    "선택 케이스 일괄 검증 실행",
+                    disabled=not eligible_batch_files,
+                    key="ai_batch_execute",
+                ):
+                    progress = st.progress(0, text="AI 검증 준비 중")
+                    with st.spinner("전문가가 표시한 프레임들을 AI로 추론하고 비교하는 중..."):
+                        session = get_ai_model()
+                        batch_results = run_case_evaluation(
+                            dicom_files=dicom_files,
+                            contour_root=CONTOUR_DIR,
+                            case_name=selected_case.name,
+                            region=batch_region,
+                            ai_class=int(batch_class),
+                            predict=lambda frame: predict_dicom(frame, session),
+                            load_expert=load_contours,
+                            on_progress=lambda n, total: progress.progress(
+                                n / total, text=f"AI 검증: {n}/{total}장"
+                            ),
+                        )
+                    progress.empty()
+                    st.session_state["ai_batch_results"] = batch_results
+
+                batch_results = st.session_state.get("ai_batch_results")
+                if (
+                    batch_results is not None
+                    and batch_results["case"] == selected_case.name
+                    and batch_results["region"] == batch_region
+                    and batch_results["ai_class"] == int(batch_class)
+                ):
+                    batch_rows = batch_results["rows"]
+                    batch_errors = batch_results["errors"]
+                    if batch_rows:
+                        # Each frame has equal weight (mean 2D Dice across evaluated frames).
+                        mean_dice = float(np.mean([row["Dice"] for row in batch_rows]))
+                        mean_iou = float(np.mean([row["IoU"] for row in batch_rows]))
+                        metric_a, metric_b, metric_c = st.columns(3)
+                        metric_a.metric("평균 Dice (프레임 기준)", f"{mean_dice:.4f}")
+                        metric_b.metric("평균 IoU", f"{mean_iou:.4f}")
+                        metric_c.metric("평가 성공", f"{len(batch_rows)}/{batch_results['eligible_count']}장")
+
+                        st.markdown("**프레임별 평가 결과 (Dice 낮은 순)**")
+                        sorted_rows = sorted(batch_rows, key=lambda row: row["Dice"])
+                        st.dataframe(sorted_rows, use_container_width=True, hide_index=True)
+
+                        # Export ONLY numeric evaluation rows, not patient image data.
+                        import csv
+                        from io import StringIO
+                        csv_buffer = StringIO()
+                        writer = csv.DictWriter(csv_buffer, fieldnames=list(sorted_rows[0].keys()))
+                        writer.writeheader()
+                        writer.writerows(sorted_rows)
+                        st.download_button(
+                            "평가 수치 CSV 저장",
+                            data=csv_buffer.getvalue().encode("utf-8-sig"),
+                            file_name=f"{selected_case.name}_class{batch_class}_dice.csv",
+                            mime="text/csv",
+                            key="ai_batch_download",
+                        )
+
+                        worst, best = sorted_rows[0], sorted_rows[-1]
+                        st.markdown("**상대적으로 성능이 낮은 영상과 높은 영상**")
+                        st.caption(
+                            "아래 최고·최저 사례는 선택한 케이스 내 상대 비교일 뿐, "
+                            "임상적 성공·실패 판정 기준은 아닙니다."
+                        )
+                        preview_tabs = st.tabs(["Dice 낮은 영상", "Dice 높은 영상"])
+                        for tab, row in zip(preview_tabs, [worst, best]):
+                            with tab:
+                                preview_path = selected_case / "DICOM" / row["파일"]
+                                original_preview, _ = load_dicom(preview_path)
+                                preview_contours = load_contours(
+                                    CONTOUR_DIR, selected_case.name, preview_path.stem
+                                )
+                                preview_expert = expert_region_masks(
+                                    original_preview.shape, preview_contours
+                                )[batch_region]
+                                preview_pred = (
+                                    batch_results["predictions"][str(preview_path)] == batch_class
+                                )
+                                st.caption(f"{row['파일']} · Dice {row['Dice']:.4f}")
+                                pcol1, pcol2 = st.columns(2)
+                                with pcol1:
+                                    st.markdown("전문가 윤곽선")
+                                    st.image(
+                                        draw_contours(original_preview, preview_contours),
+                                        use_container_width=True,
+                                    )
+                                with pcol2:
+                                    st.markdown("AI/전문가 일치 비교")
+                                    st.image(
+                                        difference_overlay(
+                                            original_preview, preview_pred, preview_expert
+                                        ),
+                                        use_container_width=True,
+                                    )
+                    else:
+                        st.warning("이번 일괄 평가에서 성공한 프레임이 없습니다. 아래 오류를 확인하세요.")
+
+                    if batch_errors:
+                        st.warning(f"검증하지 못한 프레임 {len(batch_errors)}장")
+                        st.dataframe(batch_errors, use_container_width=True, hide_index=True)
+
+                    st.caption(
+                        "Class 1=LV 내강, 2=심근, 3=RV 내강은 해부학적 모양을 근거로 한 "
+                        "잠정 대응입니다. 최종 인덱스 검증 전까지 임상적 해석에 사용하지 마세요. "
+                        "Dice 평균은 검증 가능한 2D 프레임들의 평균이며, 3D 부피·진단 성능을 뜻하지 않습니다."
+                    )
+
 
             # ==================================
             # DICOM Metadata
