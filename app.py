@@ -21,6 +21,7 @@ from src.imaging.image_processing import (
 )
 from src.ui.auth_view import pages_for, render_account, require_login
 from src.review.review_page import render_review_page, render_review_panel
+from src.ui.user_admin_view import render_user_management
 
 st.set_page_config(
     page_title="Sunnybrook Cardiac PACS",
@@ -1044,4 +1045,4 @@ elif page == "검토 관리":
 
 elif page == "사용자 관리":
     st.header("User Management")
-    st.info("B 담당 Firebase 인증 기능을 연결할 예정입니다.")
+    render_user_management(user)
