@@ -14,6 +14,7 @@ from streamlit.testing.v1 import AppTest  # noqa: E402
 
 import src.review.review_page as review_page  # noqa: E402
 import src.ui.auth_view as auth_view  # noqa: E402
+from src.backend.review_store import MemoryReviewStore  # noqa: E402
 
 ROOT = Path(__file__).resolve().parents[1]
 DATA = list((ROOT / "data").glob("*/*/TrainingDataDICOM"))
@@ -44,7 +45,8 @@ def env(monkeypatch):
     monkeypatch.setattr(auth_view, "require_login", fake_login)
     monkeypatch.setattr(review_page, "check_role", fake_check_role)
     monkeypatch.setattr(review_page, "list_reviewers", lambda: ["rev1", "rev2"])
-    review_page._shared_store.clear()  # 테스트마다 공용 저장소 초기화
+    memory = MemoryReviewStore()  # 테스트마다 새 저장소 (실제 Firestore를 쓰지 않음)
+    monkeypatch.setattr(review_page, "get_store", lambda: memory)
     return state
 
 
@@ -59,11 +61,11 @@ def run_as(env, uid, page="MRI 뷰어", at=None):
 
 
 def store():
-    return review_page._shared_store()
+    return review_page.get_store()
 
 
 def first_case():
-    return next(iter(store()["cases"]))
+    return next(iter(store().cases))
 
 
 def test_admin_assigns_and_reviewer_writes_in_viewer(env):
@@ -71,7 +73,7 @@ def test_admin_assigns_and_reviewer_writes_in_viewer(env):
     at.selectbox(key="review_assign_to").set_value("rev1").run()
     at.button(key="panel_act_assign").click().run()
     cid = first_case()
-    assert store()["cases"][cid] == {"case_id": cid, "status": "assigned", "assignee": "rev1"}
+    assert store().cases[cid] == {"case_id": cid, "status": "assigned", "assignee": "rev1"}
 
     # 다른 세션(검토자)에서도 같은 기록이 보여야 함
     at = run_as(env, "rev1")
@@ -79,8 +81,8 @@ def test_admin_assigns_and_reviewer_writes_in_viewer(env):
     at.text_area(key="review_new_memo").set_value("윤곽 정합 양호").run()
     at.button(key="panel_save").click().run()
     assert not at.exception
-    assert store()["cases"][cid]["status"] == "in_review"  # 첫 메모로 자동 검토 시작
-    memo = store()["memos"][0]
+    assert store().cases[cid]["status"] == "in_review"  # 첫 메모로 자동 검토 시작
+    memo = store().memos[0]
     assert memo["by"] == "rev1" and memo["processing"]["algorithm"] == "clahe"
 
 
@@ -102,7 +104,7 @@ def test_server_role_recheck_blocks_stale_role(env):
     env["server_roles"]["rev1"] = "registrar"  # 서버에서 역할이 바뀐 상황
     at.text_area(key="review_new_memo").set_value("저장되면 안 됨").run()
     at.button(key="panel_save").click().run()
-    assert store()["memos"] == []
+    assert store().memos == []
     assert any("권한" in e.value for e in at.error)
 
 
@@ -116,12 +118,12 @@ def test_review_page_full_flow_and_report(env):
     assert at.toggle(key="review_only_mine").value is True
     at.text_area(key="review_new_memo").set_value("확인 완료").run()
     at.button(key="page_save_done").click().run()
-    assert store()["cases"][cid]["status"] == "completed"
+    assert store().cases[cid]["status"] == "completed"
 
     # 완료 후에도 추가 메모 가능 (완료 후 추가 표시)
     at.text_area(key="review_new_memo").set_value("다시 보니 추가 소견").run()
     at.button(key="page_save").click().run()
-    assert store()["memos"][-1]["after_completion"] is True
+    assert store().memos[-1]["after_completion"] is True
     assert [m.label for m in at.metric][:2] == ["현재 상태", "메모"]
     assert any(d.proto.label == "리포트 내려받기 (.md)" for d in at.get("download_button"))
 
@@ -137,11 +139,11 @@ def test_revision_and_registrar_resubmit_in_viewer(env):
     at.button(key="panel_save").click().run()
     at.text_input(key="review_reason").set_value("재촬영 필요").run()
     at.button(key="panel_act_request_revision").click().run()
-    assert store()["cases"][cid]["status"] == "revision"
+    assert store().cases[cid]["status"] == "revision"
 
     # 등록 담당자는 검토 관리 메뉴가 없어도 MRI 뷰어 패널에서 재제출
     at = run_as(env, "reg1")
     at.button(key="panel_act_resubmit").click().run()
-    assert store()["cases"][cid]["status"] == "in_review"
-    assert [h["action"] for h in store()["history"]] == [
+    assert store().cases[cid]["status"] == "in_review"
+    assert [h["action"] for h in store().history] == [
         "assign", "start", "request_revision", "resubmit"]

@@ -67,7 +67,24 @@ cp .streamlit/secrets.toml.example .streamlit/secrets.toml
 | `reviewer` | 검토 담당자 | 대시보드, MRI 뷰어, 검토 관리 |
 | `admin` | 관리 담당자 | 전체 메뉴 (사용자 관리 포함) |
 
-역할이 없는 계정은 로그인해도 화면을 사용할 수 없습니다. 케이스 관리, 검토 관리, 사용자 관리 화면은 아직 안내 문구만 있습니다.
+역할이 없는 계정은 로그인해도 화면을 사용할 수 없습니다. 케이스 관리와 사용자 관리 화면은 아직 안내 문구만 있습니다. 검토 상태·메모·이력은 Firestore에 저장됩니다. 케이스는 `cases`, 메모와 이력은 그 아래 `memos`, `history`, 화면 표시 이름은 `profiles`를 사용합니다.
+
+## LLM 참고 의견 설정
+AI 분할 결과에 대한 참고 코멘트는 Google AI Studio API를 사용합니다. AI Studio에서 키를 발급받아 `secrets.toml`의 `[gemini]`에 **따옴표로 감싸** 넣습니다.
+
+```toml
+[gemini]
+api_key = "발급받은 키"
+model = "gemini-3.5-flash-lite"
+```
+
+MRI 뷰어의 **AI Cardiac Segmentation**에서 AI 분석을 실행하면 아래에 **LLM 참고 코멘트**가 나옵니다. 담당 검토자가 버튼을 누르면 비교 수치와 코멘트를 저장하고, 저장된 코멘트가 있으면 다시 호출하지 않고 보여줍니다.
+
+- 전문가 윤곽이 있는 부위: AI와 전문가 윤곽의 차이를 설명
+- 전문가 윤곽이 없는 부위: AI 결과의 위치와 모양만 설명 (일치도는 '비교 기준 없음')
+- AI 분석에는 `models/cine_model.onnx` 파일이 필요합니다. git에 올리지 않으며 따로 전달받습니다.
+
+무료 등급은 보낸 영상과 답변이 Google 서비스 개선에 쓰일 수 있으므로 공개 데이터만 보냅니다. 의견은 교육용 참고이며 진단이 아닙니다.
 
 ## 테스트
 저장소 루트에서 가상환경을 켠 상태로 실행합니다.
@@ -82,7 +99,7 @@ python -m pytest tests personal/yu -k "not live and not firestore_write"
 python -m pytest tests personal/yu
 ```
 
-전체 테스트는 `secrets.toml`이 있으면 실제 Firestore의 시험용 컬렉션(`_healthcheck`, `_pytest_users`)에 문서를 쓰고 지웁니다. 파일이 없으면 해당 테스트는 건너뜁니다.
+전체 테스트는 `secrets.toml`이 있으면 실제 Firestore의 시험용 컬렉션(`_healthcheck`, `_pytest_users`)과 `cases`의 `_pytest_` 문서를 쓰고 지웁니다. 파일이 없으면 해당 테스트는 건너뜁니다.
 
 ## 배포
 JCloud 서버에 설치하고 항상 실행되게 하는 방법은 [docs/deploy.md](docs/deploy.md)를 따릅니다.
@@ -100,8 +117,8 @@ JCloud 서버에 설치하고 항상 실행되게 하는 방법은 [docs/deploy.
 
 ## 폴더 구조
 - `app.py`: 앱 진입점
-- `src/`: 공통 모듈 (`imaging` 영상처리, `backend` 로그인·역할, `ui` 로그인 화면, `review`)
+- `src/`: 공통 모듈 (`imaging` 영상처리, `backend` 로그인·역할·케이스·분할 비교·LLM 의견, `ui` 로그인 화면, `review` 검토 화면·메모·상태)
 - `tests/`: 공통 모듈 테스트
 - `deploy/`: 배포 스크립트
-- `personal/`: 팀원별 개인 작업 폴더 (`personal/yu`에 검토 상태·메모 함수)
+- `personal/`: 팀원별 개인 작업 폴더
 - `docs/`: 프로젝트 기준과 문서

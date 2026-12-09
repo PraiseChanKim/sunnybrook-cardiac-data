@@ -39,6 +39,9 @@ google-services.json
 *.npz
 *.h5
 
+# AI model files (license not stated; never commit)
+*.onnx
+
 # Jupyter / logs
 .ipynb_checkpoints/
 *.log

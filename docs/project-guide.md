@@ -17,6 +17,10 @@
 - Python · Streamlit으로 개발하고 **JCloud에 배포**
 - 로그인: **Firebase Authentication** / DB: **Cloud Firestore**
 
+### 정정 공지 (2026-12-01 수업)
+- **AI 모델을 활용한 task(분류·검출·분할 중 하나)가 필수**다. 안내문 PDF의 "AI 필수 아님" 내용은 적용하지 않는다.
+- 사전학습 모델을 써도 되고 학습은 필수가 아니다. 정답 마스크를 표시하는 것만으로는 인정되지 않는다.
+
 ## Git 협업과 개인 역할
 - 모든 팀원이 **직접 구현과 코드리뷰**에 참여해야 한다.
 - 보고서에는 개인별 담당 기능, 코드 위치, Issue · 커밋 · PR 등 기여 근거를 작성한다.
@@ -33,7 +37,7 @@ Sunnybrook Cardiac Data(심장 cine MRI)로 **심장 박동 cine 플레이어** 
 완료 확인은 프레임 정렬, 실제 contour와 오버레이 정합으로 한다. (출처: 수업 제공 「DICOM 공개 데이터셋 50선」 데이터셋 26)
 
 ## 구현 시 참고사항 (데이터셋 자료 기준)
-- 순서: 영상 로딩과 기본 뷰어 → 주석/측정 → 결과 저장 → (선택) AI 추론
+- 순서: 영상 로딩과 기본 뷰어 → 주석/측정 → 결과 저장 → AI 추론 (데이터셋 자료에는 선택으로 되어 있지만 정정 공지에 따라 필수)
 - 픽셀 표시: MONOCHROME1 반전, RescaleSlope/Intercept, windowing, PixelSpacing 처리
 - 3D 시리즈 정렬은 파일명 대신 ImagePositionPatient / ImageOrientationPatient 사용
 - 서로 다른 modality를 같은 좌표로 가정하지 않는다.
