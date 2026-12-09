@@ -229,7 +229,7 @@
 - AI 모델 다운로드 및 설치 과정 문서화
 - 실제 운영 서버와 AI 분석 기능의 최종 통합 검증
 
-관련 PR: feature/ai-segmentation-final (PR 번호 생성 후 기재)
+관련 PR: b98235a942ff4c6511736986048cf5e508fa23c0
 
 ---
 
