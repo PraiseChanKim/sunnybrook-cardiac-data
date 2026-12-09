@@ -137,13 +137,29 @@
 
 **분할 결과 비교와 저장**
 
-- `src/backend/comparison.py`: AI 분할과 알고리즘 분할의 Dice, 면적, 한쪽에만 있는 영역, 겹친 윤곽 PNG
-- `src/backend/analysis.py`: 분석 결과와 LLM 의견을 Firestore에 저장·조회, 저장된 의견 재사용. 저장과 호출은 담당 검토자만
-- `tests/test_llm.py`, `tests/test_comparison.py`, `tests/test_analysis.py` 작성
-- 전체 테스트 188개 통과 (실제 DB 쓰기 3건 제외). 실제 Firestore 저장은 미확인
-- 분할 코드·모델 파일 연결, 화면, 검토 메모 연결은 추후 작업
+- 처음에는 AI 분할과 알고리즘 분할 비교용으로 `comparison.py`, `analysis.py`를 작성 (PR #39 초안)
 - 커밋: ca34aa9, 636d04e
-- 관련 PR: #39
+
+**검토 기록의 Firestore 저장**
+
+- 검토 상태·메모·이력을 서버 메모리에서 Firestore로 변경 (`src/backend/review_store.py`)
+- 상태 변경, 메모, 이력은 한 트랜잭션으로 저장
+- 실제 Firestore에서 배정, 메모 저장·수정, 이력 조회 테스트 통과
+- 커밋: d4a18f4
+
+## 2026-12-09
+
+**2026-12-09 | 팀원 han**
+
+**AI와 전문가 윤곽 비교, LLM 코멘트 화면 연결**
+
+- 알고리즘 분할이 없어 비교 대상을 AI 분할과 전문가 윤곽으로 변경하고 PR #39를 대체
+- 전문가 윤곽이 없는 부위는 AI 결과만 설명하고 일치도는 '비교 기준 없음'으로 처리
+- `src/ui/ai_comment_view.py`: AI 분석 영역에 코멘트 생성·저장·재조회 화면 (생성은 담당 검토자만)
+- 팀원 yechan의 AI 분할(PR #40) 위에 연결
+- 전체 테스트 215개 통과 (실제 DB 쓰기 4건 제외, 로컬에 `onnxruntime`이 없어 대체 모듈로 실행)
+- 직접 그린 시험용 도형으로 LLM 실제 호출 확인. 실제 AI 분석 결과로 화면 동작은 미확인
+- 관련 PR: 생성 전 (브랜치 `feature/ai-expert-comment`)
 
 ## 작성 규칙
 

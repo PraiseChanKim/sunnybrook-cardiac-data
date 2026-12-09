@@ -70,7 +70,7 @@ cp .streamlit/secrets.toml.example .streamlit/secrets.toml
 역할이 없는 계정은 로그인해도 화면을 사용할 수 없습니다. 케이스 관리와 사용자 관리 화면은 아직 안내 문구만 있습니다. 검토 상태·메모·이력은 Firestore에 저장됩니다. 케이스는 `cases`, 메모와 이력은 그 아래 `memos`, `history`, 화면 표시 이름은 `profiles`를 사용합니다.
 
 ## LLM 참고 의견 설정
-분할 결과 비교 의견은 Google AI Studio API를 사용합니다. AI Studio에서 키를 발급받아 `secrets.toml`의 `[gemini]`에 **따옴표로 감싸** 넣습니다.
+AI 분할 결과에 대한 참고 코멘트는 Google AI Studio API를 사용합니다. AI Studio에서 키를 발급받아 `secrets.toml`의 `[gemini]`에 **따옴표로 감싸** 넣습니다.
 
 ```toml
 [gemini]
@@ -78,7 +78,11 @@ api_key = "발급받은 키"
 model = "gemini-3.5-flash-lite"
 ```
 
-분할 비교·저장·의견 요청 함수는 `src/backend/`의 `comparison.py`, `analysis.py`, `llm.py`에 있으며 아직 화면에 연결되지 않았습니다.
+MRI 뷰어의 **AI Cardiac Segmentation**에서 AI 분석을 실행하면 아래에 **LLM 참고 코멘트**가 나옵니다. 담당 검토자가 버튼을 누르면 비교 수치와 코멘트를 저장하고, 저장된 코멘트가 있으면 다시 호출하지 않고 보여줍니다.
+
+- 전문가 윤곽이 있는 부위: AI와 전문가 윤곽의 차이를 설명
+- 전문가 윤곽이 없는 부위: AI 결과의 위치와 모양만 설명 (일치도는 '비교 기준 없음')
+- AI 분석에는 `models/cine_model.onnx` 파일이 필요합니다. git에 올리지 않으며 따로 전달받습니다.
 
 무료 등급은 보낸 영상과 답변이 Google 서비스 개선에 쓰일 수 있으므로 공개 데이터만 보냅니다. 의견은 교육용 참고이며 진단이 아닙니다.
 

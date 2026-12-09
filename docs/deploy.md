@@ -44,7 +44,7 @@ git clone https://github.com/PraiseChanKim/sunnybrook-cardiac-data.git
 
 LLM 참고 의견을 쓰려면 보내기 전에 `secrets.toml`의 `[gemini]`를 채운다([README](../README.md#llm-참고-의견-설정)). 설정을 바꾸면 다시 보내고 서비스를 다시 시작한다.
 
-분할 AI 모델 파일(`.onnx`)은 git에 올리지 않는다. 서버로 보내는 방법은 아직 정하지 않았고 `upload.sh`는 이 파일을 보내지 않는다.
+분할 AI 모델 파일(`models/cine_model.onnx`)은 git에 올리지 않는다. 서버로 보내는 방법은 아직 정하지 않았고 `upload.sh`는 이 파일을 보내지 않는다.
 
 ```bash
 bash deploy/upload.sh ~/.ssh/<키이름>.pem <포트> s.jedutools.io
