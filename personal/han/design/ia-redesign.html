@@ -409,7 +409,12 @@
   .loc .mrow b { font-variant-numeric: tabular-nums; font-weight: 600; }
   .loc .method { display: flex; justify-content: space-between; padding: 9px 8px; margin: 0 -8px; border-radius: 6px; cursor: pointer; font-size: 14px; color: var(--sub); }
   .loc .method:hover { background: var(--hover); }
-  .loc .method.on { color: var(--text); font-weight: 600; box-shadow: inset 2px 0 0 var(--brand); }
+  .loc .method.on { color: var(--text); font-weight: 600; }
+  /* 고른 방법: 앞의 동그라미가 채워진다 (라디오 모양) */
+  .loc .method > span { display: inline-flex; align-items: center; gap: 10px; }
+  .loc .method > span::before { content: ""; width: 14px; height: 14px; border-radius: 50%; box-sizing: border-box;
+    border: 1.5px solid rgba(237,235,232,.35); transition: all 160ms ease; }
+  .loc .method.on > span::before { border: 4.5px solid var(--btn); background: #fff; }
   .loc .method b { font-variant-numeric: tabular-nums; }
 
   /* 좌심실 기능 */
