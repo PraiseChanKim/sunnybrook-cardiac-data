@@ -154,6 +154,7 @@ function renderLoc(root, ui) {
   const i = d.slices.indexOf(d.slice), prev = d.slices[i - 1], next = d.slices[i + 1];
   const bars = (d.roiStats && d.roiStats.hist) || [];
   const html = (d.flash ? `<div class="flash">${esc(d.flash)}</div>` : "") + `
+    <div class="loc-cols"><div class="loc-col">
     <div class="sec">위치</div>
     <div class="row"><span>단면</span><span><button data-d="${prev ?? ""}" ${prev === undefined ? "disabled" : ""}>‹</button><b>${d.slice} / ${total}</b><button data-d="${next ?? ""}" ${next === undefined ? "disabled" : ""}>›</button></span></div>
     <div class="opt"><label>위상<b id="locPhB">${phLabel(d, ph)}</b></label><input type="range" min="1" max="${d.frames.length}" value="${ph}" id="locPh"></div>
@@ -162,6 +163,7 @@ function renderLoc(root, ui) {
     <div class="opt"><label>밝기 (level)<b>${Math.round(ui.win.level)}</b></label><input type="range" min="0" max="255" step="1" value="${Math.round(ui.win.level)}" data-t="level"></div>
     <div class="opt"><label>대비 (width)<b>${Math.round(ui.win.width)}</b></label><input type="range" min="20" max="255" step="1" value="${Math.round(ui.win.width)}" data-t="width"></div>
     <button class="text-btn" id="autoWin">자동 맞춤</button>
+    </div><div class="loc-col">
     <div class="sec">영상처리</div>
     <div class="opt" style="border:0"><div class="algos">${d.algos.map((a) => `<button class="${a.key === d.algo ? "on" : ""}" data-a="${esc(a.key)}">${esc(a.label)}</button>`).join("")}</div></div>
     ${d.processed ? (d.params || []).map((p) => `<div class="opt"><label>${esc(p.label)}<b>${p.value}</b></label><input type="range" min="${p.min}" max="${p.max}" step="${p.step}" value="${p.value}" data-p="${esc(p.key)}"></div>`).join("")
@@ -171,7 +173,8 @@ function renderLoc(root, ui) {
     ${v.roi && (d.roiModes || []).length ? `<div class="opt" style="border:0;padding-top:2px"><div class="algos">${d.roiModes.map((m) => `<button class="${m.key === d.roiMode ? "on" : ""}" data-m="${esc(m.key)}">${esc(m.label)}</button>`).join("")}</div></div>` : ""}
     ${v.roi && d.roiStats ? `<div class="roi-stats">평균 <b>${esc(d.roiStats.mean)}</b>, 표준편차 <b>${esc(d.roiStats.std)}</b>, 면적 <b>${esc(d.roiStats.area)}</b></div>
       <div class="roi-box">${esc(d.roiStats.box)}</div>
-      <div class="hist-bars">${bars.map((h) => `<i style="height:${h}px"></i>`).join("")}</div>` : ""}`;
+      <div class="hist-bars">${bars.map((h) => `<i style="height:${h}px"></i>`).join("")}</div>` : ""}
+    </div></div>`;
   const box = root.querySelector("#loc");
   box.innerHTML = html;
   const emit = ui.emit;

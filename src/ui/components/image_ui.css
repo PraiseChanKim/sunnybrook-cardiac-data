@@ -27,7 +27,7 @@ input[type=checkbox]:disabled { opacity: .3; cursor: default; }
 /* 2단계: 영상 분석 (영상 | 오른쪽 옵션 320px) */
 .ana { max-width: 1240px; margin: 0 auto; }
 .pane-in { animation: row-in 240ms cubic-bezier(.2,.8,.2,1) both; }
-.stage2 { display: grid; grid-template-columns: minmax(0, 1fr) 320px; gap: 40px; align-items: start; }
+.stage2 { display: grid; grid-template-columns: minmax(0, 1fr) 540px; gap: 36px; align-items: start; }
 .views .imgs { display: flex; gap: 16px; justify-content: center; }
 .views .fr { margin: 0; flex: 0 1 460px; min-width: 0; position: relative; }
 .views .ib { position: relative; border-radius: 10px; overflow: hidden; background: #000; aspect-ratio: 1 / 1; touch-action: none; user-select: none; }
@@ -78,6 +78,10 @@ input[type=checkbox]:disabled { opacity: .3; cursor: default; }
 .loc .flash { font-size: 13px; color: var(--text); padding: 8px 10px; border-left: 2px solid var(--brand); background: var(--soft); margin-bottom: 8px; animation: row-in 260ms ease both; }
 .loc .sec { font-size: 12px; color: var(--muted); letter-spacing: .04em; margin: 18px 0 2px; }
 .loc .sec:first-child { margin-top: 0; }
+/* 위치, 표시 | 영상처리, ROI 를 가로 두 칸으로 놓아 세로 스크롤을 줄인다 */
+.loc-cols { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 0 32px; align-items: start; }
+.loc-col > .sec:first-child { margin-top: 0; }
+@media (max-width: 1100px) { .stage2 { grid-template-columns: minmax(0, 1fr) 320px; } .loc-cols { grid-template-columns: minmax(0, 1fr); } }
 .loc .chks { display: flex; gap: 18px; padding: 6px 0; }
 .loc .text-btn { font-size: 13px; padding-left: 0; }
 .loc .roi-stats { font-size: 13px; color: var(--sub); padding: 8px 0 4px; }
