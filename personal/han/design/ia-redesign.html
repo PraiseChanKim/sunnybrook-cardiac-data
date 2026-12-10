@@ -511,8 +511,17 @@
   .memo-strip .ms-at { font-size: 12px; color: var(--muted); } .memo-strip .ms-at b { color: var(--link); font-weight: 600; }
   .memo-strip .ms-in { display: flex; gap: 14px; align-items: center; margin-bottom: 10px; }
   .memo-strip .ms-in input { flex: 1; }
-  .memo-strip .ms-list { columns: 2; column-gap: 40px; }
-  .memo-strip .ms-list .memo { break-inside: avoid; }
+  /* 메모 한 줄: 왼쪽 본문, 오른쪽 작성자·시각·시점 (한 줄 전체 폭) */
+  .mrow { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 6px 24px; align-items: baseline; padding: 12px 0; border-bottom: 1px solid rgba(74,71,66,.4); font-size: 14px; }
+  .mrow .mt small { color: var(--muted); font-size: 11px; }
+  .mrow .mt input { width: 100%; }
+  .mrow .mm { display: flex; align-items: baseline; gap: 12px; font-size: 12px; color: var(--muted); white-space: nowrap; }
+  .mrow .mm b { color: var(--sub); font-weight: 600; }
+  .mrow .mm button { background: none; border: 0; padding: 0; font-size: 12px; cursor: pointer; color: var(--muted); }
+  .mrow .mm .where { color: var(--link); opacity: .75; } .mrow .mm .where:hover { opacity: 1; }
+  .mrow .mm .ed:hover { color: var(--text); } .mrow .mm .del:hover { color: var(--brand); }
+  /* 좁은 칸(3단계)에서는 작성 정보를 본문 아래로 */
+  .work .mrow, .side .mrow, .cmp2 .mrow { grid-template-columns: minmax(0, 1fr); }
   .cmp2 { display: grid; grid-template-columns: 1fr 1fr; gap: 32px; }
   .decide { display: flex; gap: 22px; align-items: center; margin: 6px 0 4px; }
   .decide .text-btn { font-size: 16px; padding-left: 0; }
@@ -1551,9 +1560,43 @@
   }
 
   // ---------- ③ 검토 · 보완 · 기록 · 연습 ----------
-  const memoHtml = (memos, canEdit) => memos.map((m, i) => `<div class="memo link" data-i="${i}" title="이 메모를 쓸 때의 영상으로 이동"><div>${m.text}</div>
-      <div class="m">${who(m.by)} · ${m.at} · 단면 ${m.sl} · 위상 ${m.ph} · ${m.proc}${canEdit && m.by === ME.reviewer ? ' · <a style="color:var(--link);cursor:pointer" onclick="event.stopPropagation()">수정</a>' : ""} <span class="go">· 이 시점 보기 →</span></div></div>`).join("")
-      || `<div class="sub" style="font-size:13px;padding:10px 0">아직 메모가 없습니다.</div>`;
+  // 메모 한 줄: 본문 / 오른쪽에 "commented by 누구 at 언제", 시점은 작은 링크 하나로 (누르면 그 화면으로)
+  const memoWhere = m => `단면 ${m.sl} · 위상 ${m.ph}${m.algo && m.algo !== "원본" ? " · " + m.proc : ""}`;
+  function memoHtml(list, canEdit, practice = false) {
+    const own = m => practice || (canEdit && m.by === ME.reviewer);
+    return `<div class="mlist" data-src="${practice ? "practice" : "case"}">` + (list.map((m, i) => `<div class="mrow" data-i="${i}">
+        <div class="mt">${m.text}${m.edited ? ' <small>(수정됨)</small>' : ""}</div>
+        <div class="mm"><span>${practice ? "연습 메모" : "commented by <b>" + who(m.by) + "</b>"} at ${m.at}</span>
+          <button class="where" title="이 메모를 쓸 때의 화면으로">${memoWhere(m)} ↗</button>
+          ${own(m) ? '<button class="ed">수정</button><button class="del">삭제</button>' : ""}</div></div>`).join("")
+      || `<div class="sub" style="font-size:13px;padding:10px 0">아직 메모가 없습니다.</div>`) + `</div>`;
+  }
+  // 시점 이동 · 수정(그 자리에서 고치고 Enter) · 삭제(한 번 더 물어봄)
+  function bindMemos(root, rerender) {
+    root.querySelectorAll(".mlist").forEach(ml => {
+      const list = ml.dataset.src === "practice" ? (PRACTICE[cwCase] || []) : (MEMOS[cwCase] || []);
+      ml.querySelectorAll(".mrow").forEach(row => {
+        const i = +row.dataset.i, m = list[i];
+        row.querySelector(".where").onclick = () => jumpTo(m);
+        const ed = row.querySelector(".ed"), del = row.querySelector(".del");
+        if (ed) ed.onclick = () => {
+          const mt = row.querySelector(".mt");
+          mt.innerHTML = `<input class="uline" value="${m.text.replace(/"/g, "&quot;")}">`;
+          const inp = mt.querySelector("input"); inp.focus(); inp.select();
+          inp.onkeydown = e => {
+            if (e.key === "Enter" && !e.isComposing) { const v = inp.value.trim(); if (v) { m.text = v; m.edited = true; toast("메모를 고쳤습니다"); } rerender(); }
+            if (e.key === "Escape") rerender();
+          };
+        };
+        if (del) del.onclick = () => {
+          const mm = row.querySelector(".mm");
+          mm.innerHTML = `<span>이 메모를 지울까요?</span><button class="del">지우기</button><button class="ed">취소</button>`;
+          mm.querySelector(".del").onclick = () => { list.splice(i, 1); toast("메모를 지웠습니다"); rerender(); };
+          mm.querySelector(".ed").onclick = rerender;
+        };
+      });
+    });
+  }
   const now = () => "12-10 " + new Date().toTimeString().slice(0, 5);
   // ---------- ② 아래 메모 칸: 영상을 보면서 바로 적는다 (지금 시점·탭이 메모에 붙는다) ----------
   const TAB_NAME = { img: "영상", lv: "좌심실 기능", ai: "AI 분할", val: "성능 검증" };
@@ -1574,10 +1617,8 @@
         ${write ? `<span class="ms-at">함께 남는 시점 <b id="msAt">${atText()}</b></span>` : ""}</div>`
       + (write ? `<div class="chips">${CHIPS[anaTab].map(t => `<span>${t}</span>`).join("")}</div>
         <div class="ms-in"><input class="uline" id="msIn" placeholder="${guest ? "직접 소견을 적어 보세요 (Enter로 남기기)" : "보면서 소견을 적고 Enter"}"><button class="text-btn" id="msSave">${guest ? "연습 메모 남기기" : "저장하기"}</button></div>` : "")
-      + `<div class="ms-list">${list.map((m, i) => `<div class="memo link" data-i="${i}" title="이 메모를 쓸 때의 화면으로"><div>${m.text}</div>
-          <div class="m">${guest ? "연습 메모" : who(m.by)} · ${m.at} · 단면 ${m.sl} · 위상 ${m.ph} · ${m.proc}${m.tab && m.tab !== "img" ? " · " + TAB_NAME[m.tab] : ""} <span class="go">· 이 시점 보기 →</span></div></div>`).join("")
-        || `<div class="sub" style="font-size:13px;padding:8px 0">${write ? "아직 메모가 없습니다. 영상을 보면서 바로 적어 보세요." : "아직 메모가 없습니다."}</div>`}</div>`;
-    box.querySelectorAll(".memo.link").forEach(el => el.onclick = () => jumpTo(list[+el.dataset.i]));
+      + memoHtml(list, write, guest);
+    bindMemos(box, renderMemoStrip);
     const input = box.querySelector("#msIn");
     if (!input) return;
     box.querySelectorAll(".chips span").forEach(sp => sp.onclick = () => { input.value = (input.value ? input.value + " " : "") + sp.textContent + "."; input.focus(); });
@@ -1616,7 +1657,7 @@
           + `<div class="decide"><button class="text-btn" id="aDone">검토 완료</button><button class="text-btn minor" id="aRev">재검토 요청…</button></div>
           <div class="reason-box" id="reasonBox"><textarea class="memo-in" id="reasonIn" style="min-height:70px" placeholder="등록 담당자에게 보낼 사유 (예: 기저부 위상 3~6이 흐립니다)"></textarea>
             <div class="acts"><button id="aRevSend">재검토 요청 보내기</button></div></div>
-          <div class="work-title" style="margin-top:26px">메모 ${memos.length}개 · 누르면 그 시점으로</div>` + memoHtml(memos, true);
+          <div class="work-title" style="margin-top:26px">메모 ${memos.length}개</div>` + memoHtml(memos, true);
       } else if (mine && st === "revision") {
         title = "검토 · 보완 기다리는 중";
         html = `<div class="notice rev"><small>내가 남긴 재검토 요청 · ${REASON[id] ? REASON[id].at : ""}</small>${REASON[id] ? REASON[id].text : ""}</div>
@@ -1647,13 +1688,12 @@
       const mine = PRACTICE[id] || [];
       title = "";
       html = `<div class="cmp2"><div><div class="work-title">공식 메모 · 담당자 이름은 가립니다</div>${memoHtml(memos, false)}</div>
-        <div><div class="work-title">내 연습 메모</div>${mine.map((m, i) => `<div class="memo practice link" data-p="${i}"><div>${m.text}</div><div class="m">${m.at} · 단면 ${m.sl} · 위상 ${m.ph} · ${m.proc}</div></div>`).join("")
-          || `<div class="sub" style="font-size:13px;padding:10px 0">아직 없습니다. <a style="color:var(--link);cursor:pointer" id="toStage">← 영상 분석</a>에서 보면서 적어 보세요.</div>`}</div></div>`;
+        <div><div class="work-title">내 연습 메모</div>${mine.length ? memoHtml(mine, true, true) : `<div class="sub" style="font-size:13px;padding:10px 0">아직 없습니다. <a style="color:var(--link);cursor:pointer" id="toStage">← 영상 분석</a>에서 보면서 적어 보세요.</div>`}</div></div>`;
     }
     document.getElementById("workTitle").textContent = title;
     const box = document.getElementById("cwWork");
     box.innerHTML = `<div class="pane-in">${html}</div>`;
-    box.querySelectorAll(".memo.link").forEach(el => el.onclick = () => jumpTo(el.dataset.p != null ? PRACTICE[id][+el.dataset.p] : memos[+el.dataset.i]));
+    bindMemos(box, () => cwGo(3));
     const back = box.querySelector("#toStage"); if (back) back.onclick = () => cwGo(2);
     box.querySelectorAll(".chips span").forEach(s => s.onclick = () => { const t = document.getElementById("memoIn"); t.value = (t.value ? t.value + " " : "") + s.textContent + "."; t.focus(); });
     const $ = id => box.querySelector("#" + id);
