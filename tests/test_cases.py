@@ -206,6 +206,31 @@ def test_reviewer_search_shows_only_assigned_cases():
     assert cases.search_cases("rev", keyword="HYP", db=db) == []
 
 
+def add_completed(db, case_id, assignee):
+    db.cases[case_id] = {
+        "case_id": case_id,
+        "exam_type": "cine MRI",
+        "status": cases.COMPLETED,
+        "assignee": assignee,
+    }
+
+
+def test_reviewer_gets_completed_case_of_others():
+    # 검토가 끝난 케이스는 담당이 아니어도 읽을 수 있다 (docs/access-policy.md)
+    db = make_db()
+    add_completed(db, "SC-HF-NI-03", "other")
+    assert cases.get_case("rev", "SC-HF-NI-03", db=db)["case_id"] == "SC-HF-NI-03"
+
+
+def test_reviewer_search_adds_completed_cases_once():
+    db = make_db()
+    add_completed(db, "SC-HF-NI-03", "other")
+    add_completed(db, "SC-N-03", "rev")  # 내 케이스이면서 완료: 한 번만 나와야 한다
+    assert ids(cases.search_cases("rev", db=db)) == ["SC-HF-NI-03", "SC-N-02", "SC-N-03"]
+    done = cases.search_cases("rev", status=cases.COMPLETED, db=db)
+    assert ids(done) == ["SC-HF-NI-03", "SC-N-03"]
+
+
 @pytest.mark.parametrize(
     "keyword, expected",
     [
