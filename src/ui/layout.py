@@ -38,8 +38,11 @@ html, body, [data-testid="stAppViewContainer"], p, li, label, input, textarea, b
 [data-testid="stIconMaterial"], .material-symbols-rounded { font-family: "Material Symbols Rounded" !important; }
 
 /* 본문은 최대 1320px로 가운데, 좌우 여백 40px. 상단 바도 같은 폭이라 로고와 본문 왼쪽 끝이 맞는다 */
-[data-testid="stMainBlockContainer"] { padding-top: 3.2rem; padding-left: 40px; padding-right: 40px;
+[data-testid="stMainBlockContainer"] { padding-top: 14px; padding-left: 40px; padding-right: 40px;
   max-width: 1320px; margin: 0 auto; }
+/* Streamlit 기본 머리줄(빈 띠)을 숨겨 위쪽 빈 공간을 없앤다. 상단 바가 그 자리를 쓴다 */
+[data-testid="stHeader"] { display: none; }
+[data-testid="stAppViewContainer"] > section, [data-testid="stMain"] { padding-top: 0 !important; }
 
 /* 상단 바 */
 .st-key-top_bar { border-bottom: 1px solid rgba(74, 71, 66, 0.7); padding-bottom: 2px; margin-bottom: 8px; }
