@@ -43,6 +43,10 @@ from src.imaging.image_processing import (
 from src.ui.ai_comment_view import render_ai_comment
 from src.ui.auth_view import pages_for, render_account, require_login
 from src.review.review_page import render_review_page, render_review_panel
+from src.review.review_page import get_store as get_review_store
+from src.backend.access import can_view_case, require_view
+from src.backend.review_store import ReviewStoreError
+from src.backend.users import PermissionDenied
 from src.ui.user_admin_view import render_user_management
 
 st.set_page_config(
@@ -424,6 +428,29 @@ elif page == "MRI 뷰어":
         )
         st.stop()
 
+    # 역할별로 볼 수 있는 케이스만 남긴다 (docs/access-policy.md)
+    # 상태를 읽지 못하면 아무것도 보여 주지 않는다.
+    try:
+        case_states = {
+            state["case_id"]: state
+            for state in get_review_store().get_cases([case.name for case in cases])
+        }
+    except ReviewStoreError as error:
+        st.error(str(error))
+        st.stop()
+
+    viewable_cases = [
+        case for case in cases
+        if can_view_case(case_states.get(case.name), user.uid, role)
+    ]
+
+    if not viewable_cases:
+        st.info(
+            "지금 볼 수 있는 케이스가 없습니다. "
+            "배정된 케이스나 검토가 끝난 케이스가 생기면 여기에 보입니다."
+        )
+        st.stop()
+
     browser_col, viewer_col, tool_col = st.columns(
     [2, 7.5, 3],
     gap="medium",
@@ -439,7 +466,7 @@ elif page == "MRI 뷰어":
         )
 
         filtered_cases = [
-            case for case in cases
+            case for case in viewable_cases
             if keyword.lower() in case.name.lower()
         ]
 
@@ -452,6 +479,13 @@ elif page == "MRI 뷰어":
             filtered_cases,
             format_func=lambda path: path.name,
         )
+
+        # 영상·AI·검토 패널을 읽기 직전에 한 번 더 확인한다.
+        try:
+            require_view(case_states.get(selected_case.name), user.uid, role)
+        except PermissionDenied as error:
+            st.error(str(error))
+            st.stop()
 
         
         # ======================================

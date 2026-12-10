@@ -67,7 +67,7 @@ cp .streamlit/secrets.toml.example .streamlit/secrets.toml
 | `reviewer` | 검토 담당자 | 대시보드, MRI 뷰어, 검토 관리 |
 | `admin` | 관리 담당자 | 전체 메뉴 (사용자 관리 포함) |
 
-역할이 없는 계정은 로그인해도 화면을 사용할 수 없습니다. 케이스 관리와 사용자 관리 화면은 아직 안내 문구만 있습니다. 검토 상태·메모·이력은 Firestore에 저장됩니다. 케이스는 `cases`, 메모와 이력은 그 아래 `memos`, `history`, 화면 표시 이름은 `profiles`를 사용합니다.
+역할별로 볼 수 있는 케이스의 범위와 Guest(로그인 없이 둘러보기) 기준은 [docs/access-policy.md](docs/access-policy.md)를 따릅니다. 역할이 없는 계정은 로그인해도 화면을 사용할 수 없습니다. 케이스 관리와 사용자 관리 화면은 아직 안내 문구만 있습니다. 검토 상태·메모·이력은 Firestore에 저장됩니다. 케이스는 `cases`, 메모와 이력은 그 아래 `memos`, `history`, 화면 표시 이름은 `profiles`를 사용합니다.
 
 ## LLM 참고 의견 설정
 AI 분할 결과에 대한 참고 코멘트는 Google AI Studio API를 사용합니다. AI Studio에서 키를 발급받아 `secrets.toml`의 `[gemini]`에 **따옴표로 감싸** 넣습니다.
@@ -110,6 +110,7 @@ JCloud 서버에 설치하고 항상 실행되게 하는 방법은 [docs/deploy.
 | 문서 | 내용 |
 |---|---|
 | [docs/project-guide.md](docs/project-guide.md) | 과제 기준 (구현 요구사항, 제출 방법, 평가 관련) |
+| [docs/access-policy.md](docs/access-policy.md) | 역할별 접근 범위와 Guest 기준 (방향 확정, 구현 전) |
 | [docs/data.md](docs/data.md) | 데이터 다운로드와 폴더 구조 |
 | [docs/deploy.md](docs/deploy.md) | JCloud 배포 |
 | [docs/conventions.md](docs/conventions.md) | 브랜치, 커밋, PR 규칙 |

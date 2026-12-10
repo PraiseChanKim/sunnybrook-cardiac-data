@@ -6,7 +6,7 @@ from datetime import datetime, timezone
 from google.api_core.exceptions import AlreadyExists, GoogleAPICallError
 from google.cloud.firestore_v1.base_query import FieldFilter
 
-from src.backend import users
+from src.backend import access, users
 from src.backend.firebase_client import get_db
 
 CASES_COLLECTION = "cases"
@@ -82,7 +82,10 @@ def register_case(
 
 
 def get_case(actor_uid: str, case_id: str, *, db=None) -> dict:
-    """케이스 하나를 돌려준다. 검토 담당자는 자신에게 배정된 케이스만 볼 수 있다."""
+    """케이스 하나를 돌려준다.
+
+    검토 담당자는 자신에게 배정된 케이스와 완료된 케이스만 볼 수 있다 (docs/access-policy.md).
+    """
     db = db if db is not None else get_db()
     role = users.require_role(actor_uid, *users.ROLES, db=db)
     case_id = _check_case_id(case_id)
@@ -90,7 +93,7 @@ def get_case(actor_uid: str, case_id: str, *, db=None) -> dict:
     snapshot = db.collection(CASES_COLLECTION).document(case_id).get()
     case = snapshot.to_dict() if snapshot.exists else None
 
-    if role == users.REVIEWER and (case is None or case.get("assignee") != actor_uid):
+    if role == users.REVIEWER and not access.can_view_case(case, actor_uid, role):
         # 담당이 아닌 케이스는 있는지 여부도 알려주지 않는다.
         raise users.PermissionDenied("이 작업을 할 권한이 없습니다.")
     if case is None:
@@ -109,22 +112,32 @@ def search_cases(
 
     keyword: 케이스 ID나 검사 구분에 포함된 글자 (대소문자 구분 없음)
     status: 지정하면 그 상태의 케이스만
-    검토 담당자에게는 자신에게 배정된 케이스만 보인다.
+    검토 담당자에게는 자신에게 배정된 케이스와 완료된 케이스만 보인다.
     """
     db = db if db is not None else get_db()
     role = users.require_role(actor_uid, *users.ROLES, db=db)
     if status is not None and status not in STATUSES:
         raise CaseError("알 수 없는 상태입니다.")
 
-    query = db.collection(CASES_COLLECTION)
+    collection = db.collection(CASES_COLLECTION)
     if role == users.REVIEWER:
-        query = query.where(filter=FieldFilter("assignee", "==", actor_uid))
+        # 배정된 케이스와 완료된 케이스를 따로 읽어 합친다. (둘 다 해당하면 한 번만)
+        queries = [
+            collection.where(filter=FieldFilter("assignee", "==", actor_uid)),
+            collection.where(filter=FieldFilter("status", "==", COMPLETED)),
+        ]
+    else:
+        queries = [collection]
+    merged = {}
+    for query in queries:
+        for snapshot in query.stream():
+            case = snapshot.to_dict()
+            merged[case.get("case_id", "")] = case
 
     # Firestore는 부분 문자열 검색이 없어 읽은 뒤에 거른다. (케이스 수가 적은 교육용 범위)
     needle = (keyword or "").strip().lower()
     found = []
-    for snapshot in query.stream():
-        case = snapshot.to_dict()
+    for case in merged.values():
         if status is not None and case.get("status") != status:
             continue
         text = f"{case.get('case_id', '')} {case.get('exam_type', '')}".lower()

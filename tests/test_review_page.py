@@ -86,11 +86,29 @@ def test_admin_assigns_and_reviewer_writes_in_viewer(env):
     assert memo["by"] == "rev1" and memo["processing"]["algorithm"] == "clahe"
 
 
-def test_other_reviewer_cannot_write(env):
+def test_other_reviewer_cannot_see_unfinished_case(env):
+    # 다른 검토자에게 배정되어 아직 끝나지 않은 케이스는 보이지 않는다 (docs/access-policy.md)
     at = run_as(env, "admin1")
     at.selectbox(key="review_assign_to").set_value("rev1").run()
     at.button(key="panel_act_assign").click().run()
     at = run_as(env, "rev2")
+    assert "panel_save" not in [b.key for b in at.button]
+    assert any("볼 수 있는 케이스가 없습니다" in i.value for i in at.info)
+
+
+def test_other_reviewer_reads_completed_case_without_writing(env):
+    at = run_as(env, "admin1")
+    at.selectbox(key="review_assign_to").set_value("rev1").run()
+    at.button(key="panel_act_assign").click().run()
+    cid = first_case()
+    at = run_as(env, "rev1")
+    at.text_area(key="review_new_memo").set_value("검토 끝").run()
+    at.button(key="panel_save_done").click().run()
+    assert store().cases[cid]["status"] == "completed"
+
+    at = run_as(env, "rev2")
+    case_box = [s for s in at.selectbox if s.label == "케이스 선택"][0]
+    assert case_box.options == [cid]  # 완료된 케이스만 보인다
     assert "panel_save" not in [b.key for b in at.button]
     assert any("담당 검토자는" in i.value for i in at.info)
 
