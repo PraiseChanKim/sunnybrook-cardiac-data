@@ -16,6 +16,7 @@ from google.api_core.exceptions import GoogleAPICallError
 from src.backend import analysis, cases, comparison, llm, users
 from src.backend.case_timeline import format_kst
 from src.backend.firebase_client import FirebaseConfigError
+from src.review.review_page import render_ai_verdict
 
 ALGORITHM_NAME = "ai_cine_mobileunetv2"
 DISCLAIMER = (
@@ -182,6 +183,8 @@ def render_ai_comment(
         return
     except (*_ERRORS, GoogleAPICallError):
         st.error("저장된 코멘트를 불러오지 못했습니다.")
+        # LLM 코멘트를 못 불러와도 사람 판정은 남길 수 있게 한다
+        render_ai_verdict(case_id, frame, ALGORITHM_NAME, metrics, user, role)
         return
 
     if role != users.REVIEWER:
@@ -207,3 +210,6 @@ def render_ai_comment(
     _show_metrics(metrics, explanations)
     if saved:
         _show(saved)
+
+    # 사람이 AI 결과를 승인·수정 필요·거절로 판정 (C 담당, 검토 메모로 저장)
+    render_ai_verdict(case_id, frame, ALGORITHM_NAME, metrics, user, role)

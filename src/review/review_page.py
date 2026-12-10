@@ -31,6 +31,9 @@ from src.backend.users import PermissionDenied
 from .review_memo import (
     MemoError, can_write_memo, describe_processing, edit_memo,
 )
+from .review_ai import (
+    AI_VERDICTS, NEEDS_FIX, REJECT, ai_result_from_comparison, describe_ai, save_ai_review,
+)
 from .review_quick import QUICK_PHRASES, quick_save
 from .review_report import build_report, report_to_markdown
 from .review_status import (
@@ -188,6 +191,28 @@ def _on_save(case_id, uid, role, complete=False):
         _msg("error", str(e))
 
 
+def _on_ai_verdict(case_id, uid, role):
+    ai = st.session_state.get("review_ai_result")
+    verdict = st.session_state.get("review_ai_verdict")
+    comment = st.session_state.get("review_ai_comment", "")
+    try:
+        check_role(uid, REVIEWER)
+        if not ai or ai.get("case_id") != case_id:
+            raise MemoError("이 케이스의 AI 결과가 없습니다. AI 분석을 먼저 실행하세요.")
+        viewing = _viewing_record(case_id)
+
+        def change(case):
+            r = save_ai_review(case, uid, role, verdict, comment, ai, viewing=viewing)
+            return Change(r.case["status"], r.case["assignee"], memos=[r.memo],
+                          history=r.history)
+
+        get_store().apply(case_id, uid, change)
+        st.session_state["review_ai_comment"] = ""
+        _msg("success", f"AI 결과를 '{AI_VERDICTS[verdict]}'(으)로 기록했습니다.")
+    except (MemoError, TransitionError, AccessDenied, ReviewStoreError) as e:
+        _msg("error", str(e))
+
+
 def _on_edit(case_id, memo_id, uid, role):
     new_text = st.session_state.get(f"review_edit_{memo_id}", "")
     try:
@@ -280,6 +305,40 @@ def _load_names(user) -> None:
     st.session_state["review_names"] = store.get_names()
 
 
+# ── AI 결과 판정 (LLM 코멘트 아래) ─────────────────────
+def render_ai_verdict(case_id: str, frame: str, model: str, metrics: dict, user, role: str) -> None:
+    """AI 분할 결과를 사람이 승인·수정 필요·거절로 판정하고 이유를 남기는 칸.
+
+    metrics: comparison.compare_masks() 결과 (부위별 Dice를 함께 저장한다)
+    판정은 검토 메모로 저장되어 메모 목록·이력·요약 리포트에 함께 나온다.
+    """
+    if role != REVIEWER:
+        return
+    ai = ai_result_from_comparison(case_id, frame, model, metrics)
+    st.session_state["review_ai_result"] = ai
+    st.markdown("**AI 결과 판정**")
+    try:
+        case = get_store().get_case(case_id)
+    except ReviewStoreError as e:
+        st.caption(str(e))
+        return
+    if not _can_write(case, user.uid, role):
+        st.caption(_why_locked(case, user.uid, role))
+        return
+    if ai["metrics"]:
+        st.caption("함께 저장될 일치도: " + ", ".join(
+            f"{k}={v:.3g}" for k, v in ai["metrics"].items()))
+    _show_msg()
+    st.radio("판정", list(AI_VERDICTS), format_func=AI_VERDICTS.get, horizontal=True,
+             index=None, key="review_ai_verdict")
+    needs_reason = st.session_state.get("review_ai_verdict") in (NEEDS_FIX, REJECT)
+    st.text_area("판정 이유" + (" (필수)" if needs_reason else " (선택)"),
+                 key="review_ai_comment", height=70,
+                 placeholder="예) 심근 아래쪽 경계가 전문가 윤곽보다 안쪽으로 들어옴")
+    st.button("AI 판정 저장", key="ai_verdict_save", type="primary",
+              on_click=_on_ai_verdict, args=(case_id, user.uid, role), width="stretch")
+
+
 # ── MRI 뷰어 옆 검토 패널 ─────────────────────────────
 def render_review_panel(case_id: str, image_name: str, algorithm: str, params: dict,
                         user, role: str) -> None:
@@ -308,6 +367,8 @@ def render_review_panel(case_id: str, image_name: str, algorithm: str, params: d
                 st.write(m["text"])
                 st.caption(f"{_name(m['by'])} · {_hhmm(m['at'])} · "
                            f"{describe_processing(m)}{_memo_badges(m)}")
+                if m.get("ai"):
+                    st.caption(describe_ai(m))
     st.caption("전체 메모·이력·요약 리포트는 옆의 '이력'·'리포트' 탭에서 볼 수 있어요.")
 
 
@@ -382,6 +443,8 @@ def _render_review_page(cases, user, role: str) -> None:
                     st.caption(f"{_name(m['by'])} · {_hhmm(m['at'])} · {describe_processing(m)}"
                                + (f" · 수정 {len(m['edits'])}회" if m["edits"] else "")
                                + _memo_badges(m))
+                    if m.get("ai"):
+                        st.caption(describe_ai(m))
                     if m["by"] == user.uid and can_write_memo(case, user.uid, role):
                         with st.expander("수정하기"):
                             st.text_area("새 내용", value=m["text"],
@@ -415,6 +478,13 @@ def _render_review_page(cases, user, role: str) -> None:
             if rep["algorithms"]:
                 st.write("사용한 처리: "
                          + ", ".join(f"**{k}** {n}회" for k, n in rep["algorithms"].items()))
+            ai = rep["ai"]
+            if ai["review_count"]:
+                st.write("AI 결과 판정: " + ", ".join(
+                    f"**{k}** {v}건" for k, v in ai["counts"].items()))
+                if ai["metric_means"]:
+                    st.caption("AI 일치도 평균: " + ", ".join(
+                        f"{k}={v:.3g}" for k, v in ai["metric_means"].items()))
             md = report_to_markdown(rep)
             with st.expander("리포트 전체 보기"):
                 st.markdown(md)
