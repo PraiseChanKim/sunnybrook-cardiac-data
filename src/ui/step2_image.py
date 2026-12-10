@@ -52,11 +52,11 @@ _CSS = """
 .img-llm .lr-h { font-size: 12px; color: rgba(237,235,232,.42); padding-top: 0; }
 .img-llm .lr b { font-weight: 600; }
 .img-llm .lr .num { font-variant-numeric: tabular-nums; }
-.img-llm .lr .txt { color: rgba(237,235,232,.62); }
-.img-llm .sum, .img-llm .cp { margin-top: 14px; font-size: 13px; color: rgba(237,235,232,.62); line-height: 1.75; }
-.img-llm .sum b, .img-llm .cp b { display: block; color: rgb(237,235,232); font-weight: 600; font-size: 13px; }
-.img-llm .cp small { display: block; color: rgba(237,235,232,.42); font-size: 12px; padding-left: 14px; }
-.img-llm .foot { font-size: 12px; color: rgba(237,235,232,.42); margin-top: 8px; }
+.img-llm .lr .txt { color: rgba(237,235,232,.86); font-size: 14px; line-height: 1.7; }
+.img-llm .sum, .img-llm .cp { margin-top: 18px; font-size: 14px; color: rgba(237,235,232,.86); line-height: 1.8; }
+.img-llm .sum b, .img-llm .cp b { display: block; color: rgb(237,235,232); font-weight: 600; font-size: 14px; margin-bottom: 2px; }
+.img-llm .cp small { display: block; color: rgba(237,235,232,.55); font-size: 12px; padding-left: 14px; }
+.img-llm .foot { font-size: 12px; color: rgba(237,235,232,.55); margin-top: 10px; }
 .st-key-img_llm_btn { display: flex; justify-content: flex-end; }
 .st-key-img_llm_btn button { background: transparent; border: 0; padding: 2px 4px; min-height: 0; color: #ff999c; }
 .st-key-img_llm_btn button p { font-size: 14px; font-weight: 700; }
