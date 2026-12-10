@@ -268,3 +268,73 @@ def case_check_points(uid: str, case_id: str) -> list[dict]:
         return found
     except (*_ERRORS, GoogleAPICallError):
         return []
+
+
+# ---- 시안 모양 화면(components/ai_ui)에 보낼 값 (성능 검증 탭) ----
+# [han 수정 2026-12-10] 위의 render_validation_comment는 그대로 두고, custom component용 값을 만드는 함수를 더했다.
+
+
+def validation_view_rows(payload: dict) -> list[dict]:
+    """시안 llmPanel의 성능 검증 줄: 평균 Dice, ED와 ES, 위 가운데 아래, 기준 미만 프레임 (값은 앱이 계산한 것)."""
+    from src.backend.comparison import OVERLAP_LOW
+
+    summary = payload["summary"]
+
+    def two(value):
+        return "-" if value is None else f"{value:.2f}"
+
+    rows = [{
+        "id": "overall", "name": "평균 Dice (최소 ~ 최대)",
+        "num": f"{two(summary['mean_dice'])} ({two(summary['min_dice'])} ~ {two(summary['max_dice'])})",
+    }]
+    if summary["mean_dice_ed"] is not None or summary["mean_dice_es"] is not None:
+        rows.append({"id": "phase", "name": "ED 평균 / ES 평균",
+                     "num": f"{two(summary['mean_dice_ed'])} / {two(summary['mean_dice_es'])}"})
+    positions = summary["mean_dice_by_position"]
+    if any(value is not None for value in positions.values()):
+        rows.append({"id": "position", "name": "위 / 가운데 / 아래 단면 평균",
+                     "num": " / ".join(two(positions.get(key)) for key in ("upper", "middle", "lower"))})
+    rows.append({"id": "low_frames", "name": f"기준({OVERLAP_LOW:.2f}) 미만 프레임",
+                 "num": f"{summary['frames_below_low']} / {summary['evaluated']}"})
+    return [{**row, "small": [], "overlap": None} for row in rows]
+
+
+def validation_panel(*, case_id: str, payload: dict | None, user, role: str,
+                     pending: bool = False, error: str | None = None) -> dict:
+    """성능 검증 탭 아래 LLM 칸의 내용. Guest에게는 아무것도 보이지 않는다 (mode: "none")."""
+    from src.ui import llm_panel
+
+    if role == GUEST:
+        return {"mode": "none"}
+    if payload is None:
+        return {"mode": "none"}
+    return llm_panel.build(
+        role=role,
+        rows=validation_view_rows(payload),
+        load_saved=lambda: _saved_opinion(user.uid, case_id, VALIDATION_FRAME, payload),
+        explanations=lambda saved: {item["name"]: item["explanation"] for item in saved["opinion"].get("items", [])},
+        unassigned=llm_panel.UNASSIGNED_VAL,
+        pending=pending,
+        error=error,
+        ask="llm_val",
+        columns="val",
+    )
+
+
+def request_validation_opinion(*, case_id: str, payload: dict, user) -> str | None:
+    """LLM 설명을 받아 저장한다 (이미 받은 것이 있으면 다시 받는다). 잘 안 되면 화면에 보일 문장, 잘 되면 None."""
+    try:
+        refresh = bool(_saved_opinion(user.uid, case_id, VALIDATION_FRAME, payload))
+        _create_opinion(
+            user.uid, case_id, VALIDATION_FRAME, payload,
+            algorithm=VALIDATION_ALGORITHM,
+            params={"region": payload.get("region"), "ai_class": payload.get("ai_class")},
+            refresh=refresh,
+        )
+    except users.PermissionDenied:
+        return "설명 받기는 담당 검토자만 할 수 있습니다."
+    except _ERRORS as error:
+        return str(error)
+    except GoogleAPICallError:
+        return "저장소에 연결하지 못했습니다. 잠시 후 다시 시도하세요."
+    return None
