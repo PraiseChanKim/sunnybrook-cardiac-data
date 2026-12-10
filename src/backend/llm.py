@@ -1,4 +1,10 @@
-"""AI 분할 결과에 대한 LLM 참고 의견 요청 (Google AI Studio, Interactions API).
+"""분석 수치에 대한 LLM 참고 의견 요청 (Google AI Studio, Interactions API).
+
+세 종류(kind)가 있다. 요청 문구와 응답 형식은 수치의 "kind"로 고른다 (없으면 AI 분할).
+    ai_segmentation  AI 분할 결과 (DEFAULT_INSTRUCTION, 응답의 부위 목록은 structures)
+    image_processing 영상처리 전후 ROI 비교 (IMAGE_INSTRUCTION, 응답의 항목 목록은 items)
+    case_validation  케이스 성능 검증 분포 (VALIDATION_INSTRUCTION, items)
+좌심실 기능(EF 등)에는 쓰지 않는다. 숫자 자체가 임상 의미를 가져 설명만 해도 진단처럼 읽힌다.
 
 교육용 참고 의견이며 진단에 쓰지 않는다. **보내는 것은 앱이 계산한 수치뿐이다.**
 영상은 보내지 않는다. 지금은 공개 데이터(CC0)라 보낼 수 있지만, 실제 병원의 비공개 영상은
@@ -33,8 +39,33 @@ JUDGMENT_WORDS = (
     "진단", "질환", "질병", "정상", "양호", "우수", "불량",
     "정확하", "확실", "틀림없", "명백", "신뢰할 수",
 )
+# 영상처리·성능 검증 탭에서 더 막는 말: 설정이나 모델을 평가·추천하는 표현
+# (AI 분할 탭은 예전 응답과 같게 두려고 JUDGMENT_WORDS만 쓴다)
+RECOMMENDATION_WORDS = (
+    "더 낫", "더 좋", "적절", "적합", "바람직", "추천", "권장",
+    "성능이 좋", "성능이 높", "성능이 낮", "성능이 부족",
+)
 # 가능성 문장에 꼭 들어가야 하는 말 (단정 대신 가능성으로)
 HEDGES = ("수 있", "가능성", "생각할 수")
+
+AI_SEGMENTATION = "ai_segmentation"
+IMAGE_PROCESSING = "image_processing"
+CASE_VALIDATION = "case_validation"
+# items 형식을 쓰는 종류의 항목 이름과 화면 이름. LLM은 이 이름 중에서만 고른다.
+ITEM_NAMES = {
+    IMAGE_PROCESSING: {
+        "mean": "평균 밝기",
+        "spread": "밝기 퍼짐 (std, p5~p95)",
+        "range": "최소·최대",
+        "histogram": "히스토그램 모양",
+    },
+    CASE_VALIDATION: {
+        "overall": "전체 분포",
+        "position": "단면 위치별 (위·가운데·아래)",
+        "phase": "ED와 ES",
+        "low_frames": "기준값 아래 프레임",
+    },
+}
 
 RESPONSE_SCHEMA = {
     "type": "object",
@@ -114,6 +145,127 @@ class LLMConfig:
     model: str
 
 
+# 영상처리·성능 검증 탭의 공통 앞부분 (personal/han/design/llm-prompts.md)
+COMMON_PREFIX = (
+    "아래 JSON은 심장 cine MRI에 대해 앱이 계산한 수치입니다. 영상은 보내지 않았습니다. "
+    "당신은 영상을 보지 못하며 수치만으로 설명합니다. 교육용 참고 설명이며 한국어로 답하세요.\n\n"
+    "[규칙]\n"
+    "1. 주어진 수치만 인용하고, 새로 계산하거나 없는 수치를 지어내지 마세요.\n"
+    "2. 영상을 보지 않았으므로 모양·위치·해부 구조를 본 것처럼 쓰지 마세요.\n"
+    "3. 판정하지 마세요. 정상/비정상, 질병이나 진단, 'AI가 정확하다·양호하다', "
+    "'어떤 설정이 더 좋다', 검토를 끝내도 된다는 말을 쓰지 않습니다.\n"
+    "4. 해석은 가능성으로만 씁니다. 예: '이 정도 수치라면 ~를 생각할 수 있습니다', "
+    "'~일 수 있습니다'. possibilities의 statement마다 근거 수치를 basis에 '항목=값' 형태로 적으세요.\n"
+    "5. 가능성은 영상처리·분할·비교 방법에 관한 것만 씁니다. 환자 상태에 관한 가능성은 쓰지 마세요.\n"
+    "6. check_points는 검토자가 영상에서 직접 확인해 볼 항목입니다. "
+    "위치가 수치에 있으면(단면·위상) 함께 적으세요.\n"
+    "7. summary는 2문장 이내, 설명은 항목마다 1~2문장, possibilities와 check_points는 각각 3개 이내."
+)
+
+
+def _items_format(kind: str) -> str:
+    names = ", ".join(f"{name}={label}" for name, label in ITEM_NAMES[kind].items())
+    return (
+        "\n\n[답 형식]\n"
+        f"- items의 name은 다음 중 하나입니다: {names}. 수치가 주어진 항목만, 같은 name은 한 번만 넣으세요.\n"
+        "- summary, items[{name, explanation}], possibilities[{statement, basis}], "
+        "check_points[], limitations를 채우세요."
+    )
+
+
+IMAGE_INSTRUCTION = (
+    COMMON_PREFIX
+    + "\n\n[수치 안내]\n"
+    "- original은 처리 전, processed는 처리 후 같은 ROI의 밝기 통계입니다 (0~255).\n"
+    "- std는 밝기가 퍼진 정도, p5·p95는 하위 5%·상위 5% 경계, histogram_16은 밝기를 "
+    "16구간으로 나눈 픽셀 수입니다.\n"
+    "- algorithm.params는 검토자가 고른 설정값입니다. window는 화면 표시 범위(있을 때만), "
+    "frame은 단면 번호(1이 심장 위쪽)와 위상, phase_label(ED=확장기말, ES=수축기말)입니다.\n"
+    "[이 탭에서 쓸 것]\n"
+    "- items에는 평균, 퍼진 정도(std, p5~p95), 히스토그램 모양이 처리 전후로 어떻게 달라졌는지 씁니다.\n"
+    "- possibilities는 영상처리 효과에 관한 것만: 대비가 커졌을 수 있음, 잡음이 줄었을 수 있음, "
+    "밝거나 어두운 쪽 세부가 잘렸을 수 있음, 경계가 강조됐을 수 있음 등.\n"
+    "- '이 설정이 적절하다·더 낫다'는 판정이므로 쓰지 않습니다."
+    + _items_format(IMAGE_PROCESSING)
+)
+
+VALIDATION_INSTRUCTION = (
+    COMMON_PREFIX
+    + "\n\n[수치 안내]\n"
+    "- frames는 전문가 윤곽이 있는 프레임(ED, ES)마다 AI와 전문가 영역을 비교한 값입니다. "
+    "단면 1이 심장 위쪽입니다.\n"
+    "- summary는 앱이 frames로 계산한 요약입니다. mean_dice_by_position은 단면을 "
+    "위·가운데·아래로 3등분한 평균입니다.\n"
+    "- frames_below_low는 Dice가 앱 기준값(0.70)보다 낮은 프레임 수입니다. 값이 null이면 "
+    "그 묶음에 프레임이 없다는 뜻입니다.\n"
+    "[이 탭에서 쓸 것]\n"
+    "- items에는 Dice가 어디에 몰려 낮거나 높은지(위치, ED와 ES) 분포를 씁니다.\n"
+    "- possibilities는 비교 방법과 분할에 관한 것만: 위쪽 단면은 경계 판단이 갈렸을 수 있음, "
+    "ES는 면적이 작아 Dice가 크게 흔들릴 수 있음, 실패 프레임은 윤곽 파일 문제일 수 있음 등.\n"
+    "- 'AI 모델의 성능이 좋다·부족하다'는 판정이므로 쓰지 않습니다.\n"
+    "- check_points에는 다시 볼 프레임을 단면·위상으로 적습니다 (예: '단면 1 ES')."
+    + _items_format(CASE_VALIDATION)
+)
+
+INSTRUCTIONS = {
+    AI_SEGMENTATION: DEFAULT_INSTRUCTION,
+    IMAGE_PROCESSING: IMAGE_INSTRUCTION,
+    CASE_VALIDATION: VALIDATION_INSTRUCTION,
+}
+
+
+def kind_of(metrics) -> str:
+    """수치의 종류. "kind"가 없으면 AI 분할 (예전에 저장한 수치와 같게)."""
+    if isinstance(metrics, dict):
+        return metrics.get("kind") or AI_SEGMENTATION
+    return AI_SEGMENTATION
+
+
+def instruction_for(metrics) -> str:
+    """이 수치를 보낼 때 쓰는 지금 요청 문구. 저장된 의견을 고를 때도 이것과 같은지 본다."""
+    kind = kind_of(metrics)
+    if kind not in INSTRUCTIONS:
+        raise LLMError("알 수 없는 수치 종류입니다.")
+    return INSTRUCTIONS[kind]
+
+
+def response_schema(kind: str) -> dict:
+    """종류별 응답 형식. AI 분할은 RESPONSE_SCHEMA 그대로, 나머지는 structures 대신 items."""
+    if kind == AI_SEGMENTATION:
+        return RESPONSE_SCHEMA
+    properties = dict(RESPONSE_SCHEMA["properties"])
+    del properties["structures"]
+    properties["items"] = {
+        "type": "array",
+        "items": {
+            "type": "object",
+            "properties": {
+                "name": {"type": "string", "enum": list(ITEM_NAMES[kind])},
+                "explanation": {"type": "string"},
+            },
+            "required": ["name", "explanation"],
+        },
+    }
+    return {
+        "type": "object",
+        "properties": properties,
+        "required": ["summary", "items", "possibilities", "check_points", "limitations"],
+    }
+
+
+def _allowed_items(metrics: dict | None, kind: str) -> set[str]:
+    """수치에 있는 항목만 말할 수 있다."""
+    allowed = set(ITEM_NAMES[kind])
+    if kind == CASE_VALIDATION:
+        summary = (metrics or {}).get("summary") or {}
+        if summary.get("mean_dice_ed") is None and summary.get("mean_dice_es") is None:
+            allowed.discard("phase")
+        positions = summary.get("mean_dice_by_position") or {}
+        if not any(value is not None for value in positions.values()):
+            allowed.discard("position")
+    return allowed
+
+
 def load_config() -> LLMConfig:
     section = None
     try:
@@ -159,17 +311,28 @@ def validate_opinion(data, metrics: dict | None = None) -> dict:
             raise _FormatError(f"'{key}'는 배열이어야 합니다.")
         return value
 
-    allowed = set((metrics or {}).get("structures", {})) or set(STRUCTURES)
+    kind = kind_of(metrics)
+    if kind == AI_SEGMENTATION:
+        key = "structures"
+        allowed = set((metrics or {}).get("structures", {})) or set(STRUCTURES)
+        banned = JUDGMENT_WORDS
+    elif kind in ITEM_NAMES:
+        key = "items"
+        allowed = _allowed_items(metrics, kind)
+        banned = JUDGMENT_WORDS + RECOMMENDATION_WORDS
+    else:
+        raise _FormatError("알 수 없는 수치 종류입니다.")
+
     checked = []
-    for item in items("structures"):
+    for item in items(key):
         if not isinstance(item, dict):
-            raise _FormatError("'structures'의 항목은 객체여야 합니다.")
+            raise _FormatError(f"'{key}'의 항목은 객체여야 합니다.")
         if item.get("name") not in allowed:
             raise _FormatError(f"'name'은 {', '.join(sorted(allowed))} 중 하나여야 합니다.")
         checked.append({"name": item["name"], "explanation": text(item, "explanation")})
     names = [item["name"] for item in checked]
     if len(names) != len(set(names)):
-        raise _FormatError("'structures'에 같은 'name'이 두 번 있습니다.")
+        raise _FormatError(f"'{key}'에 같은 'name'이 두 번 있습니다.")
 
     possibilities = []
     for item in items("possibilities"):
@@ -191,13 +354,13 @@ def validate_opinion(data, metrics: dict | None = None) -> dict:
 
     opinion = {
         "summary": text(data, "summary"),
-        "structures": checked,
+        key: checked,
         "possibilities": possibilities,
         "check_points": check_points,
         "limitations": text(data, "limitations"),
     }
     found = sorted(
-        {word for word in JUDGMENT_WORDS if word in json.dumps(opinion, ensure_ascii=False)}
+        {word for word in banned if word in json.dumps(opinion, ensure_ascii=False)}
     )
     if found:
         raise _FormatError(
@@ -222,7 +385,16 @@ def _parse_response(body, metrics: dict | None = None) -> dict:
 
 def _build_input(metrics: dict, instruction: str) -> list[dict]:
     """요청 내용: 요청 문구 + 수치(JSON) 텍스트 하나. 영상은 넣지 않는다."""
-    if not isinstance(metrics, dict) or not metrics.get("structures"):
+    required = {
+        AI_SEGMENTATION: ("structures",),
+        IMAGE_PROCESSING: ("original", "processed"),
+        CASE_VALIDATION: ("frames", "summary"),
+    }.get(kind_of(metrics))
+    if (
+        not isinstance(metrics, dict)
+        or required is None
+        or not all(metrics.get(key) for key in required)
+    ):
         raise LLMError("보낼 수치가 없습니다.")
     numbers = json.dumps(metrics, ensure_ascii=False, allow_nan=False)
     return [{"type": "text", "text": f"{instruction}\n\n수치: {numbers}"}]
@@ -231,7 +403,7 @@ def _build_input(metrics: dict, instruction: str) -> list[dict]:
 def request_opinion(
     metrics: dict,
     *,
-    instruction: str = DEFAULT_INSTRUCTION,
+    instruction: str | None = None,
     config: LLMConfig | None = None,
     post=requests.post,
     sleep=time.sleep,
@@ -239,15 +411,20 @@ def request_opinion(
 ) -> dict:
     """수치를 보내 참고 의견을 받는다. 영상은 보내지 않는다.
 
-    metrics: {"structures": comparison.compare_masks 결과, "frame": ..., "case_validation": ...}
+    metrics: AI 분할은 {"structures": comparison.compare_masks 결과, "frame": ..., "case_validation": ...}
+             영상처리·성능 검증은 llm_payloads.image_payload / validation_payload 결과 ("kind" 포함)
              JSON으로 바꿀 수 있어야 한다 (NaN 불가)
+    instruction: 생략하면 수치의 kind에 맞는 지금 요청 문구 (instruction_for)
     반환: {"opinion", "model", "instruction", "metrics", "attempts", "requested_at"}
 
     형식 오류, 연결 실패, 호출 한도 초과, 서버 오류는 MAX_ATTEMPTS번까지 다시 부른다.
     키나 요청이 잘못된 경우는 다시 부르지 않는다.
     """
+    if instruction is None:
+        instruction = instruction_for(metrics)
+    parts = _build_input(metrics, instruction)  # 보낼 수치가 없거나 종류를 모르면 여기서 멈춘다
+    schema = response_schema(kind_of(metrics))
     config = config or load_config()
-    parts = _build_input(metrics, instruction)
     feedback = None
     failure = "의견을 만들지 못했습니다."
 
@@ -267,7 +444,7 @@ def request_opinion(
                     "response_format": {
                         "type": "text",
                         "mime_type": "application/json",
-                        "schema": RESPONSE_SCHEMA,
+                        "schema": schema,
                     },
                 },
                 timeout=TIMEOUT_SECONDS,

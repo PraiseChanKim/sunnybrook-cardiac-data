@@ -131,7 +131,8 @@ def get_or_create_opinion(
     LLM에는 분석 결과에 저장된 수치만 보낸다 (영상은 보내지 않는다).
 
     refresh=True면 새로 만든다. 이전 의견은 인용될 수 있으므로 지우지 않는다.
-    요청 문구가 바뀐 경우에도 새로 만든다. LLM 호출 실패는 llm.LLMError.
+    요청 문구가 바뀐 경우에도 새로 만든다. 요청 문구는 수치의 kind로 정한다 (llm.instruction_for).
+    LLM 호출 실패는 llm.LLMError.
     """
     db = db if db is not None else get_db()
     case_id = _require_assignee(actor_uid, case_id, db)["case_id"]
@@ -140,16 +141,19 @@ def get_or_create_opinion(
     if not snapshot.exists:
         raise AnalysisError("분석 결과를 찾을 수 없습니다.")
 
+    metrics = snapshot.to_dict()["metrics"]
+    # 수치 종류(영상처리·AI 분할·성능 검증)마다 요청 문구가 다르다. 지금 문구로 받은 것만 다시 쓴다.
+    instruction = llm.instruction_for(metrics)
     if not refresh:
         saved = [
             opinion
             for opinion in list_opinions(actor_uid, case_id, record_id, db=db)
-            if opinion.get("instruction") == llm.DEFAULT_INSTRUCTION
+            if opinion.get("instruction") == instruction
         ]
         if saved:
             return saved[-1]
 
-    result = request(snapshot.to_dict()["metrics"])
+    result = request(metrics)
     opinion_id = f"opinion_{uuid.uuid4().hex[:12]}"
     opinion = {
         **result,
