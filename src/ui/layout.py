@@ -7,10 +7,13 @@
 
 from __future__ import annotations
 
+import html
+
 import streamlit as st
 
 from src.backend.auth import AuthUser
 from src.ui.auth_view import ROLE_LABELS, pages_for, render_account
+from src.ui.help_content import DATA_SOURCE
 
 NAV_KEY = "nav_page"
 DEFAULT_PAGE = "MRI 뷰어"
@@ -93,9 +96,33 @@ def page_title(title: str, sub: str = "") -> None:
         st.markdown(f'<div class="page-sub">{sub}</div>', unsafe_allow_html=True)
 
 
+NOTICE_TEXT = "교육 및 연구용 시스템입니다. 실제 의료 진단용이 아닙니다. AI 결과는 참고용입니다."
+
+
 def page_notice() -> None:
-    """화면 맨 아래 교육용 안내 한 줄."""
+    """화면 맨 아래 교육용 안내와 영상 출처."""
     st.markdown(
-        '<div class="page-notice">교육 및 연구용 시스템입니다. 실제 의료 진단용이 아닙니다.</div>',
+        f'<div class="page-notice">{NOTICE_TEXT}<br>영상 출처: {html.escape(DATA_SOURCE)}</div>',
         unsafe_allow_html=True,
+    )
+
+
+# 상태 배지 색. 하트색(#ff5a5f)의 명도·채도만 바꾼 값과 회색만 쓴다.
+# tone 이름은 case_info.STATUS_TONES와 같다 (received muted, assigned pale,
+# in_review brand, revision deep, completed done).
+BADGE_STYLES = {
+    "muted": "background: rgba(255,255,255,0.08); color: rgba(255,255,255,0.65);",
+    "pale": "border: 1px solid hsl(358 100% 90% / 0.6); color: hsl(358 100% 90%);",
+    "brand": "background: #d0393e; color: #fff;",
+    "deep": "background: hsl(358 58% 40%); color: #fff;",
+    "done": "border: 1px solid #ff999c; color: #ff999c;",
+}
+
+
+def badge_html(text: str, tone: str = "muted") -> str:
+    """작은 둥근 배지 HTML. 모르는 tone은 muted로 그린다."""
+    style = BADGE_STYLES.get(tone, BADGE_STYLES["muted"])
+    return (
+        '<span style="display:inline-block; padding: 1px 9px; border-radius: 999px; '
+        f'font-size: 12px; font-weight: 600; line-height: 18px; {style}">{html.escape(str(text))}</span>'
     )

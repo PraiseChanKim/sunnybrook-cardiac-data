@@ -268,7 +268,11 @@ global.window = { sessionStorage: {
 global.setInterval = () => 1;
 global.clearInterval = () => {};
 eval(fs.readFileSync(scriptPath, "utf8"));
-if (action) {  // 슬라이더를 action 위상으로 옮긴다
+if (action.startsWith("key:")) {  // 플레이어에서 키를 누른다 (쉼표로 여러 개)
+  for (const key of action.slice(4).split(",")) {
+    el("player").listeners.keydown({ key, target: null, preventDefault() {} });
+  }
+} else if (action) {  // 슬라이더를 action 위상으로 옮긴다
   el("slider").value = action;
   el("slider").listeners.input();
 }
@@ -319,6 +323,38 @@ def test_player_script_saves_and_restores_phase(tmp_path):
     # state_key가 없으면 저장하지 않는다.
     plain = cine_view.build_player_html([TINY_PNG] * 5, start_phase=2)
     assert run_player_script(tmp_path, plain, {key: "4"})["storage"] == {key: "4"}
+
+
+@pytest.mark.skipif(shutil.which("node") is None, reason="node가 없음")
+def test_player_keyboard_shortcuts(tmp_path):
+    html = cine_view.build_player_html([TINY_PNG] * 5, start_phase=2)
+    assert 'tabindex="0"' in html
+
+    def label(keys):
+        return run_player_script(tmp_path, html, {}, action="key:" + keys)["label"]
+
+    assert label("ArrowRight").startswith("위상 3 / 5")
+    assert label("ArrowLeft").startswith("위상 1 / 5")
+    assert label("ArrowLeft,ArrowLeft").startswith("위상 5 / 5")  # 반복 재생이면 처음↔끝을 잇는다
+    assert label("End").startswith("위상 5 / 5")
+    assert label("End,Home").startswith("위상 1 / 5")
+    assert label("End,ArrowRight").startswith("위상 1 / 5")
+
+    no_loop = cine_view.build_player_html([TINY_PNG] * 5, start_phase=5, loop=False)
+    assert run_player_script(tmp_path, no_loop, {}, action="key:ArrowRight")["label"].startswith("위상 5 / 5")
+
+
+@pytest.mark.skipif(shutil.which("node") is None, reason="node가 없음")
+def test_player_phase_markers(tmp_path):
+    html = cine_view.build_player_html(
+        [TINY_PNG] * 5, start_phase=1, markers={1: "ED", 4: "ES", 9: "밖", 2: " "}
+    )
+    assert run_player_script(tmp_path, html, {})["label"] == "위상 1 / 5 · ED"
+    assert run_player_script(tmp_path, html, {}, action="4")["label"] == "위상 4 / 5 · ES"
+    assert run_player_script(tmp_path, html, {}, action="2")["label"] == "위상 2 / 5"
+    # 표시 글자도 스크립트를 끊지 못한다.
+    bad = cine_view.build_player_html([TINY_PNG], markers={1: "</script>"})
+    assert bad.count("</script>") == 1
 
 
 @pytest.mark.skipif(not DICOM_ROOTS, reason="data/에 Sunnybrook DICOM이 없음")

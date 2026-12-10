@@ -101,8 +101,12 @@ def build_player_html(
     autoplay: bool = False,
     title: str = "",
     state_key: str | None = None,
+    markers: dict[int, str] | None = None,
 ) -> str:
     """플레이어 HTML 문자열을 만든다. (Streamlit 없이 테스트 가능)
+
+    markers: {위상 번호: 짧은 표시} 예) {1: "ED", 8: "ES"}. 그 위상일 때 위상 글자 옆에 붙인다.
+    단축키(플레이어를 한 번 누른 뒤): Space 재생/정지, ←/→ 한 위상 이동, Home/End 처음/끝 위상.
 
     start_phase: 처음 보여 줄 위상 (범위 밖이면 1..프레임 수로 맞춤)
     state_key: 주면 위상이 바뀔 때마다 sessionStorage[state_key]에 저장하고,
@@ -129,6 +133,11 @@ def build_player_html(
         for s in SPEEDS
     )
     title_html = f'<div class="title">{html.escape(title)}</div>' if title else ""
+    marks = {
+        str(int(phase)): str(text)[:8]
+        for phase, text in (markers or {}).items()
+        if 1 <= int(phase) <= count and str(text).strip()
+    }
 
     return f"""<!DOCTYPE html>
 <html><head><meta charset="utf-8"><style>
@@ -136,7 +145,8 @@ def build_player_html(
   body {{ margin: 0; background: transparent; font-family: "Source Sans Pro", sans-serif;
           color: rgb(240, 238, 234); }}
   .player {{ width: {size}px; border-radius: 6px; overflow: hidden;
-             background: rgb(45, 43, 39); }}
+             background: rgb(45, 43, 39); outline: none; }}
+  .player:focus-visible {{ box-shadow: 0 0 0 2px {CONTOUR_DOT_COLOR}; }}
   .title {{ font-size: 12px; padding: 4px 10px; color: rgb(190, 186, 178); }}
   .screen {{ width: {size}px; height: {size}px; background: #000;
              display: flex; align-items: center; justify-content: center; }}
@@ -153,12 +163,13 @@ def build_player_html(
   .dots {{ position: relative; height: 6px; margin: 0 7px; }}
   .dot {{ position: absolute; top: 1px; width: 4px; height: 4px; margin-left: -2px;
           border-radius: 50%; background: {CONTOUR_DOT_COLOR}; }}
-  .label {{ font-size: 12px; white-space: nowrap; min-width: 64px; text-align: center;
+  .label {{ font-size: 12px; white-space: nowrap; min-width: 84px; text-align: center;
             font-variant-numeric: tabular-nums; }}
   select {{ background: rgb(62, 59, 54); color: inherit; border: 1px solid rgb(80, 76, 70);
             border-radius: 4px; font-size: 12px; padding: 2px; flex: none; }}
 </style></head><body>
-<div class="player">
+<div class="player" id="player" tabindex="0"
+     title="Space 재생/정지 · ←/→ 위상 이동 · Home/End 처음/끝">
   {title_html}
   <div class="screen"><img id="frame" alt="cine frame"></div>
   <div class="controls">
@@ -177,6 +188,7 @@ def build_player_html(
   const baseInterval = {float(interval_ms)};
   const loop = {json.dumps(bool(loop))};
   const stateKey = {_script_json(state_key)};
+  const marks = {_script_json(marks)};
   const img = document.getElementById("frame");
   const slider = document.getElementById("slider");
   const label = document.getElementById("label");
@@ -208,7 +220,8 @@ def build_player_html(
     savePhase(p);
     img.src = sources[p - 1];
     slider.value = p;
-    label.textContent = "위상 " + p + " / " + frames.length + (contour[p - 1] ? " ●" : "");
+    label.textContent = "위상 " + p + " / " + frames.length
+      + (marks[String(p)] ? " · " + marks[String(p)] : "") + (contour[p - 1] ? " ●" : "");
   }}
   function stop() {{
     if (timer) clearInterval(timer);
@@ -228,6 +241,22 @@ def build_player_html(
   playBtn.addEventListener("click", () => (timer ? stop() : start()));
   slider.addEventListener("input", () => {{ stop(); show(parseInt(slider.value, 10)); }});
   speed.addEventListener("change", () => {{ if (timer) start(); }});
+  // 단축키: 플레이어를 누르면 포커스가 가고, 그때만 키를 받는다 (페이지 스크롤 키를 뺏지 않음).
+  const player = document.getElementById("player");
+  player.addEventListener("mousedown", () => player.focus());
+  player.addEventListener("keydown", (e) => {{
+    if (e.target === speed) return;
+    const last = frames.length;
+    let next = null;
+    if (e.key === " " || e.key === "k") {{ timer ? stop() : start(); }}
+    else if (e.key === "ArrowRight") next = phase < last ? phase + 1 : (loop ? 1 : last);
+    else if (e.key === "ArrowLeft") next = phase > 1 ? phase - 1 : (loop ? last : 1);
+    else if (e.key === "Home") next = 1;
+    else if (e.key === "End") next = last;
+    else return;
+    e.preventDefault();
+    if (next !== null) {{ stop(); show(next); }}
+  }});
   show(phase);
   if ({json.dumps(bool(autoplay))} && frames.length > 1) start();
 </script>
@@ -245,6 +274,7 @@ def render_cine_frames(
     autoplay: bool = False,
     title: str = "",
     state_key: str | None = None,
+    markers: dict[int, str] | None = None,
 ) -> None:
     """이미 PNG base64로 만든 프레임 목록을 플레이어로 그린다."""
 
@@ -258,6 +288,7 @@ def render_cine_frames(
         autoplay=autoplay,
         title=title,
         state_key=state_key,
+        markers=markers,
     )
     height = size + CONTROLS_HEIGHT + (22 if title else 0) + 8
     components.html(player, width=size + 4, height=height)
@@ -275,6 +306,7 @@ def render_cine_player(
     autoplay: bool = False,
     title: str = "",
     state_key: str | None = None,
+    markers: dict[int, str] | None = None,
 ) -> list[bool]:
     """한 단면(group_case_cine 결과의 값 하나)을 cine 플레이어로 재생한다.
 
@@ -304,5 +336,6 @@ def render_cine_player(
         autoplay=autoplay,
         title=title,
         state_key=state_key,
+        markers=markers,
     )
     return has_contour
