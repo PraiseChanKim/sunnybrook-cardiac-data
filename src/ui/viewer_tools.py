@@ -123,54 +123,6 @@ def phase_markers(lv: dict) -> dict[int, str]:
     return {lv["ed_phase"]: "ED", lv["es_phase"]: "ES"}
 
 
-def render_lv_function(lv: dict, selected_slice: int, ed_es_images=None) -> None:
-    """좌심실 기능 탭 (시안 ia-redesign.html): 큰 EF와 용적, 단면별 면적 그래프, ED·ES 영상과 식.
-
-    정상 범위나 높다·낮다는 쓰지 않는다 (안내문 7쪽: 진단처럼 표현하지 않는다).
-    ed_es_images: (ED 영상, ES 영상) 지금 단면의 두 위상. 없으면 그리지 않는다.
-    """
-    if "error" in lv:
-        st.info(lv["error"])
-        return
-    st.markdown(
-        '<div style="display:flex;align-items:flex-end;gap:56px;margin:4px 0 22px">'
-        f'<div><div style="font-size:44px;font-weight:700;line-height:1.1">{lv["ef_pct"]:.1f}%</div>'
-        '<div style="font-size:13px;opacity:.62">박출률 (EF)</div></div>'
-        + "".join(
-            f'<div><div style="font-size:26px;font-weight:700">{value:.1f}</div>'
-            f'<div style="font-size:12px;opacity:.62">{label}</div></div>'
-            for value, label in ((lv["edv_ml"], "EDV mL"), (lv["esv_ml"], "ESV mL"), (lv["sv_ml"], "SV mL"))
-        )
-        + "</div>",
-        unsafe_allow_html=True,
-    )
-    chart_col, side_col = st.columns([1.2, 1], gap="large")
-    rows = lv["per_slice"]
-    with chart_col:
-        st.markdown('<div style="font-size:12px;opacity:.5">단면별 좌심실 면적 (mm²)&nbsp;&nbsp;'
-                    '<span style="color:#ff999c">■</span> ED&nbsp; <span style="color:#d0393e">■</span> ES</div>',
-                    unsafe_allow_html=True)
-        st.bar_chart(
-            {
-                "단면": [f"{r['slice']:02d}" for r in rows],
-                "ED": [r["ed_area_mm2"] or 0 for r in rows],
-                "ES": [r["es_area_mm2"] or 0 for r in rows],
-            },
-            x="단면", y=["ED", "ES"], color=["#ff999c", "#d0393e"], stack=False, height=280,
-        )
-    with side_col:
-        st.markdown('<div style="font-size:12px;opacity:.5">ED, ES 위상</div>', unsafe_allow_html=True)
-        if ed_es_images is not None:
-            a, b = st.columns(2)
-            a.image(ed_es_images[0], caption=f"ED 위상 {lv['ed_phase']}", use_container_width=True)
-            b.image(ed_es_images[1], caption=f"ES 위상 {lv['es_phase']}", use_container_width=True)
-        st.latex(r"V = \sum_{i=1}^{N} A_i \, \Delta z")
-        st.latex(r"\mathrm{EF} = \frac{\mathrm{EDV} - \mathrm{ESV}}{\mathrm{EDV}} \times 100\%")
-        st.caption(f"A_i: 단면 i의 좌심실 면적, Δz: 단면 간격 ({lv['spacing_mm']:g} mm), "
-                   f"계산에 쓴 단면 {len(lv['slices_used'])}개")
-
-
-# ── DICOM 정보 ────────────────────────────────────────
 def render_dicom_details(path) -> None:
     with st.expander("DICOM 정보"):
         try:

@@ -1,48 +1,16 @@
-from src.imaging.ai_class_labels import (
-    class_display_name,
-    class_for_expert_region,
-    class_option,
-)
-from src.imaging.ai_segmentation import (
-    load_model,
-    predict_dicom,
-    overlay_ai,
-)
-from src.imaging.ai_evaluation import (
-    expert_region_masks,
-    compare_masks,
-    difference_overlay,
-)
-from src.imaging.ai_batch_evaluation import (
-    eligible_case_frames,
-    run_case_evaluation,
-    LV_CAVITY,
-    LV_MYO,
-)
-from src.imaging.contour import (
-    load_contours,
-    calculate_contour_areas,
-    draw_contours,
-    analyze_contour_roi,
-)
-import numpy as np
-import plotly.graph_objects as go
-from PIL import Image
-from streamlit_cropper import st_cropper
-from src.imaging.roi_analysis import analyze_roi
 from pathlib import Path
 
 import streamlit as st
 
+from src.imaging.ai_segmentation import load_model
+from src.imaging.contour import load_contours
 from src.imaging.dicom_loader import load_dicom
 from src.imaging.image_processing import (
     apply_clahe,
     apply_gaussian_blur,
     apply_canny,
 )
-from src.ui.ai_comment_view import render_ai_comment
 from src.ui.auth_view import require_login
-from src.ui.auth_view import ROLE_LABELS
 from src.backend.access import GUEST
 from src.ui.assign_view import render_assign
 from src.ui.home_view import render_explore, render_intake, render_my_work
@@ -50,8 +18,7 @@ from src.ui.layout import CASE_PAGE, page_key, page_notice, render_top_bar
 from src.ui.ui_kit import FOCUS_KEY
 from src.review.review_page import get_store as get_review_store
 from src.backend.access import can_view_case, require_view
-from src.backend.worklist import build_worklist
-from src.ui.cine_view import cine_state_key, load_case_series, render_cine_player
+from src.ui.cine_view import load_case_series
 from src.backend.review_store import ReviewStoreError
 from src.backend.users import PermissionDenied
 from src.ui.user_admin_view import render_user_management
@@ -59,8 +26,6 @@ from src.ui import viewer_tools
 from src.ui import case_steps
 from src.ui import step2_image  # [han 수정 2026-12-10]
 from src.ui import step2_ai  # [han 수정 2026-12-10] AI 분할, 성능 검증 탭
-from src.ui.llm_tab_view import render_image_comment, render_validation_comment
-from src.backend.llm_payloads import case_positions, image_payload, validation_payload
 from src.review import review_page
 
 st.set_page_config(

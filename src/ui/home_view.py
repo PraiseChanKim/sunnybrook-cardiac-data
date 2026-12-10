@@ -18,7 +18,7 @@ from src.backend.review_store import ReviewStoreError
 from src.backend.worklist import masked_names
 from src.imaging.dicom_loader import load_dicom
 from src.review import review_page
-from src.ui import help_content, viewer_tools
+from src.ui import viewer_tools
 from src.ui import pages_common as pc
 from src.ui.assign_view import image_count  # noqa: F401  (다른 파일이 여기서 가져다 쓴다)
 from src.ui.case_admin_view import render_register_form

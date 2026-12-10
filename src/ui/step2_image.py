@@ -375,7 +375,7 @@ def render_image_llm(*, case_id: str, frame: str, payload: dict | None, user, ro
     """시안 .llm 모양의 LLM 참고 코멘트. 수치는 앱이 계산하고, 설명은 담당 검토자가 버튼을 눌러야 받는다."""
     from google.api_core.exceptions import GoogleAPICallError
 
-    from src.backend import analysis, cases
+    from src.backend import cases
     from src.ui import llm_tab_view as tab
 
     if role == GUEST:
