@@ -137,11 +137,3 @@ td.empty { text-align: center; color: var(--muted); padding: 48px 14px; border-b
 .gal .gc .m { font-size: 13px; color: var(--sub); }
 .gal.enter .gc:not(.hide) { animation: row-in 280ms cubic-bezier(.2,.8,.2,1) both; }
 .gal-empty { text-align: center; color: var(--muted); padding: 48px 0; }
-
-.toast { position: fixed; left: 50%; bottom: 28px; transform: translate(-50%, 12px); opacity: 0; pointer-events: none;
-  background: var(--field); color: var(--text); font-size: 14px; padding: 10px 18px; border-radius: 10px; border: 1px solid var(--line);
-  transition: opacity 200ms ease, transform 200ms ease; z-index: 50; max-width: min(640px, 90vw); }
-.toast.on { opacity: 1; transform: translate(-50%, 0); }
-.toast.err { border-color: var(--deep); }
-
-/* 등록 칸 여는 버튼만 있는 머리 */
