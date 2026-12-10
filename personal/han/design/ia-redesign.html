@@ -56,6 +56,15 @@
     color: var(--sub); text-decoration: none; border-bottom: 2px solid transparent; margin-bottom: -1px; cursor: pointer; }
   nav a:hover { color: var(--text); }
   nav a { transition: color 200ms ease; border-bottom: 0 !important; }
+  /* 상단 메뉴: 케이스 탭 줄과 같은 모양 (글자 앞 작은 네모 점 + 미끄러지는 밑줄) */
+  nav a { font-weight: 500; gap: 7px; }
+  nav a.on { color: var(--text); font-weight: 600; }
+  nav a::before { content: ""; width: 8px; height: 8px; border-radius: 2px; flex: none; background: var(--tc); opacity: .55; transition: opacity 200ms ease; }
+  nav a.on::before, nav a:hover::before { opacity: 1; }
+  nav a:nth-of-type(1) { --tc: rgba(255,255,255,.3); }
+  nav a:nth-of-type(2) { --tc: var(--btn); }
+  nav a:nth-of-type(3) { --tc: var(--deep); }
+  nav a:nth-of-type(4) { --tc: var(--link); }
   nav a.on { color: var(--text); }
   .tools { margin-left: auto; display: flex; align-items: center; gap: 6px; }
   .tool { height: 34px; display: flex; align-items: center; gap: 6px; padding: 0 12px; border-radius: 8px;
@@ -658,7 +667,7 @@
     <div class="steps" id="cwSteps"></div>
 
     <div class="cw-head2" id="cwHead" hidden>
-      <div class="t" title="같은 묶음 안에서 케이스만 바꿉니다 (단계는 그대로)"><button id="cwPrev">‹</button><b id="cwId"></b><button id="cwNext">›</button></div>
+      <div class="t" title="케이스만 바꿉니다 (단계는 그대로)"><button id="cwPrev">‹</button><b id="cwId"></b><button id="cwNext">›</button></div>
       <span class="pos" id="cwPos"></span>
       <div class="line"><span id="cwMeta"></span><span class="sep"></span><span class="st" id="cwSt"></span><span class="todo" id="cwTodo"></span></div>
     </div>
@@ -668,7 +677,6 @@
       <div class="pick">
         <div class="hero"><h1>케이스</h1></div>
         <div class="card plain" style="margin-top:0">
-          <div class="card-head center"><div class="seg" id="pickSeg"></div></div>
           <div class="pick-search"><input class="uline" id="pickQ" placeholder="케이스 ID 또는 환자 그룹으로 찾기"></div>
           <div class="table-area"><table>
             <colgroup><col style="width:19%"><col style="width:20%"><col style="width:19%"><col style="width:15%"><col style="width:15%"><col></colgroup>
@@ -1194,7 +1202,9 @@
     return all;
   }
   const curGroup = () => { const gs = cwGroups(); return gs.find(g => g[0] === cwTab) || gs[0]; };
-  // 머리글의 ‹ › 가 도는 목록: 고른 케이스가 들어 있는 묶음
+  // 이 역할이 볼 수 있는 케이스 전체 (1단계 표와 머리글 ‹ › 가 같은 순서로 돈다)
+  const visibleCases = () => cwGroups().flatMap(g => g[3]);
+  // 검토 완료 뒤 "다음 케이스"는 같은 상태 묶음 안에서 고른다
   function caseList() {
     const g = cwGroups().find(g => g[3].some(c => c[0] === cwCase));
     return g ? g[3] : (cwCase && byId(cwCase) ? [byId(cwCase)] : []);
@@ -1269,15 +1279,14 @@
     const c = cwCase && byId(cwCase);
     head.hidden = step === 1 || !c;
     if (head.hidden) return;
-    const list = caseList(), idx = list.findIndex(x => x[0] === cwCase);
-    const g = cwGroups().find(g => g[3].some(x => x[0] === cwCase));
+    const list = visibleCases(), idx = list.findIndex(x => x[0] === cwCase);
     document.getElementById("cwId").textContent = c[0];
     document.getElementById("cwSt").innerHTML = STATUS(c[2]);
     const todo = todoText(c);
     document.getElementById("cwTodo").textContent = todo;
     document.getElementById("cwTodo").style.display = todo ? "" : "none";
     document.getElementById("cwMeta").textContent = `${group(c[0])} · cine MRI · 단면 ${c[1]} × 위상 20 · 담당 ${who(c[3])}`;
-    document.getElementById("cwPos").textContent = `${g ? g[1] + " " : ""}${idx + 1} / ${list.length}`;
+    document.getElementById("cwPos").textContent = `${idx + 1} / ${list.length}`;
     const prev = document.getElementById("cwPrev"), next = document.getElementById("cwNext");
     prev.disabled = idx <= 0; next.disabled = idx < 0 || idx >= list.length - 1;
     prev.onclick = () => { cwCase = list[idx - 1][0]; resetView(); cwGo(step); };
@@ -1286,37 +1295,26 @@
 
   // ---------- ① 케이스 고르기 ----------
   let pickBuiltFor = null;
+  // 1단계: 상태별 분류 탭 없이, 이 역할이 볼 수 있는 케이스 전체를 한 표에 (상태는 칸으로 보인다)
   function renderPick() {
-    const groups = cwGroups();
-    if (!groups.find(g => g[0] === cwTab)) cwTab = groups[0][0];
-    const seg = document.getElementById("pickSeg");
-    // 역할이 바뀔 때만 탭 줄을 새로 만든다 (밑줄이 미끄러지는 효과 유지)
     if (pickBuiltFor !== role) {
       pickBuiltFor = role;
-      seg.innerHTML = `<span class="ind"></span>` + groups.map(([k, label, dot]) =>
-        `<button data-tab="${k}" data-dot="${dot}" class="${k === cwTab ? "on" : ""}">${label}<span class="n"></span></button>`).join("");
-      seg.place = initSeg(seg, key => { cwTab = key; renderPickRows(true); });
       const q = document.getElementById("pickQ");
       q.value = cwQuery;
       q.oninput = e => { cwQuery = e.target.value.trim(); renderPickRows(); };
     }
-    seg.querySelectorAll("button").forEach(b => {
-      b.classList.toggle("on", b.dataset.tab === cwTab);
-      b.querySelector(".n").textContent = groups.find(g => g[0] === b.dataset.tab)[3].length;
-    });
-    requestAnimationFrame(() => seg.place && seg.place(false));
     renderPickRows();
   }
   function renderPickRows(animate = false) {
     const q = cwQuery.toLowerCase();
-    const rows = curGroup()[3].filter(c => !q || c[0].toLowerCase().includes(q) || group(c[0]).includes(cwQuery));
+    const rows = visibleCases().filter(c => !q || c[0].toLowerCase().includes(q) || group(c[0]).includes(cwQuery));
     const body = document.getElementById("pickRows");
     body.classList.toggle("enter", animate);
     if (animate) { void body.offsetWidth; setTimeout(() => body.classList.remove("enter"), 600); }
     body.innerHTML = rows.map((c, i) => `<tr class="row ${c[0] === cwCase ? "cur" : ""}" data-id="${c[0]}" style="--i:${i}">
         <td class="id">${c[0]}</td><td class="sub">${group(c[0])}</td><td class="sub">단면 ${c[1]} × 위상 20</td>
         <td>${STATUS(c[2])}</td><td class="sub">${who(c[3])}</td><td class="sub ef">${efOf(c[0])}%</td></tr>`).join("")
-      || `<tr><td colspan="6" class="empty">${q ? "찾는 케이스가 없습니다." : "이 묶음에 케이스가 없습니다."}</td></tr>`;
+      || `<tr><td colspan="6" class="empty">${q ? "찾는 케이스가 없습니다." : "볼 수 있는 케이스가 없습니다."}</td></tr>`;
     body.querySelectorAll("tr.row").forEach(tr => tr.onclick = () => {
       if (cwCase !== tr.dataset.id) { cwCase = tr.dataset.id; resetView(); }
       cwGo(2);
