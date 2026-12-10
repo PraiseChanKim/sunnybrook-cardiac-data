@@ -178,7 +178,7 @@ def test_server_role_recheck_blocks_stale_role(env):
     env["server_roles"]["rev1"] = "registrar"  # 서버에서 역할이 바뀐 상황
     send(at, "ui_strip", "memo_save", {"text": "저장되면 안 됨"})
     assert store().memos == []
-    assert any("권한" in t.value for t in at.toast)  # 결과는 작은 알림(toast)으로 보인다
+    assert "권한" in MOUNTS["ui_toast"]["data"]["text"]  # 결과는 시안처럼 화면 아래 가운데 작은 알림으로 보인다
 
 
 def test_assign_page_then_review_memo_edit_and_report_in_workspace(env):
@@ -227,7 +227,9 @@ def test_revision_and_registrar_resubmit_in_viewer(env):
     at = open_step(run_as(env, "reg1"), cid, 3)
     notice = next(b for b in MOUNTS["ui_rv_center"]["data"]["blocks"] if b.get("cls") == "rev")
     assert "재촬영 필요" in str(notice)
-    assert "영상 추가" in [b.label for b in at.button]
+    after = next(b for b in MOUNTS["ui_rv_center_b"]["data"]["blocks"] if b["t"] == "acts")  # 점선 올리기 칸 아래의 버튼 줄
+    assert [x["id"] for x in after["buttons"]] == ["topup", "resubmit"]
+    assert at.get("file_uploader")
     send(at, "ui_rv_center", "resubmit")
     assert store().cases[cid]["status"] == "in_review"
     assert [h["action"] for h in store().history] == [
