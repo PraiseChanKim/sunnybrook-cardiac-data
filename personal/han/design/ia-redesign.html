@@ -434,9 +434,11 @@
   .edes { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
   .edes figure { margin: 0; } .edes img { width: 100%; aspect-ratio: 1; object-fit: cover; border-radius: 8px; display: block; }
   .formula { margin-top: 18px; color: var(--text); }
-  .formula math { font-size: 19px; margin: 10px 0; }
+  /* 수식은 한 서체(수학용 serif)로 통일, 본문보다 살짝만 크게 */
+  .formula math { font-size: 15px; margin: 8px 0; }
+  .formula math, .formula math * { font-family: "STIX Two Math", "Cambria Math", "Latin Modern Math", "Times New Roman", serif; }
   .formula .where { font-size: 12px; color: var(--muted); margin-top: 8px; }
-  .formula .where i { font-family: "Times New Roman", serif; font-size: 14px; color: var(--sub); }
+  .formula .where i { font-family: "STIX Two Math", "Cambria Math", "Times New Roman", serif; font-size: 13px; color: var(--sub); }
   .edes figcaption { font-size: 12px; color: var(--sub); text-align: center; margin-top: 5px; }
 
   /* AI: 단면 × 위상 Dice */
@@ -509,10 +511,18 @@
   .memo-strip .ms-head { display: flex; align-items: baseline; gap: 16px; margin-bottom: 8px; }
   .memo-strip .ms-head .work-title { margin: 0; }
   .memo-strip .ms-at { font-size: 12px; color: var(--muted); } .memo-strip .ms-at b { color: var(--link); font-weight: 600; }
+  .memo-strip .quick { display: flex; flex-wrap: wrap; gap: 4px 18px; margin: 2px 0 8px; }
+  .memo-strip .quick button { background: none; border: 0; padding: 2px 0; font-size: 13px; color: var(--sub); cursor: pointer; }
+  .memo-strip .quick button:hover { color: var(--link); }
   .memo-strip .ms-in { display: flex; gap: 14px; align-items: center; margin-bottom: 10px; }
   .memo-strip .ms-in input { flex: 1; }
   /* 메모 한 줄: 왼쪽 본문, 오른쪽 작성자·시각·시점 (한 줄 전체 폭) */
-  .mrow { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 6px 24px; align-items: baseline; padding: 12px 0; border-bottom: 1px solid rgba(74,71,66,.4); font-size: 14px; }
+  /* 모든 줄이 같은 칸을 쓴다(subgrid): 본문 | commented by … | 시점 | 수정·삭제 → 줄마다 위치가 같다 */
+  .mlist { display: grid; grid-template-columns: minmax(0, 1fr) auto auto auto; column-gap: 24px; }
+  .mrow { grid-column: 1 / -1; display: grid; grid-template-columns: subgrid; align-items: baseline; padding: 12px 0; border-bottom: 1px solid rgba(74,71,66,.4); font-size: 14px; }
+  .mlist > .sub { grid-column: 1 / -1; }
+  .mrow .mm.act { min-width: 62px; }
+  .mrow .mm.by { display: block; }
   .mrow .mt small { color: var(--muted); font-size: 11px; }
   .mrow .mt input { width: 100%; }
   .mrow .mm { display: flex; align-items: baseline; gap: 12px; font-size: 12px; color: var(--muted); white-space: nowrap; }
@@ -521,7 +531,10 @@
   .mrow .mm .where { color: var(--link); opacity: .75; } .mrow .mm .where:hover { opacity: 1; }
   .mrow .mm .ed:hover { color: var(--text); } .mrow .mm .del:hover { color: var(--brand); }
   /* 좁은 칸(3단계)에서는 작성 정보를 본문 아래로 */
-  .work .mrow, .side .mrow, .cmp2 .mrow { grid-template-columns: minmax(0, 1fr); }
+  .work .mlist, .side .mlist, .cmp2 .mlist { display: block; }
+  .work .mrow, .side .mrow, .cmp2 .mrow { display: flex; flex-wrap: wrap; column-gap: 12px; row-gap: 4px; }
+  .work .mrow .mt, .side .mrow .mt, .cmp2 .mrow .mt { flex-basis: 100%; }
+  .work .mrow .mm.act, .side .mrow .mm.act, .cmp2 .mrow .mm.act { min-width: 0; }
   .cmp2 { display: grid; grid-template-columns: 1fr 1fr; gap: 32px; }
   .decide { display: flex; gap: 22px; align-items: center; margin: 6px 0 4px; }
   .decide .text-btn { font-size: 16px; padding-left: 0; }
@@ -793,9 +806,9 @@
                 <div class="work-title">ED · ES 위상</div>
                 <div class="edes"><figure><img id="lvEd"><figcaption>ED · 위상 1</figcaption></figure><figure><img id="lvEs"><figcaption>ES · 위상 8</figcaption></figure></div>
                 <div class="formula">
-                  <math display="block"><mi>V</mi><mo>=</mo><munderover><mo largeop="true" movablelimits="false" style="font-size:1.6em">∑</mo><mrow><mi>i</mi><mo>=</mo><mn>1</mn></mrow><mi>N</mi></munderover><msub><mi>A</mi><mi>i</mi></msub><mo>·</mo><mi>Δ</mi><mi>z</mi></math>
+                  <math display="block"><mi>V</mi><mo>=</mo><munderover><mo largeop="true" movablelimits="false" style="font-size:1.25em">∑</mo><mrow><mi>i</mi><mo>=</mo><mn>1</mn></mrow><mi>N</mi></munderover><msub><mi>A</mi><mi>i</mi></msub><mo>·</mo><mi>Δ</mi><mi>z</mi></math>
                   <math display="block"><mtext>EF</mtext><mo>=</mo><mfrac><mrow><mtext>EDV</mtext><mo>−</mo><mtext>ESV</mtext></mrow><mtext>EDV</mtext></mfrac><mo>×</mo><mn>100</mn><mo>%</mo></math>
-                  <div class="where"><i>A<sub>i</sub></i> 단면 <i>i</i>의 좌심실 면적 · <i>Δz</i> 단면 간격 (10 mm)</div>
+                  <div class="where"><i>A<sub>i</sub></i> 단면 <i>i</i>의 좌심실 면적, <i>Δz</i> 단면 간격 (10 mm)</div>
                 </div>
               </div>
             </div>
@@ -1566,9 +1579,9 @@
     const own = m => practice || (canEdit && m.by === ME.reviewer);
     return `<div class="mlist" data-src="${practice ? "practice" : "case"}">` + (list.map((m, i) => `<div class="mrow" data-i="${i}">
         <div class="mt">${m.text}${m.edited ? ' <small>(수정됨)</small>' : ""}</div>
-        <div class="mm"><span>${practice ? "연습 메모" : "commented by <b>" + who(m.by) + "</b>"} at ${m.at}</span>
-          <button class="where" title="이 메모를 쓸 때의 화면으로">${memoWhere(m)} ↗</button>
-          ${own(m) ? '<button class="ed">수정</button><button class="del">삭제</button>' : ""}</div></div>`).join("")
+        <div class="mm by">${practice ? "연습 메모" : "commented by <b>" + who(m.by) + "</b>"} at ${m.at}</div>
+        <div class="mm"><button class="where" title="이 메모를 쓸 때의 화면으로">${memoWhere(m)} ↗</button></div>
+        <div class="mm act">${own(m) ? '<button class="ed">수정</button><button class="del">삭제</button>' : ""}</div></div>`).join("")
       || `<div class="sub" style="font-size:13px;padding:10px 0">아직 메모가 없습니다.</div>`) + `</div>`;
   }
   // 시점 이동 · 수정(그 자리에서 고치고 Enter) · 삭제(한 번 더 물어봄)
@@ -1589,7 +1602,7 @@
           };
         };
         if (del) del.onclick = () => {
-          const mm = row.querySelector(".mm");
+          const mm = row.querySelector(".mm.act");
           mm.innerHTML = `<span>이 메모를 지울까요?</span><button class="del">지우기</button><button class="ed">취소</button>`;
           mm.querySelector(".del").onclick = () => { list.splice(i, 1); toast("메모를 지웠습니다"); rerender(); };
           mm.querySelector(".ed").onclick = rerender;
@@ -1614,21 +1627,21 @@
     if (role === "registrar" && c[2] !== "completed") { box.innerHTML = ""; return; }  // 등록 담당자: 검토 완료 케이스 메모만
     const list = guest ? (PRACTICE[id] || []) : memos;
     box.innerHTML = `<div class="ms-head"><span class="work-title">${guest ? "연습 메모 · 이 접속 동안만" : write ? "메모" : "메모 · 읽기 전용"}${list.length ? " " + list.length + "개" : ""}</span>
-        ${write ? `<span class="ms-at">함께 남는 시점 <b id="msAt">${atText()}</b></span>` : ""}</div>`
-      + (write ? `<div class="chips">${CHIPS[anaTab].map(t => `<span>${t}</span>`).join("")}</div>
+</div>`
+      + (write ? `<div class="quick">${CHIPS[anaTab].map(t => `<button>+ ${t}</button>`).join("")}</div>
         <div class="ms-in"><input class="uline" id="msIn" placeholder="${guest ? "직접 소견을 적어 보세요 (Enter로 남기기)" : "보면서 소견을 적고 Enter"}"><button class="text-btn" id="msSave">${guest ? "연습 메모 남기기" : "저장하기"}</button></div>` : "")
       + memoHtml(list, write, guest);
     bindMemos(box, renderMemoStrip);
     const input = box.querySelector("#msIn");
     if (!input) return;
-    box.querySelectorAll(".chips span").forEach(sp => sp.onclick = () => { input.value = (input.value ? input.value + " " : "") + sp.textContent + "."; input.focus(); });
+    box.querySelectorAll(".quick button").forEach(b => b.onclick = () => { input.value = (input.value ? input.value + " " : "") + b.textContent.replace(/^\+ /, "") + "."; input.focus(); });
     const save = () => {
       const text = input.value.trim();
       if (!text) return toast("메모를 먼저 적어 주세요");
       const m = { by: guest ? "Guest" : ME.reviewer, at: now(), text, proc: procText(), sl: view.sl, ph: view.ph, algo: view.algo, val: processed() ? algoVal() : null, tab: anaTab };
       if (guest) (PRACTICE[id] = PRACTICE[id] || []).unshift(m);
       else { memos.unshift(m); if (c[2] === "assigned") { c[2] = "in_review"; renderHead(); } }  // 첫 메모 → 검토 중 (자동)
-      toast(`메모 저장 · ${atText()}`);
+      toast("메모를 저장했습니다");
       renderMemoStrip();
       document.getElementById("msIn") && document.getElementById("msIn").focus();
     };
