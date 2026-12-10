@@ -77,13 +77,13 @@ def save_ai_review(
     - 실패하면 MemoError/TransitionError를 던지고 아무것도 바꾸지 않는다
     """
     if verdict not in AI_VERDICTS:
-        raise MemoError("AI 결과 판단을 선택하세요. (승인 / 수정 필요 / 거절)")
+        raise MemoError("AI 분할 결과 판정을 선택하세요. (승인 / 수정 필요 / 거절)")
     comment = (comment or "").strip()
     if verdict != APPROVE and not comment:
         raise MemoError(f"'{AI_VERDICTS[verdict]}'에는 이유를 적어야 합니다.")
     snapshot = ai_snapshot(case, ai_result)  # 저장 전에 먼저 검사
 
-    text = comment or "AI 결과 확인, 승인"
+    text = comment or "AI 분할 결과 확인, 승인"
     result = quick_save(case, user_uid, user_role, f"[AI {AI_VERDICTS[verdict]}] {text}",
                         viewing=viewing, now=now)
     result.memo["ai"] = {**snapshot, "verdict": verdict}

@@ -44,22 +44,24 @@ def render_guest_panel(case_id: str, case_state: dict | None) -> None:
     """완료 케이스의 공식 메모(읽기 전용)와 연습 메모 칸."""
     # 목록에서 걸렀더라도 읽기 직전에 한 번 더 확인한다.
     if not access.can_view_case(case_state, None, access.GUEST):
-        st.info("검토가 끝난 케이스만 볼 수 있습니다.")
+        st.info("검토가 끝나고 공개된 케이스만 볼 수 있습니다.")
         return
 
-    st.markdown("**검토 기록** · 읽기 전용")
+    st.markdown("**검토 기록** (읽기 전용)")
     try:
         memos = review_page.get_store().list_memos(case_id)
     except ReviewStoreError as e:
         st.error(str(e))
         memos = []
+    # AI 분할 결과 판정(승인·수정 필요·거절) 메모는 담당자끼리의 기록이라 Guest에게 보이지 않는다 (2026-12-10)
+    memos = [m for m in memos if not m.get("ai")]
     names = masked_names(m.get("by") for m in memos)
     if not memos:
         st.caption("남겨진 검토 메모가 없습니다.")
     for memo in reversed(memos):
         with st.container(border=True):
             st.write(memo.get("text", ""))
-            st.caption(f"{names.get(memo.get('by'), '검토 담당자')} · {_when(memo.get('at'))}")
+            st.caption(f"commented by {names.get(memo.get('by'), '검토 담당자')} at {_when(memo.get('at'))}")
 
     st.divider()
     st.markdown("**연습 메모**")
@@ -72,4 +74,4 @@ def render_guest_panel(case_id: str, case_state: dict | None) -> None:
     for memo in reversed(st.session_state.get(PRACTICE_PREFIX + case_id, [])):
         with st.container(border=True):
             st.write(memo["text"])
-            st.caption(f"연습 메모 · {_when(memo['at'])}")
+            st.caption(f"연습 메모 at {_when(memo['at'])}")

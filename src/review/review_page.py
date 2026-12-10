@@ -130,13 +130,17 @@ def remember_viewing(case_id: str, image_name: str, algorithm: str, params: dict
     }
 
 
-def _viewing_record(case_id: str) -> dict | None:
-    v = st.session_state.get("review_viewing")
-    if not v or v["case_id"] != case_id or v["algorithm"] not in ALGORITHM_KEYS:
+def _viewing_record(case_id: str, state=None) -> dict | None:
+    # [han 수정 2026-12-10] state를 넘기면 그 세션 값을 쓴다 (케이스 화면 이벤트 처리와 테스트용)
+    state = st.session_state if state is None else state
+    v = state["review_viewing"] if "review_viewing" in state else None
+    if not v or v["case_id"] != case_id:
         return None
+    # [han 수정 2026-12-10] 원본으로 보고 쓴 메모도 어느 프레임인지 남긴다 (메모 → 그 시점으로 이동)
     return {
         "record_id": f"proc_{uuid.uuid4().hex[:8]}", "case_id": case_id, "frame": v["frame"],
-        "algorithm": ALGORITHM_KEYS[v["algorithm"]], "params": v["params"],
+        "algorithm": ALGORITHM_KEYS.get(v["algorithm"], "original"),
+        "params": v["params"] if v["algorithm"] in ALGORITHM_KEYS else {},
     }
 
 
@@ -305,7 +309,7 @@ def _load_names(user) -> None:
     st.session_state["review_names"] = store.get_names()
 
 
-# ── AI 결과 판정 (LLM 코멘트 아래) ─────────────────────
+# ── AI 분할 결과 판정 (LLM 코멘트 아래) ─────────────────────
 def render_ai_verdict(case_id: str, frame: str, model: str, metrics: dict, user, role: str) -> None:
     """AI 분할 결과를 사람이 승인·수정 필요·거절로 판정하고 이유를 남기는 칸.
 
@@ -316,7 +320,7 @@ def render_ai_verdict(case_id: str, frame: str, model: str, metrics: dict, user,
         return
     ai = ai_result_from_comparison(case_id, frame, model, metrics)
     st.session_state["review_ai_result"] = ai
-    st.markdown("**AI 결과 판정**")
+    st.markdown("**AI 분할 결과 판정**")
     try:
         case = get_store().get_case(case_id)
     except ReviewStoreError as e:
@@ -335,7 +339,7 @@ def render_ai_verdict(case_id: str, frame: str, model: str, metrics: dict, user,
     st.text_area("판정 이유" + (" (필수)" if needs_reason else " (선택)"),
                  key="review_ai_comment", height=70,
                  placeholder="예) 심근 아래쪽 경계가 전문가 윤곽보다 안쪽으로 들어옴")
-    st.button("AI 판정 저장", key="ai_verdict_save", type="primary",
+    st.button("AI 분할 결과 판정 저장", key="ai_verdict_save", type="primary",
               on_click=_on_ai_verdict, args=(case_id, user.uid, role), width="stretch")
 
 
@@ -369,7 +373,7 @@ def render_review_panel(case_id: str, image_name: str, algorithm: str, params: d
                            f"{describe_processing(m)}{_memo_badges(m)}")
                 if m.get("ai"):
                     st.caption(describe_ai(m))
-    st.caption("업무 목록·전체 이력·요약 리포트는 '검토 관리' 메뉴에서 볼 수 있어요.")
+    st.caption("전체 메모·이력·요약 리포트는 옆의 '이력'·'리포트' 탭에서 볼 수 있어요.")
 
 
 # ── 검토 관리 페이지 ──────────────────────────────────
@@ -480,7 +484,7 @@ def _render_review_page(cases, user, role: str) -> None:
                          + ", ".join(f"**{k}** {n}회" for k, n in rep["algorithms"].items()))
             ai = rep["ai"]
             if ai["review_count"]:
-                st.write("AI 결과 판정: " + ", ".join(
+                st.write("AI 분할 결과 판정: " + ", ".join(
                     f"**{k}** {v}건" for k, v in ai["counts"].items()))
                 if ai["metric_means"]:
                     st.caption("AI 일치도 평균: " + ", ".join(

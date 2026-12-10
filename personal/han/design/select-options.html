@@ -1,0 +1,96 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8">
+<title>케이스 선택 표시 시안 비교</title>
+<!-- 배정 표에서 여러 케이스를 고르는 표시 방식 4가지. 줄을 눌러 직접 골라 볼 수 있다. -->
+<style>
+  :root {
+    --bg: rgb(23, 22, 20); --panel: rgb(33, 32, 29); --field: rgb(45, 43, 39);
+    --text: rgb(237, 235, 232); --sub: rgba(237, 235, 232, 0.62); --muted: rgba(237, 235, 232, 0.42);
+    --line: rgba(74, 71, 66, 0.75); --hover: rgba(237, 235, 232, 0.05);
+    --brand: #ff5a5f; --btn: #d0393e; --link: #ff999c; --soft: hsl(358 100% 68% / 0.12);
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; padding: 36px 40px 60px; background: var(--bg); color: var(--text); font-size: 14px;
+    font-family: "Source Sans 3", "Source Sans Pro", -apple-system, "Apple SD Gothic Neo", sans-serif; }
+  h1 { font-size: 22px; margin: 0 0 4px; text-align: center; }
+  .lead { text-align: center; color: var(--sub); margin: 0 0 28px; }
+  .grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 22px; max-width: 1240px; margin: 0 auto; }
+  .opt { background: var(--panel); border: 1px solid var(--line); border-radius: 12px; overflow: hidden; }
+  .opt header { padding: 14px 18px 10px; }
+  .opt header b { font-size: 16px; }
+  .opt header b span { color: var(--link); margin-right: 6px; }
+  .opt header p { margin: 4px 0 0; color: var(--sub); font-size: 13px; }
+  table { width: 100%; border-collapse: collapse; table-layout: fixed; }
+  th { text-align: left; font-weight: 600; font-size: 12px; color: var(--muted); padding: 8px 14px; border-bottom: 1px solid var(--line); }
+  td { padding: 10px 14px; border-bottom: 1px solid rgba(74,71,66,.4); white-space: nowrap; }
+  tr.row { cursor: pointer; transition: background 120ms ease; }
+  tr.row:hover td { background: var(--hover); }
+  td.id { font-weight: 600; }
+  .sub { color: var(--sub); }
+  .foot { padding: 12px 18px; display: flex; justify-content: center; gap: 10px; }
+  .foot span { color: var(--sub); }
+  .btn { background: transparent; border: 0; padding: 0; font: inherit; font-size: 15px; font-weight: 700; color: var(--link); cursor: pointer; }
+
+  /* A. 어두운 체크 상자: 평소엔 회색 테두리만, 고르면 하트색으로 채움 */
+  .ck { width: 18px; height: 18px; border-radius: 5px; border: 1.5px solid rgba(237,235,232,.28);
+    display: inline-flex; align-items: center; justify-content: center; transition: all 120ms ease; vertical-align: middle; }
+  .ck svg { width: 12px; height: 12px; opacity: 0; }
+  .sel .ck { background: var(--btn); border-color: var(--btn); }
+  .sel .ck svg { opacity: 1; }
+  .A tr.sel td { background: var(--soft); }
+
+  /* B. 둥근 점: 고르면 하트색 점이 찬다 */
+  .dot { width: 18px; height: 18px; border-radius: 50%; border: 1.5px solid rgba(237,235,232,.28);
+    display: inline-flex; align-items: center; justify-content: center; vertical-align: middle; transition: all 120ms ease; }
+  .dot::after { content: ""; width: 8px; height: 8px; border-radius: 50%; background: var(--brand); transform: scale(0); transition: transform 120ms ease; }
+  .sel .dot { border-color: var(--brand); }
+  .sel .dot::after { transform: scale(1); }
+  .B tr.sel td { background: var(--soft); }
+
+  /* C. 표시 없이 줄 자체: 왼쪽 하트색 띠 + 옅은 배경 */
+  .C td:first-child { border-left: 3px solid transparent; }
+  .C tr.sel td { background: var(--soft); }
+  .C tr.sel td:first-child { border-left-color: var(--brand); }
+  .C tr.sel td.id { color: var(--link); }
+
+  /* D. 케이스 이름 알약: 고르면 알약이 하트색으로 채워짐 */
+  .pill { display: inline-block; padding: 2px 10px; border-radius: 999px; border: 1px solid rgba(237,235,232,.22); font-weight: 600; transition: all 120ms ease; }
+  .sel .pill { background: var(--btn); border-color: var(--btn); color: #fff; }
+</style>
+</head>
+<body>
+<h1>케이스 선택 표시 시안</h1>
+<p class="lead">각 표에서 줄을 눌러 골라 보세요. 마음에 드는 것 하나를 골라 주시면 배정 화면에 넣겠습니다.</p>
+<div class="grid" id="grid"></div>
+
+<script>
+  const ROWS = [["SC-HF-I-02", "심부전(허혈성)", "단면 12 × 위상 20"], ["SC-HF-I-04", "심부전(허혈성)", "단면 10 × 위상 20"],
+                ["SC-HYP-03", "좌심실 비대", "단면 10 × 위상 20"], ["SC-N-40", "정상", "단면 11 × 위상 20"]];
+  const CHECK = '<svg viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>';
+  const OPTIONS = [
+    ["A", "어두운 체크 상자", "평소에는 회색 테두리만 보이고, 고르면 하트색으로 채워집니다. 가장 익숙한 방식입니다.", () => `<span class="ck">${CHECK}</span>`, true],
+    ["B", "둥근 점", "체크 표시 대신 점이 찹니다. 상자보다 부드럽지만 '하나만 고르는 것'처럼 보일 수 있습니다.", () => '<span class="dot"></span>', true],
+    ["C", "줄 강조 (표시 없음)", "선택 칸을 없애고, 고른 줄 왼쪽에 하트색 띠와 옅은 배경을 줍니다. 가장 깔끔하지만 '누를 수 있다'는 단서가 약합니다.", null, false],
+    ["D", "케이스 이름 알약", "케이스 이름이 버튼처럼 보이고, 고르면 하트색으로 채워집니다. 선택 칸 없이도 누를 곳이 분명합니다.", null, false],
+  ];
+  const grid = document.getElementById("grid");
+  OPTIONS.forEach(([key, name, desc, mark, col]) => {
+    const div = document.createElement("div");
+    div.className = "opt " + key;
+    const head = col ? '<th style="width:48px"></th>' : "";
+    div.innerHTML = `<header><b><span>${key}</span>${name}</b><p>${desc}</p></header>
+      <table><thead><tr>${head}<th>케이스</th><th>환자 그룹</th><th>영상</th></tr></thead><tbody>
+      ${ROWS.map(([id, g, v], i) => `<tr class="row ${i === 1 ? "sel" : ""}">${col ? `<td>${mark()}</td>` : ""}
+        <td class="id">${key === "D" ? `<span class="pill">${id}</span>` : id}</td><td class="sub">${g}</td><td class="sub">${v}</td></tr>`).join("")}
+      </tbody></table><div class="foot"><span><b style="color:var(--text)">박검토</b>에게</span><button class="btn">배정 (1건)</button></div>`;
+    div.querySelectorAll("tr.row").forEach(tr => tr.onclick = () => {
+      tr.classList.toggle("sel");
+      div.querySelector(".btn").textContent = `배정 (${div.querySelectorAll("tr.sel").length}건)`;
+    });
+    grid.appendChild(div);
+  });
+</script>
+</body>
+</html>

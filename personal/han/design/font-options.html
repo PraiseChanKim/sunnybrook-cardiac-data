@@ -1,0 +1,88 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8">
+<title>서체 후보 비교</title>
+<!-- 같은 화면 조각(배정 화면)을 서체만 바꿔 네 번 보여 준다. 웹 서체는 jsDelivr CDN에서 읽는다. -->
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/variable/pretendardvariable-dynamic-subset.min.css">
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/sun-typeface/SUIT@2/fonts/variable/woff2/SUIT-Variable.css">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+KR:wght@400;500;600;700&display=swap">
+<style>
+  :root { --bg: rgb(23,22,20); --text: rgb(237,235,232); --sub: rgba(237,235,232,.62); --muted: rgba(237,235,232,.42);
+    --line: rgba(74,71,66,.75); --brand: #ff5a5f; --btn: #d0393e; --link: #ff999c; --deep: hsl(358 58% 40%); }
+  * { box-sizing: border-box; }
+  body { margin: 0; padding: 28px 40px 60px; background: var(--bg); color: var(--text); }
+  h1.page { font: 700 20px -apple-system, sans-serif; text-align: center; margin: 0 0 4px; }
+  p.lead { font: 14px -apple-system, sans-serif; text-align: center; color: var(--sub); margin: 0 0 24px; }
+  .grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 22px; max-width: 1320px; margin: 0 auto; }
+  .opt { border: 1px solid var(--line); border-radius: 12px; padding: 18px 22px 20px; }
+  .tag { font: 600 13px -apple-system, sans-serif; color: var(--link); }
+  .tag small { color: var(--muted); font-weight: 400; margin-left: 6px; }
+  .state { font: 12px -apple-system, sans-serif; color: var(--muted); float: right; }
+  .opt h2 { text-align: center; font-size: 30px; font-weight: 700; letter-spacing: -0.01em; margin: 14px 0 12px; }
+  .tabs { display: flex; justify-content: center; gap: 18px; font-size: 14px; color: var(--sub); margin-bottom: 10px; }
+  .tabs .on { color: var(--text); font-weight: 600; border-bottom: 2px solid var(--brand); padding-bottom: 5px; }
+  .tabs i { display: inline-block; width: 8px; height: 8px; border-radius: 2px; margin-right: 6px; vertical-align: 1px; }
+  table { width: 100%; border-collapse: collapse; font-size: 14px; }
+  th { text-align: left; font-size: 12px; font-weight: 600; color: var(--muted); padding: 7px 8px; border-bottom: 1px solid var(--line); }
+  td { padding: 8px; border-bottom: 1px solid rgba(74,71,66,.4); }
+  td.id { font-weight: 600; } td.sub { color: var(--sub); }
+  .s1 { color: var(--muted); font-weight: 600; } .s2 { color: var(--brand); font-weight: 600; } .s3 { color: hsl(358 62% 52%); font-weight: 600; }
+  .body { margin-top: 12px; font-size: 14px; line-height: 1.65; color: var(--sub); }
+  .nums { margin-top: 10px; font-size: 13px; color: var(--sub); }
+  .nums b { color: var(--text); font-variant-numeric: tabular-nums; font-size: 18px; margin-right: 2px; }
+  .act { text-align: center; margin-top: 12px; font-size: 15px; }
+  .act b { font-weight: 600; } .act span { color: var(--sub); margin: 0 6px; } .act em { font-style: normal; font-weight: 700; color: var(--link); }
+  .f-now { font-family: "Source Sans Pro", "Source Sans 3", sans-serif; }
+  .f-pre { font-family: "Pretendard Variable", Pretendard, sans-serif; }
+  .f-suit { font-family: "SUIT Variable", SUIT, sans-serif; }
+  .f-plex { font-family: "IBM Plex Sans KR", sans-serif; }
+</style>
+</head>
+<body>
+<h1 class="page">서체 후보 비교</h1>
+<p class="lead">같은 화면 조각을 서체만 바꿔 보여 줍니다. 오른쪽 위 작은 글자가 "적용됨"이면 그 서체가 실제로 적용된 것입니다.</p>
+<div class="grid" id="grid"></div>
+
+<template id="sample">
+  <div class="tag"></div>
+  <h2>케이스 배정 관리</h2>
+  <div class="tabs"><span class="on"><i style="background:rgba(255,255,255,.3)"></i>검토 전 9</span><span><i style="background:var(--btn)"></i>검토 중 4</span><span><i style="background:var(--deep)"></i>재검토 요청 1</span><span><i style="background:var(--link)"></i>검토 완료 1</span></div>
+  <table>
+    <tr><th>케이스</th><th>환자 그룹</th><th>영상</th><th>상태</th><th>담당</th></tr>
+    <tr><td class="id">SC-HF-I-01</td><td class="sub">심부전 (허혈성)</td><td class="sub">240장</td><td class="s2">검토 중</td><td class="sub">김검토</td></tr>
+    <tr><td class="id">SC-HF-NI-34</td><td class="sub">심부전 (비허혈성)</td><td class="sub">260장</td><td class="s3">재검토 요청</td><td class="sub">이검토</td></tr>
+    <tr><td class="id">SC-N-40</td><td class="sub">정상</td><td class="sub">240장</td><td class="s1">검토 전</td><td class="sub">—</td></tr>
+  </table>
+  <div class="nums"><b>25.2</b>% 박출률 · <b>201.8</b> mL 확장기말 용적 · ED 위상 20 · ES 위상 8</div>
+  <div class="body">기저부 단면 위상 3~6이 흐립니다. 재촬영본을 올려 주세요. 교육 및 연구용 시스템이며 AI 결과는 참고용입니다.</div>
+  <div class="act"><b>김검토</b><span>에게</span><em>배정하기</em></div>
+</template>
+
+<script>
+  const OPTIONS = [
+    ["f-now", "지금 라이브", "Source Sans Pro + 컴퓨터 기본 한글 서체(맥: 애플 산돌고딕 Neo, 윈도우: 맑은 고딕)", null],
+    ["f-pre", "A. Pretendard", "한국 웹 서비스에서 가장 흔한 무료 서체. 영문·숫자와 한글 굵기가 고르게 맞음", "Pretendard Variable"],
+    ["f-suit", "B. SUIT", "Pretendard보다 둥글고 부드러운 느낌. 제목이 조금 더 귀엽게 보임", "SUIT Variable"],
+    ["f-plex", "C. IBM Plex Sans KR", "단단하고 기술적인 느낌. 의료·연구 도구에 어울리지만 글자가 조금 넓음", "IBM Plex Sans KR"],
+  ];
+  const grid = document.getElementById("grid"), tpl = document.getElementById("sample");
+  OPTIONS.forEach(([cls, name, desc, family]) => {
+    const box = document.createElement("div");
+    box.className = "opt " + cls;
+    box.appendChild(tpl.content.cloneNode(true));
+    box.querySelector(".tag").innerHTML = `${name}<small>${desc}</small><span class="state" data-family="${family || ""}">${family ? "확인 중…" : "기본"}</span>`;
+    grid.appendChild(box);
+  });
+  // 서체 파일을 실제로 받아 왔는지 확인 (못 받으면 기본 서체로 보여서 네 칸이 똑같아 보인다)
+  document.querySelectorAll(".state[data-family]").forEach(async el => {
+    const f = el.dataset.family;
+    if (!f) return;
+    try {
+      const faces = await document.fonts.load(`600 16px "${f}"`, "가나다");
+      el.textContent = faces.length ? "적용됨" : "못 읽음 — 인터넷이 되는 브라우저(Chrome)에서 열어 주세요";
+    } catch (e) { el.textContent = "못 읽음"; }
+  });
+</script>
+</body>
+</html>

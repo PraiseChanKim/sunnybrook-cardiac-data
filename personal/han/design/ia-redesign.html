@@ -1,0 +1,2208 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>역할별 화면 구조 시안 - Sunnybrook Cardiac PACS</title>
+<!--
+  큰 틀 재설계 시안 (2026-12-10)
+  - 메뉴를 "역할별 첫 화면 + 공통 케이스 작업 공간"으로 정리
+  - 상단 바 정렬 통일, 본문 최대 폭 + 좌우 여백
+  - 관리 담당자 배정 화면: 검토 전 / 진행 중을 나눠 여러 건을 골라 한 번에 배정
+  위쪽 회색 띠의 버튼으로 역할을 바꿔 볼 수 있다 (시안 전용, 실제 화면에는 없음)
+-->
+<!-- 서체: Pretendard (2026-12-10 결정). 인터넷이 되는 브라우저에서 열어야 보인다 -->
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/variable/pretendardvariable-dynamic-subset.min.css">
+<style>
+  :root {
+    --bg: rgb(23, 22, 20);
+    --panel: rgb(33, 32, 29);
+    --field: rgb(45, 43, 39);
+    --text: rgb(237, 235, 232);
+    --sub: rgba(237, 235, 232, 0.62);
+    --muted: rgba(237, 235, 232, 0.42);
+    --line: rgba(74, 71, 66, 0.75);
+    --hover: rgba(237, 235, 232, 0.05);
+    /* 하트 #ff5a5f 와 명도·채도만 바꾼 값 */
+    --brand: #ff5a5f;
+    --btn: #d0393e;
+    --link: #ff999c;
+    --pale: hsl(358 100% 90%);
+    --deep: hsl(358 58% 40%);
+    --soft: hsl(358 100% 68% / 0.12);
+    --content: 1320px;
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--text); font-size: 15px; line-height: 1.55;
+    font-family: "Pretendard Variable", Pretendard, -apple-system, "Apple SD Gothic Neo", sans-serif; }
+  button, input, select { font: inherit; color: inherit; }
+  .wrap { max-width: var(--content); margin: 0 auto; padding: 0 40px; }
+
+  /* 시안 전용 역할 전환 띠 */
+  .demo { background: #3a3835; font-size: 13px; padding: 6px 0; }
+  .demo .wrap { display: flex; gap: 6px; align-items: center; }
+  .demo button { background: transparent; border: 1px solid rgba(255,255,255,.2); border-radius: 999px;
+    padding: 2px 12px; cursor: pointer; }
+  .demo button.on { background: #fff; color: #111; }
+
+  /* ---------- 상단 바: 한 줄 56px, 세 덩어리(로고 · 메뉴 · 도구)를 같은 높이 가운데 정렬 ---------- */
+  header.top { background: var(--panel); border-bottom: 1px solid var(--line); }
+  header.top .wrap { height: 56px; display: flex; align-items: center; gap: 36px; position: relative; }
+  /* Guest: 메뉴 없이 로고를 가운데로. 계정 버튼은 누르면 '로그아웃 →' */
+  body.guest #nav { display: none; }
+  body.guest .brand { position: absolute; left: 50%; transform: translateX(-50%); cursor: pointer; }
+  body.guest .tool.account .role { display: none; }
+  .tool.account.armed { border-color: var(--btn); color: var(--link); }
+  .brand { display: flex; align-items: center; gap: 8px; font-weight: 700; font-size: 16px; white-space: nowrap; }
+  nav { position: relative; display: flex; height: 100%; gap: 4px; }
+  nav .nav-ind { position: absolute; bottom: -1px; left: 0; height: 2px; width: 0; background: var(--brand);
+    border-radius: 2px; transition: transform 280ms cubic-bezier(.2,.8,.2,1), width 280ms cubic-bezier(.2,.8,.2,1); }
+  nav a { display: flex; align-items: center; padding: 0 14px; font-size: 15px; font-weight: 600;
+    color: var(--sub); text-decoration: none; border-bottom: 2px solid transparent; margin-bottom: -1px; cursor: pointer; }
+  nav a:hover { color: var(--text); }
+  nav a { transition: color 200ms ease; border-bottom: 0 !important; }
+  /* 상단 메뉴: 케이스 탭 줄과 같은 모양 (글자 앞 작은 네모 점 + 미끄러지는 밑줄) */
+  nav a { font-weight: 500; gap: 7px; }
+  nav a.on { color: var(--text); font-weight: 600; }
+  nav a::before { content: ""; width: 8px; height: 8px; border-radius: 2px; flex: none; background: var(--tc); opacity: .55; transition: opacity 200ms ease; }
+  nav a.on::before, nav a:hover::before { opacity: 1; }
+  nav a:nth-of-type(1) { --tc: rgba(255,255,255,.3); }
+  nav a:nth-of-type(2) { --tc: var(--btn); }
+  nav a:nth-of-type(3) { --tc: var(--deep); }
+  nav a:nth-of-type(4) { --tc: var(--link); }
+  nav a.on { color: var(--text); }
+  .tools { margin-left: auto; display: flex; align-items: center; gap: 6px; }
+  .tool { height: 34px; display: flex; align-items: center; gap: 6px; padding: 0 12px; border-radius: 8px;
+    font-size: 14px; color: var(--sub); border: 1px solid transparent; background: transparent; cursor: pointer; }
+  .tool:hover { background: var(--hover); color: var(--text); }
+  .tool.account { border-color: var(--line); color: var(--text); }
+  .tool .role { font-size: 12px; color: var(--link); }
+  svg.i { width: 18px; height: 18px; flex: none; }
+
+  /* ---------- 페이지 머리 ---------- */
+  .page-head { display: flex; align-items: flex-end; justify-content: space-between; gap: 24px; padding: 28px 0 18px; }
+  .page-head h1 { margin: 0; font-size: 24px; font-weight: 700; }
+  .page-head p { margin: 2px 0 0; color: var(--sub); font-size: 14px; }
+
+  /* 역할별 첫 화면 머리: 가운데 큰 제목 + 상태 막대 */
+  .hero { text-align: center; padding: 40px 0 28px; }
+  .hero h1 { margin: 0; font-size: 34px; font-weight: 700; letter-spacing: -0.01em; }
+  .hero p { margin: 6px 0 0; color: var(--sub); font-size: 15px; }
+  .stack { max-width: 880px; margin: 22px auto 0; }
+  .stack .track { display: flex; height: 12px; border-radius: 6px; overflow: hidden; gap: 3px; background: transparent; }
+  .stack .track i { display: block; height: 100%; cursor: pointer; transition: filter 200ms ease, opacity 260ms ease; }
+  .stack .track i:hover { filter: brightness(1.15); }
+  .stack .track.focus i:not(.on) { opacity: .35; }
+  .stack .legend { display: flex; justify-content: center; gap: 26px; margin-top: 12px; font-size: 14px; color: var(--sub); }
+  .stack .legend span { display: inline-flex; align-items: center; gap: 7px; cursor: pointer; transition: color 200ms ease; }
+  .stack .legend span.on { color: var(--text); }
+  .stack .legend b { color: var(--text); font-variant-numeric: tabular-nums; }
+  .stack .legend .sw { width: 10px; height: 10px; border-radius: 3px; }
+  .c-wait { background: rgba(255,255,255,.22); }
+  .c-doing { background: var(--btn); }
+  .c-assigned { background: var(--pale); }
+  .c-rev { background: var(--deep); }
+  .c-done { background: var(--link); }
+
+  /* 상태 요약: 한 줄짜리 작은 숫자 */
+  .summary { display: flex; gap: 22px; font-size: 13px; color: var(--sub); }
+  .summary b { display: block; font-size: 22px; color: var(--text); font-variant-numeric: tabular-nums; line-height: 1.2; }
+
+  .card { background: var(--panel); border: 1px solid var(--line); border-radius: 12px; }
+  .card-head { display: flex; align-items: center; justify-content: space-between; padding: 14px 18px;
+    border-bottom: 1px solid var(--line); }
+  .card-head h2 { margin: 0; font-size: 15px; }
+  .card-head .cap { font-size: 13px; color: var(--sub); }
+
+  .grid-2 { display: grid; grid-template-columns: minmax(0, 1fr) 320px; gap: 20px; align-items: start; }
+
+  /* 세그먼트 탭 */
+  /* 탭 줄: 바탕 없이 글자만, 고른 탭 아래 하트색 밑줄이 미끄러진다 (상단 메뉴와 같은 방식) */
+  .seg { position: relative; display: inline-flex; background: transparent; padding: 0 0 6px; gap: 6px; }
+  .seg .ind { position: absolute; bottom: 0; height: 2px; left: 0; width: 0; border-radius: 2px; background: var(--brand);
+    transition: transform 240ms cubic-bezier(.2,.8,.2,1), width 240ms cubic-bezier(.2,.8,.2,1), background-color 280ms ease; }
+  .seg button { position: relative; z-index: 1; transition: color 160ms ease; }
+  .seg button { border: 0; background: transparent; padding: 5px 14px; border-radius: 7px; font-size: 14px;
+    color: var(--sub); cursor: pointer; }
+  .seg .n { font-variant-numeric: tabular-nums; margin-left: 4px; }
+  .seg button { --tc: var(--sub); color: var(--sub); transition: color 200ms ease; }
+  .seg button::before { content: ""; display: inline-block; width: 8px; height: 8px; border-radius: 2px;
+    background: var(--tc); margin-right: 7px; vertical-align: 1px; }
+  .seg button:hover { color: var(--text); }
+  .seg button.on { color: var(--text); font-weight: 600; }
+  .seg .n { color: var(--muted); }
+  .seg button.on .n { color: var(--text); }
+  .seg button[data-dot="wait"] { --tc: rgba(255,255,255,.3); }  /* 검토 전: 회색 */
+  .seg button[data-dot="doing"] { --tc: var(--btn); }            /* 검토 중: 하트색 (검토자 막대와 같은 값) */
+  .seg button[data-dot="rev"] { --tc: var(--deep); }             /* 재검토 요청: 진한 하트색 */
+  .seg button[data-dot="done"] { --tc: var(--link); }            /* 검토 완료: 연한 하트색 */
+  .seg button[data-dot="none"]::before { display: none; }        /* 상태가 아닌 탭(환자 그룹·역할)은 점 없이 */
+
+  /* 표 */
+  table { width: 100%; border-collapse: collapse; font-size: 14px; table-layout: fixed; }
+  td, th { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  th { text-align: left; font-weight: 600; font-size: 12px; color: var(--muted); padding: 10px 14px;
+    border-bottom: 1px solid var(--line); }
+  td { padding: 10px 14px; border-bottom: 1px solid rgba(74,71,66,.4); }
+  tr.row { cursor: pointer; }
+  tr.row td { transition: background 160ms ease; }
+  .table-area { position: relative; }  /* 높이는 JS가 가장 긴 탭 기준으로 고정 */
+  tbody.enter tr { animation: row-in 260ms cubic-bezier(.2,.8,.2,1) both; animation-delay: calc(var(--i) * 22ms); }
+  @keyframes row-in { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: none; } }
+  .action-bar .text-btn, .action-bar .text-select, .action-bar .arrow { transition: opacity 160ms ease, color 160ms ease; }
+  .hidden-keep { visibility: hidden; opacity: 0; }
+  @media (prefers-reduced-motion: reduce) { * { animation: none !important; transition: none !important; } }
+  tr.row:hover td { background: var(--hover); }
+  tr.row.sel td { background: var(--soft); }
+  td.id { font-weight: 600; }
+  .sub { color: var(--sub); }
+  input[type=checkbox] { appearance: none; -webkit-appearance: none; margin: 0; width: 18px; height: 18px;
+    border-radius: 5px; border: 1.5px solid rgba(237,235,232,.28); background: transparent; vertical-align: middle;
+    cursor: pointer; transition: all 120ms ease; display: inline-grid; place-content: center; }
+  input[type=checkbox]::after { content: ""; width: 10px; height: 6px; border: solid #fff; border-width: 0 0 2.4px 2.4px;
+    transform: rotate(-45deg) translate(1px, -1px) scale(0); transition: transform 120ms ease; }
+  input[type=checkbox]:checked { background: var(--btn); border-color: var(--btn); }
+  input[type=checkbox]:checked::after { transform: rotate(-45deg) translate(1px, -1px) scale(1); }
+  input[type=checkbox]:disabled { opacity: .3; cursor: default; }
+
+  /* 상태: 배경·테두리 없이 글자색만. 하트색의 명도만 바꾼 값 */
+  .badge { font-size: inherit; font-weight: 600; }
+  .b-received { color: var(--muted); }
+  .b-assigned { color: var(--pale); }
+  .b-in_review { color: var(--brand); }
+  .b-revision { color: hsl(358 62% 52%); }
+  .b-completed { color: var(--link); }
+
+  /* 아래 고정 동작 줄 */
+  .action-bar { display: grid; grid-template-columns: 1fr auto 1fr; align-items: center; column-gap: 8px; padding: 16px 18px 18px; }
+  .action-bar .text-select { justify-self: end; }
+  .action-bar .text-btn { justify-self: start; min-width: 96px; text-align: left; }
+  .text-select { appearance: none; -webkit-appearance: none; background: transparent; border: 0; height: auto; min-width: 0;
+    padding: 2px 18px 2px 2px; font-size: 15px; font-weight: 600; color: var(--text); cursor: pointer;
+    background-image: linear-gradient(45deg, transparent 50%, var(--sub) 50%), linear-gradient(135deg, var(--sub) 50%, transparent 50%);
+    background-position: right 6px center, right 2px center; background-size: 4px 4px; background-repeat: no-repeat; }
+  .text-select:hover { color: var(--link); }
+  .text-select option { background: var(--panel); color: var(--text); }
+  .action-bar .arrow { color: var(--sub); font-size: 15px; }
+  .text-btn { background: transparent; border: 0; padding: 2px 4px; font-size: 15px; font-weight: 700; color: var(--link); cursor: pointer; }
+  .text-btn:hover:not(:disabled) { color: var(--brand); text-decoration: underline; text-underline-offset: 4px; }
+  .text-btn:disabled { color: var(--muted); cursor: default; }
+  .action-bar .count { font-size: 14px; }
+  .action-bar .count b { color: var(--link); }
+  select { background: var(--field); border: 1px solid var(--line); border-radius: 8px; height: 36px; padding: 0 10px; min-width: 200px; }
+  .btn { height: 36px; padding: 0 16px; border-radius: 8px; border: 1px solid var(--line); background: transparent; cursor: pointer; font-weight: 600; }
+  .btn.primary { background: var(--btn); border-color: var(--btn); color: #fff; }
+  .btn:disabled { opacity: .4; cursor: default; }
+  .spacer { flex: 1; }
+
+  .card-head.center { justify-content: center; }
+  /* 배정 표: 바탕·테두리 없이 페이지 위에 바로 */
+  .card.plain { background: transparent; border: 0; border-radius: 0; margin-top: 18px; }
+  .card.plain .card-head { border-bottom: 0; padding: 6px 0 14px; }
+
+  /* 검토 담당자: 상태 막대 아래 가로 한 줄 (배경 없음) */
+  .team-label { margin-top: 22px; font-size: 12px; color: var(--muted); letter-spacing: .04em; }
+  .team-label .sw-mini { display: inline-block; width: 8px; height: 8px; border-radius: 2px; margin: 0 4px 0 10px; vertical-align: 0; }
+  .team { display: flex; justify-content: center; gap: 8px; margin-top: 8px; }
+  .team .rv { width: 200px; padding: 8px 12px 10px; border: 0; border-bottom: 0; transition: opacity 240ms ease;
+    background: transparent; text-align: left; border-radius: 0; }
+  .team .rv:hover { background: transparent; }
+  .team .rv b { transition: color 200ms ease; }
+  .team .rv .name { display: block; text-align: center; font-size: 14px; }
+  .team .rv .bar { margin-top: 8px; gap: 2px; }
+  .team .rv .nums { position: relative; height: 15px; margin-top: 3px; font-size: 11px; font-weight: 400;
+    color: var(--muted); font-variant-numeric: tabular-nums; }
+  .team .rv .nums span { position: absolute; top: 0; transform: translateX(-50%); line-height: 15px; }
+  .team .rv.pick { background: transparent; }
+  .team .rv.pick b { color: var(--link); }
+  .team.focus .rv:not(.pick) { opacity: .35; }
+  .team.focus .rv:not(.pick):hover { opacity: .7; }
+
+  /* 검토자를 고르면: 그 사람이 맡은 줄은 강조, 다른 사람이 맡은 줄은 흐리게 (미배정 줄은 그대로) */
+  #rows tr { transition: opacity 240ms ease; }
+  #rows.focus tr.other { opacity: .3; }
+  #rows tr.mine td.who { color: var(--link); font-weight: 600; }
+  #rows tr.mine td:first-child { box-shadow: inset 2px 0 0 var(--brand); }
+
+  /* 검토 담당자 현황 */
+  .rv { padding: 12px 18px; border-bottom: 1px solid rgba(74,71,66,.4); cursor: pointer; }
+  .rv:last-child { border-bottom: 0; }
+  .rv:hover { background: var(--hover); }
+  .rv.pick { background: var(--soft); }
+  .rv .top { display: flex; justify-content: space-between; font-size: 14px; }
+  .rv .top span { color: var(--sub); font-size: 13px; }
+  .bar { height: 6px; background: rgba(255,255,255,.07); border-radius: 3px; margin-top: 8px; overflow: hidden; display: flex; }
+  .bar i { display: block; height: 100%; }
+
+  /* 공통 탭 표 */
+  tr.detail td { padding: 0 14px 12px; border-bottom: 1px solid rgba(74,71,66,.4); white-space: normal; }
+  tr.row.has-detail td { border-bottom: 0; }
+  tr.detail.sel td { background: var(--soft); }
+  tr.detail td { transition: background 160ms ease; }
+  .reason-line { font-size: 13px; color: var(--sub); padding-left: 10px; border-left: 2px solid var(--deep); }
+  .reason-line b { color: var(--text); font-weight: 600; margin-right: 6px; }
+  td.open { text-align: right; color: var(--link); opacity: 0; transition: opacity 160ms ease; }
+  tr.row:hover td.open { opacity: 1; }
+  .center-act { display: flex; justify-content: center; margin-top: 4px; }
+
+  /* 새 케이스 등록: 바탕 없이 펼쳐지는 칸 */
+  .reg { max-width: 760px; margin: 0 auto; overflow: hidden; max-height: 0; opacity: 0;
+    transition: max-height 360ms cubic-bezier(.2,.8,.2,1), opacity 240ms ease, margin 240ms ease; }
+  .reg.open { max-height: 420px; opacity: 1; margin: 18px auto 8px; }
+  .reg .row2 { display: grid; grid-template-columns: 1fr 1fr; gap: 24px; }
+  .reg label { margin: 0 0 4px; font-size: 12px; color: var(--muted); }
+  .uline { width: 100%; background: transparent; border: 0; border-bottom: 1px solid var(--line); padding: 6px 0; font-size: 15px; outline: none; transition: border-color 160ms ease; }
+  .uline:focus { border-bottom-color: var(--brand); }
+  .reg .drop { margin-top: 18px; border: 1px dashed rgba(255,255,255,.2); border-radius: 10px; padding: 20px; text-align: center; color: var(--sub); font-size: 14px; background: transparent; }
+  .reg .drop small { display: block; color: var(--muted); font-size: 12px; margin-top: 2px; }
+
+  /* Guest 둘러보기: 바탕·테두리 없는 카드 */
+  .gal { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 28px 24px; margin-top: 8px; }
+  .gal .gc { cursor: pointer; transition: opacity 240ms ease, transform 240ms ease; }
+  .gal .gc.hide, .gal .gc.priv { display: none; }
+  .gal .gc .ph { aspect-ratio: 1 / 1; border-radius: 12px; background:
+    radial-gradient(circle at 52% 48%, #8f8b86 0, #45423e 22%, #141312 55%); transition: transform 240ms ease, box-shadow 240ms ease; }
+  .gal .gc:hover .ph { transform: translateY(-3px); box-shadow: 0 10px 24px rgba(0,0,0,.35); }
+  .gal .gc .t { margin-top: 10px; display: flex; justify-content: space-between; align-items: baseline; }
+  .gal .gc .t b { font-size: 15px; }
+  .gal .gc .t span { font-size: 13px; color: var(--link); font-variant-numeric: tabular-nums; }
+  .gal .gc .m { font-size: 13px; color: var(--sub); }
+  .gal.enter .gc:not(.hide) { animation: row-in 280ms cubic-bezier(.2,.8,.2,1) both; }
+
+  /* ================= 케이스 작업 공간 ================= */
+  main.wide { max-width: 1600px; }
+  .cw-head { display: flex; align-items: center; justify-content: space-between; gap: 20px; padding: 22px 0 14px; }
+  .cw-head .title { display: flex; align-items: baseline; gap: 14px; flex-wrap: wrap; }
+  .cw-head .title b { font-size: 26px; font-weight: 700; letter-spacing: -0.01em; }
+  .cw-head .title .st { font-size: 15px; font-weight: 600; }
+  .cw-head .title .meta { font-size: 13px; color: var(--sub); flex-basis: 100%; }
+  .cw-head .title .todo { font-size: 13px; color: var(--text); padding-left: 12px; border-left: 2px solid var(--brand); }
+  .cw-nav { display: flex; align-items: center; gap: 14px; font-size: 14px; color: var(--sub); white-space: nowrap; }
+  .cw-nav button { background: none; border: 0; color: var(--link); font-weight: 600; cursor: pointer; padding: 2px 4px; }
+  .cw-nav button:disabled { color: var(--muted); cursor: default; }
+  .cw-nav .pos { font-variant-numeric: tabular-nums; }
+  .cw { display: grid; grid-template-columns: 250px minmax(0, 1fr) 360px; gap: 28px; align-items: start; }
+  .cw-col-title { font-size: 12px; color: var(--muted); letter-spacing: .04em; margin-bottom: 8px; }
+
+  /* 왼쪽 목록 */
+  .cw-search { width: 100%; background: transparent; border: 0; border-bottom: 1px solid var(--line); padding: 6px 0 7px; font-size: 14px; outline: none; margin-bottom: 10px; }
+  .cw-search:focus { border-bottom-color: var(--brand); }
+  .mini-tabs { display: flex; flex-wrap: nowrap; gap: 16px; margin-bottom: 8px; font-size: 14px; font-variant-numeric: tabular-nums; }
+  .mini-tabs button { position: relative; background: none; border: 0; padding: 4px 0 6px; color: var(--sub); cursor: pointer; }
+  .mini-tabs button i { display: inline-block; width: 7px; height: 7px; border-radius: 2px; margin-right: 5px; vertical-align: 1px; }
+  .mini-tabs button::after { content: ""; position: absolute; left: 0; right: 0; bottom: 0; height: 2px; border-radius: 2px; background: var(--brand); transform: scaleX(0); transition: transform 240ms cubic-bezier(.2,.8,.2,1); }
+  .mini-tabs button.on { color: var(--text); font-weight: 600; }
+  .mini-tabs button.on::after { transform: scaleX(1); }
+  .cw-list { border-top: 1px solid var(--line); }
+  .cw-item { display: flex; justify-content: space-between; align-items: baseline; padding: 9px 10px; border-bottom: 1px solid rgba(74,71,66,.4); cursor: pointer; font-size: 14px; transition: background 160ms ease; }
+  .cw-item:hover { background: var(--hover); }
+  .cw-item.on { background: var(--soft); box-shadow: inset 2px 0 0 var(--brand); }
+  .cw-item b { font-weight: 600; }
+  .cw-item span { font-size: 12px; }
+  .cw-list.enter .cw-item { animation: row-in 240ms cubic-bezier(.2,.8,.2,1) both; }
+
+  /* 가운데: 영상 */
+  .u-tabs { display: flex; gap: 18px; border-bottom: 1px solid var(--line); margin-bottom: 14px; }
+  .u-tabs button { position: relative; background: none; border: 0; padding: 8px 0 10px; font-size: 14px; color: var(--sub); cursor: pointer; }
+  .u-tabs button::after { content: ""; position: absolute; left: 0; right: 0; bottom: -1px; height: 2px; background: var(--brand); transform: scaleX(0); transition: transform 240ms cubic-bezier(.2,.8,.2,1); }
+  .u-tabs button.on { color: var(--text); font-weight: 600; }
+  .u-tabs button.on::after { transform: scaleX(1); }
+  .tool-row { display: flex; align-items: center; gap: 18px; font-size: 14px; margin-bottom: 12px; }
+  .tool-row .mode button { background: none; border: 0; color: var(--sub); padding: 0 2px; cursor: pointer; font-size: 14px; }
+  .tool-row .mode button.on { color: var(--text); font-weight: 600; text-decoration: underline; text-decoration-color: var(--brand); text-underline-offset: 6px; text-decoration-thickness: 2px; }
+  .tool-row .sp { flex: 1; }
+  .tool-row .tl { color: var(--sub); cursor: pointer; }
+  .tool-row .tl:hover { color: var(--text); }
+  .stage { display: flex; gap: 22px; align-items: flex-start; }
+  .player { width: 420px; flex: none; }
+  .player img { width: 420px; height: 420px; display: block; border-radius: 10px; background: #000; object-fit: cover; }
+  .pctl { display: flex; align-items: center; gap: 10px; margin-top: 10px; font-size: 13px; color: var(--sub); }
+  .pctl .play { width: 30px; height: 30px; border-radius: 50%; border: 0; background: var(--btn); color: #fff; cursor: pointer; flex: none; }
+  .pctl .track { position: relative; flex: 1; height: 4px; border-radius: 2px; background: rgba(255,255,255,.15); }
+  .pctl .track .fill { position: absolute; left: 0; top: 0; bottom: 0; width: 0; background: var(--brand); border-radius: 2px; }
+  .pctl .track .mk { position: absolute; top: 8px; font-size: 10px; color: var(--link); transform: translateX(-50%); }
+  .pctl .ph { font-variant-numeric: tabular-nums; min-width: 92px; text-align: right; }
+  .loc { flex: 1; min-width: 0; font-size: 14px; }
+  .loc .row { display: flex; justify-content: space-between; align-items: center; padding: 10px 0; border-bottom: 1px solid rgba(74,71,66,.4); }
+  .loc .row span:first-child { color: var(--sub); }
+  .loc .row b { font-weight: 600; font-variant-numeric: tabular-nums; }
+  .loc .row button { background: none; border: 0; color: var(--link); cursor: pointer; font-size: 15px; padding: 0 6px; }
+  .loc .note { font-size: 12px; color: var(--muted); margin-top: 10px; line-height: 1.6; }
+  .loc .opt { padding: 9px 0; border-bottom: 1px solid rgba(74,71,66,.4); }
+  .loc .opt label { display: flex; justify-content: space-between; margin: 0 0 6px; font-size: 13px; color: var(--sub); }
+  .loc .opt label b { color: var(--text); font-weight: 600; font-variant-numeric: tabular-nums; }
+  .loc input[type=range] { width: 100%; accent-color: var(--btn); }
+  .loc .algos { display: flex; flex-wrap: wrap; gap: 4px 14px; font-size: 14px; }
+  .loc .algos button { background: none; border: 0; color: var(--sub); padding: 2px 0 4px; cursor: pointer; border-bottom: 2px solid transparent; }
+  .loc .algos button.on { color: var(--text); font-weight: 600; border-bottom-color: var(--brand); }
+  .loc .chk { display: flex; gap: 8px; align-items: center; font-size: 14px; padding: 7px 0; }
+  .loc .flash { font-size: 13px; color: var(--text); padding: 8px 10px; border-left: 2px solid var(--brand); background: var(--soft); margin-bottom: 8px; animation: row-in 260ms ease both; }
+  .memo.link { cursor: pointer; transition: background 160ms ease; border-radius: 6px; padding-left: 8px; padding-right: 8px; margin: 0 -8px; }
+  .memo.link:hover { background: var(--hover); }
+  .memo.link .go { color: var(--link); opacity: 0; transition: opacity 160ms ease; }
+  .memo.link:hover .go { opacity: 1; }
+  .ef-row { display: flex; gap: 34px; margin: 4px 0 14px; }
+  .ef-row div { font-size: 12px; color: var(--sub); }
+  .ef-row b { display: block; font-size: 24px; color: var(--text); font-variant-numeric: tabular-nums; }
+  .ph-box { border: 1px dashed rgba(255,255,255,.15); border-radius: 10px; padding: 40px; text-align: center; color: var(--muted); font-size: 14px; }
+
+  /* 오른쪽: 검토 · 이력 · 리포트 */
+  .side .who-line { font-size: 13px; color: var(--sub); margin-bottom: 12px; }
+  .chips { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 10px; }
+  .chips span { font-size: 12px; padding: 3px 9px; border-radius: 999px; border: 1px solid rgba(255,255,255,.16); color: var(--sub); cursor: pointer; }
+  .chips span:hover { border-color: var(--link); color: var(--text); }
+  .memo-in { width: 100%; min-height: 84px; background: transparent; border: 1px solid var(--line); border-radius: 8px; padding: 10px; font-size: 14px; resize: vertical; outline: none; }
+  .memo-in:focus { border-color: var(--brand); }
+  .acts { display: flex; justify-content: center; gap: 18px; margin: 12px 0 18px; font-size: 14px; }
+  .acts button { background: none; border: 0; font-weight: 700; color: var(--link); cursor: pointer; padding: 2px 0; }
+  .acts button.minor { color: var(--sub); font-weight: 600; }
+  .acts button:hover { text-decoration: underline; text-underline-offset: 4px; }
+  .memo { padding: 11px 0; border-bottom: 1px solid rgba(74,71,66,.4); font-size: 14px; }
+  .memo .m { font-size: 12px; color: var(--muted); margin-top: 3px; }
+  .memo.practice { border-left: 2px solid var(--pale); padding-left: 10px; }
+  .notice { font-size: 13px; color: var(--sub); padding: 12px 14px; border-left: 2px solid var(--line); margin: 6px 0 14px; line-height: 1.6; }
+  .notice.rev { border-left-color: var(--deep); color: var(--text); }
+  .notice.rev small { display: block; color: var(--muted); margin-bottom: 4px; }
+  .side .drop { border: 1px dashed rgba(255,255,255,.2); border-radius: 10px; padding: 16px; text-align: center; color: var(--sub); font-size: 13px; }
+  /* 이력: 시각 | 일 | 내용 칸을 줄마다 같은 자리에 */
+  .hist { font-size: 13px; padding: 9px 0; border-bottom: 1px solid rgba(74,71,66,.4); display: grid; grid-template-columns: 86px 78px minmax(0, 1fr); align-items: baseline; }
+  .hist .r { grid-column: 2 / -1; }
+  .hist .t { color: var(--muted); font-variant-numeric: tabular-nums; }
+  .hist .r { color: var(--sub); margin-top: 2px; }
+  .rep-nums { display: flex; gap: 28px; margin-bottom: 10px; }
+  .rep-nums div { font-size: 12px; color: var(--sub); }
+  .rep-nums b { display: block; font-size: 22px; color: var(--text); }
+  .pane-in { animation: row-in 240ms cubic-bezier(.2,.8,.2,1) both; }
+
+  [hidden] { display: none !important; }
+  /* 2·3단계 머리: 가운데 큰 케이스 ID + 한 줄 부제목 (왼쪽 자세히 | 오른쪽 상태 · 할 일) */
+  .cw-head2 { text-align: center; padding: 20px 0 22px; }
+  .cw-head2 .t { display: inline-flex; align-items: center; gap: 18px; }
+  .cw-head2 .t b { font-size: 32px; font-weight: 700; letter-spacing: -0.01em; }
+  .cw-head2 .t button { background: none; border: 0; color: var(--link); font-size: 22px; cursor: pointer; padding: 0 6px; line-height: 1; }
+  .cw-head2 .t button:disabled { color: var(--muted); opacity: .4; cursor: default; }
+  .cw-head2 .pos { display: block; font-size: 12px; color: var(--muted); margin-top: 2px; font-variant-numeric: tabular-nums; }
+  .cw-head2 .line { display: inline-flex; align-items: center; gap: 14px; margin-top: 8px; font-size: 14px; color: var(--sub); }
+  .cw-head2 .line .sep { width: 1px; height: 13px; background: var(--line); }
+  .cw-head2 .line .st { font-weight: 600; }
+  .cw-head2 #cwMeta { white-space: pre; }  /* 가운뎃점 대신 공백 두 칸으로 구분 */
+  .cw-head2 .line .todo { color: var(--text); }
+
+  .ana { max-width: 1240px; margin: 0 auto; }
+  /* 영상 한 장일 때도 왼쪽 칸 가운데에 두어 옵션과 사이가 비지 않게 */
+  .ana .views .imgs { justify-content: center; }
+  .ana .views .pctl, .ana .views .under, .ana .views .dcm { margin-left: auto; margin-right: auto; }
+  .rv3 { max-width: 1320px; margin: 0 auto; }
+  .views .ib { position: relative; }
+  .views .ov { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
+  .ov .exp { fill: none; stroke: var(--link); stroke-width: .7; }
+  .ov .ai { fill: none; stroke: var(--pale); stroke-width: .7; stroke-dasharray: 2 1.4; }
+  .views .under { display: flex; align-items: center; gap: 14px; max-width: 460px; margin-top: 18px; font-size: 13px; }
+  .views .under .sp, .under .sp { flex: 1; }
+  .under { display: flex; align-items: center; gap: 14px; margin-top: 18px; font-size: 13px; }  /* 오른쪽 끝 버튼 */
+  .under .text-btn { font-size: 14px; }
+  .dcm { max-width: 460px; display: grid; grid-template-columns: 1fr 1fr; gap: 0 24px; font-size: 13px; overflow: hidden; max-height: 0; opacity: 0;
+    transition: max-height 320ms ease, opacity 200ms ease, margin 200ms ease; }
+  .dcm.open { max-height: 300px; opacity: 1; margin-top: 10px; }
+  .dcm div { padding: 7px 0; border-bottom: 1px solid rgba(74,71,66,.4); display: flex; justify-content: space-between; }
+  .dcm div span { color: var(--muted); }
+  .dcm .note { grid-column: 1 / -1; border: 0; color: var(--muted); font-size: 12px; }
+  .loc .sec { font-size: 12px; color: var(--muted); letter-spacing: .04em; margin: 18px 0 2px; }
+  .loc .sec:first-child { margin-top: 0; }
+  .loc .chks { display: flex; gap: 18px; padding: 6px 0; }
+  .loc .text-btn { font-size: 13px; padding-left: 0; }
+  .loc .mrow { display: flex; justify-content: space-between; padding: 8px 0; border-bottom: 1px solid rgba(74,71,66,.4); font-size: 14px; }
+  .loc .mrow span { color: var(--sub); }
+  .loc .mrow b { font-variant-numeric: tabular-nums; font-weight: 600; }
+  .loc .method { display: flex; justify-content: space-between; padding: 9px 8px; margin: 0 -8px; border-radius: 6px; cursor: pointer; font-size: 14px; color: var(--sub); }
+  .loc .method:hover { background: var(--hover); }
+  .loc .method.on { color: var(--text); font-weight: 600; }
+  /* 고른 방법: 앞의 동그라미가 채워진다 (라디오 모양) */
+  .loc .method > span { display: inline-flex; align-items: center; gap: 10px; }
+  .loc .method > span::before { content: ""; width: 14px; height: 14px; border-radius: 50%; box-sizing: border-box;
+    border: 1.5px solid rgba(237,235,232,.35); transition: all 160ms ease; }
+  .loc .method.on > span::before { border: 4.5px solid var(--btn); background: #fff; }
+  .loc .method b { font-variant-numeric: tabular-nums; }
+
+  /* 좌심실 기능 */
+  .lv-top { display: flex; align-items: flex-end; gap: 56px; padding: 6px 0 26px; }
+  .ef-big { width: 320px; }
+  .ef-big b { display: block; font-size: 44px; font-weight: 700; font-variant-numeric: tabular-nums; line-height: 1.1; }
+  .ef-big > span { font-size: 13px; color: var(--sub); }
+  .range { position: relative; height: 6px; margin-top: 12px; border-radius: 3px; background: rgba(255,255,255,.08); }
+  .range .norm { position: absolute; top: 0; bottom: 0; background: rgba(255,153,156,.35); border-radius: 3px; }
+  .range .mk { position: absolute; top: -4px; width: 3px; height: 14px; border-radius: 2px; background: var(--brand); transform: translateX(-50%); transition: left 300ms ease; }
+  .range-l { display: flex; justify-content: space-between; font-size: 11px; color: var(--muted); margin-top: 6px; }
+  .lv-n { font-size: 12px; color: var(--sub); }
+  .lv-n b { display: block; font-size: 26px; color: var(--text); font-variant-numeric: tabular-nums; }
+  /* 그래프 : ED·ES 사진 = 약 55 : 45 */
+  .lv-grid { display: grid; grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr); gap: 48px; align-items: start; }
+  .bars2 { display: flex; align-items: flex-end; gap: 10px; height: 230px; padding-top: 8px; border-bottom: 1px solid var(--line); }
+  .bars2 .s { flex: 1; display: flex; flex-direction: column; align-items: center; height: 100%; justify-content: flex-end; cursor: pointer; }
+  .bars2 .s .pr { display: flex; align-items: flex-end; gap: 2px; width: 100%; height: 100%; justify-content: center; }
+  .bars2 .s i { display: block; width: 42%; border-radius: 2px 2px 0 0; transition: filter 160ms ease; }
+  .bars2 .s:hover i { filter: brightness(1.25); }
+  .bars2 .s .ed { background: var(--link); } .bars2 .s .es { background: var(--deep); }
+  .bars2 .s.cur .ed { box-shadow: 0 0 0 1px var(--text); }
+  .bars2-l { display: flex; gap: 10px; font-size: 11px; color: var(--muted); margin-top: 5px; }
+  .bars2-l span { flex: 1; text-align: center; }
+  .edes { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; }
+  .edes figure { margin: 0; } .edes img { width: 100%; aspect-ratio: 1; object-fit: cover; border-radius: 8px; display: block; }
+  .formula { margin-top: 18px; color: var(--text); }
+  /* 수식은 한 서체(수학용 serif)로 통일, 본문보다 살짝만 크게 */
+  .formula math { font-size: 15px; margin: 8px 0; }
+  .formula math, .formula math * { font-family: "STIX Two Math", "Cambria Math", "Latin Modern Math", "Times New Roman", serif; }
+  .formula .where { font-size: 12px; color: var(--muted); margin-top: 8px; }
+  .formula .where i { font-family: "STIX Two Math", "Cambria Math", "Times New Roman", serif; font-size: 13px; color: var(--sub); }
+  .edes figcaption { font-size: 12px; color: var(--sub); text-align: center; margin-top: 5px; }
+
+  /* AI: 단면 × 위상 Dice */
+  .heat { display: grid; gap: 3px; margin-top: 6px; }
+  .heat .c { height: 34px; border-radius: 3px; font-size: 10px; color: rgba(255,255,255,.75); display: grid; place-content: center; cursor: pointer; font-variant-numeric: tabular-nums; }
+  .heat .c:hover { outline: 1px solid var(--text); }
+  .heat .c.cur { outline: 2px solid var(--text); }
+  .heat .lab { font-size: 11px; color: var(--muted); display: grid; place-content: center; }
+  /* ================= 케이스: 3단계 (1 고르기 → 2 영상 분석 → 3 검토) ================= */
+  .steps { display: flex; justify-content: center; align-items: center; gap: 14px; padding: 26px 0 4px; }
+  .steps button { display: flex; align-items: center; gap: 8px; background: none; border: 0; padding: 4px 2px;
+    font-size: 14px; color: var(--muted); cursor: pointer; transition: color 200ms ease; }
+  .steps button i { font-style: normal; width: 22px; height: 22px; border-radius: 50%; border: 1.5px solid currentColor;
+    display: inline-grid; place-content: center; font-size: 12px; font-weight: 700; transition: all 220ms ease; }
+  .steps button:hover:not(:disabled) { color: var(--text); }
+  .steps button.done { color: var(--sub); }
+  .steps button.done i { border-color: var(--link); color: var(--link); }
+  .steps button.on { color: var(--text); font-weight: 600; }
+  .steps button.on i { background: var(--btn); border-color: var(--btn); color: #fff; }
+  .steps button:disabled { cursor: default; }
+  .steps .ln { width: 56px; height: 1px; background: var(--line); transition: background 220ms ease; }
+  .steps .ln.done { background: rgba(255,153,156,.55); }
+
+  .step-pane { min-height: calc(100vh - 300px); }
+  .cw-head .cw-nav .grp { font-size: 12px; color: var(--muted); margin-right: 2px; }
+
+  /* 1단계: 케이스 고르기 */
+  .pick { max-width: 1040px; margin: 0 auto; }
+  .pick .hero { padding: 28px 0 18px; }
+  .pick-search { display: flex; justify-content: center; margin: 2px 0 6px; }
+  .pick-search input { width: 340px; text-align: center; }
+  .pick .table-area { min-height: 470px; }
+  .pick tr.row { cursor: pointer; }
+  .pick tr.row.cur td:first-child { box-shadow: inset 2px 0 0 var(--brand); }
+  .pick td.ef { font-variant-numeric: tabular-nums; }
+  .pick .empty { text-align: center; color: var(--muted); font-size: 14px; padding: 40px 0; }
+
+  /* 2단계: 영상 분석 (오른쪽 검토 칸 없이 영상·비교를 넓게) */
+  .stage2 { display: grid; grid-template-columns: minmax(0, 1fr) 320px; gap: 40px; align-items: start; }
+  .views .imgs { display: flex; gap: 16px; }
+  .views .fr { margin: 0; flex: 0 1 460px; min-width: 0; position: relative; }
+  .views .fr img { width: 100%; aspect-ratio: 1 / 1; display: block; border-radius: 10px; background: #000; object-fit: cover; transition: filter 200ms ease; }
+  .views .fr figcaption { font-size: 12px; color: var(--sub); margin-top: 6px; text-align: center; }
+  .views .roi { position: absolute; left: 38%; top: 36%; width: 22%; height: 22%; border: 1.5px dashed var(--link); border-radius: 4px; pointer-events: none; }
+  .views .pctl { max-width: 460px; }
+  .loc .roi-stats { font-size: 13px; color: var(--sub); padding: 8px 0 4px; }
+  .loc .roi-stats b { color: var(--text); font-variant-numeric: tabular-nums; }
+  .loc .hist-bars { display: flex; align-items: flex-end; gap: 2px; height: 46px; margin: 6px 0 4px; }
+  .loc .hist-bars i { flex: 1; background: var(--link); opacity: .7; border-radius: 1px 1px 0 0; }
+  .go-review { margin-top: 18px; }
+
+  /* 3단계: 검토 (기록에 집중) */
+  .rv3 { display: grid; grid-template-columns: 230px minmax(0, 1fr) 340px; gap: 44px; align-items: start; }
+  .snap img { width: 100%; aspect-ratio: 1 / 1; display: block; border-radius: 10px; background: #000; object-fit: cover; }
+  .snap .cap { font-size: 13px; color: var(--text); margin-top: 8px; line-height: 1.6; }
+  .snap .cap small { display: block; color: var(--muted); font-size: 12px; }
+  .snap .text-btn { font-size: 13px; padding-left: 0; margin-top: 6px; }
+  /* LLM 2칸 표 (영상·성능 검증) */
+  .llm .lr.lr2 { grid-template-columns: 170px 240px minmax(0, 1fr); }
+  .llm .lr.lr2 .num b { color: var(--link); font-weight: 600; }
+  /* 검토하기: LLM 참고 모음 */
+  .synth .work-title .cnt { margin-left: 10px; color: var(--sub); letter-spacing: 0; }
+  .sp-row { display: grid; grid-template-columns: minmax(0, 1fr) auto auto; gap: 14px; align-items: center; padding: 7px 0; border-bottom: 1px solid rgba(74,71,66,.4); font-size: 14px; }
+  .sp-row .chk { margin: 0; padding: 0; color: var(--text); font-size: 14px; display: flex; gap: 8px; align-items: center; cursor: pointer; }
+  .sp-row.done .chk { color: var(--muted); text-decoration: line-through; }
+  .sp-row .src { font-size: 12px; color: var(--muted); white-space: nowrap; }
+  .sp-row .text-btn { font-size: 12px; }
+  .synth .raw { margin-top: 10px; font-size: 13px; color: var(--sub); }
+  .synth .raw summary { cursor: pointer; color: var(--link); font-size: 12px; }
+  .synth .raw-one { padding: 10px 0; border-bottom: 1px solid rgba(74,71,66,.4); line-height: 1.7; }
+  .synth .raw-one b { color: var(--text); } .synth .raw-one small { color: var(--muted); }
+  .synth .raw-one .p { padding-left: 10px; }
+  /* AI 분할 결과 판정 (검토하기) */
+  .verdict { margin-top: 28px; }
+  .verdict .v-ctx { font-size: 12px; color: var(--muted); margin: -4px 0 10px; }
+  .v-opts { display: flex; gap: 22px; margin-bottom: 8px; }
+  .v-opt { display: inline-flex; align-items: center; gap: 8px; margin: 0; font-size: 14px; color: var(--sub); cursor: pointer; }
+  .v-opt i { width: 14px; height: 14px; border-radius: 50%; border: 1.5px solid rgba(237,235,232,.35); box-sizing: border-box; transition: all 160ms ease; }
+  .v-opt.on { color: var(--text); font-weight: 600; }
+  .v-opt.on i { border: 4.5px solid var(--btn); background: #fff; }
+  .v-in { display: flex; gap: 14px; align-items: center; }
+  .v-in input { flex: 1; }
+  .v-badge { font-size: 12px; font-weight: 700; margin-right: 8px; }
+  .mrow .mt .v-dice { display: block; font-size: 11px; color: var(--muted); }
+  .v-sum { font-size: 13px; color: var(--sub); line-height: 1.7; margin: 4px 0 10px; }
+  .v-sum b { display: block; color: var(--text); font-weight: 600; }
+  /* Guest 공개 토글 */
+  .pub { margin-top: 30px; }
+  .pub .work-title { margin-bottom: 8px; }
+  .switch { display: inline-flex; align-items: center; gap: 10px; cursor: pointer; font-size: 14px; margin: 0; color: var(--text); }
+  .switch input { display: none; }
+  .switch i { width: 38px; height: 22px; border-radius: 11px; background: rgba(255,255,255,.16); position: relative; transition: background 200ms ease; }
+  .switch i::after { content: ""; position: absolute; left: 3px; top: 3px; width: 16px; height: 16px; border-radius: 50%; background: #fff; transition: transform 200ms ease; }
+  .switch input:checked + i { background: var(--btn); }
+  .switch input:checked + i::after { transform: translateX(16px); }
+  .pub-state { font-size: 14px; }
+  .pub-note { font-size: 12px; color: var(--muted); line-height: 1.6; margin-top: 6px; }
+  .work { max-width: 640px; }
+  .work-title { font-size: 12px; color: var(--muted); letter-spacing: .04em; margin-bottom: 10px; }
+  .work .memo-in { min-height: 110px; }
+  /* 3단계 가운데 제목: 크고 굵게, 흰색 */
+  #workTitle { font-size: 20px; font-weight: 700; color: var(--text); letter-spacing: -0.01em; margin-bottom: 14px; }
+  .work .acts { justify-content: flex-start; }
+  .work .reason-box { overflow: hidden; max-height: 0; opacity: 0; transition: max-height 300ms ease, opacity 200ms ease; }
+  .work .reason-box.open { max-height: 200px; opacity: 1; }
+  .work .attach { font-size: 12px; color: var(--muted); margin: 6px 0 0; }
+  .work .attach b { color: var(--link); font-weight: 600; }
+
+  .work-title:empty { display: none; }
+  /* LLM 참고 코멘트: 앱이 계산한 수치 | 겹침 | LLM 설명 */
+  .llm { margin-top: 34px; font-size: 14px; }
+  .llm .llm-head { display: flex; align-items: baseline; gap: 14px; margin-bottom: 10px; }
+  .llm .llm-head .work-title { margin: 0; }
+  .llm .disc { font-size: 12px; color: var(--muted); }
+  .llm .sub { font-size: 13px; }
+  .llm .lr { display: grid; grid-template-columns: 100px 240px 100px minmax(0, 1fr); gap: 16px; align-items: baseline; padding: 9px 0; border-bottom: 1px solid rgba(74,71,66,.4); font-size: 13px; }
+  .llm .lr-h { font-size: 12px; color: var(--muted); padding-top: 0; }
+  .llm .lr b { font-weight: 600; }
+  .llm .lr .num { font-variant-numeric: tabular-nums; }
+  .llm .lr .num small { display: block; font-size: 11px; color: var(--muted); }
+  .llm .lr .txt { color: var(--sub); }
+  .llm .sum, .llm .cp { margin-top: 14px; font-size: 13px; color: var(--sub); line-height: 1.75; }
+  .llm .sum b, .llm .cp b { display: block; color: var(--text); font-weight: 600; font-size: 13px; }
+  .llm .foot { font-size: 12px; color: var(--muted); margin-top: 8px; }
+  .llm .llm-foot { display: flex; justify-content: space-between; align-items: flex-end; gap: 24px; margin-top: 14px; font-size: 12px; color: var(--muted); line-height: 1.7; }
+  .llm .llm-foot .text-btn { font-size: 14px; white-space: nowrap; }
+  .llm .llm-foot span .text-btn { font-size: 12px; padding: 0 0 0 6px; }
+  .llm .cp small { display: block; color: var(--muted); font-size: 12px; padding-left: 14px; }
+  .llm .llm-json { display: none; margin: 10px 0 0; padding: 12px 14px; border: 1px solid var(--line); border-radius: 8px; font-size: 12px; line-height: 1.5; color: var(--sub); max-height: 320px; overflow: auto; }
+  .llm .llm-json.open { display: block; }
+  /* 2단계 아래: 보면서 바로 적는 메모 */
+  .memo-strip { margin-top: 40px; padding-bottom: 20px; }
+  .memo-strip .ms-head { display: flex; align-items: baseline; gap: 16px; margin-bottom: 8px; }
+  .memo-strip .ms-head .work-title { margin: 0; }
+  .memo-strip .ms-at { font-size: 12px; color: var(--muted); } .memo-strip .ms-at b { color: var(--link); font-weight: 600; }
+  .memo-strip .quick { display: flex; flex-wrap: wrap; gap: 4px 18px; margin: 2px 0 8px; }
+  .memo-strip .quick button { background: none; border: 0; padding: 2px 0; font-size: 13px; color: var(--sub); cursor: pointer; }
+  .memo-strip .quick button:hover { color: var(--link); }
+  .memo-strip .ms-in { display: flex; gap: 14px; align-items: center; margin-bottom: 10px; }
+  .memo-strip .ms-in input { flex: 1; }
+  /* 메모 한 줄: 왼쪽 본문, 오른쪽 작성자·시각·시점 (한 줄 전체 폭) */
+  /* 모든 줄이 같은 칸을 쓴다(subgrid): 본문 | commented by … | 시점 | 수정·삭제 → 줄마다 위치가 같다 */
+  .mlist { display: grid; grid-template-columns: minmax(0, 1fr) auto auto auto; column-gap: 24px; }
+  .mrow { grid-column: 1 / -1; display: grid; grid-template-columns: subgrid; align-items: baseline; padding: 12px 0; border-bottom: 1px solid rgba(74,71,66,.4); font-size: 14px; }
+  .mlist > .sub { grid-column: 1 / -1; }
+  .mrow .mm.act { min-width: 62px; }
+  .mrow .mm.by { display: block; }
+  .mrow .mt small { color: var(--muted); font-size: 11px; }
+  .mrow .mt input { width: 100%; }
+  .mrow .mm { display: flex; align-items: baseline; gap: 12px; font-size: 12px; color: var(--muted); white-space: nowrap; }
+  .mrow .mm b { color: var(--sub); font-weight: 600; }
+  .mrow .mm button { background: none; border: 0; padding: 0; font-size: 12px; cursor: pointer; color: var(--muted); }
+  .mrow .mm .where { color: var(--link); opacity: .75; } .mrow .mm .where:hover { opacity: 1; }
+  .mrow .mm .ed:hover { color: var(--text); } .mrow .mm .del:hover { color: var(--brand); }
+  /* 좁은 칸(3단계)에서는 작성 정보를 본문 아래로 */
+  .work .mlist, .side .mlist, .cmp2 .mlist { display: block; }
+  .work .mrow, .side .mrow, .cmp2 .mrow { display: flex; flex-wrap: wrap; column-gap: 12px; row-gap: 4px; }
+  .work .mrow .mt, .side .mrow .mt, .cmp2 .mrow .mt { flex-basis: 100%; }
+  .work .mrow .mm.act, .side .mrow .mm.act, .cmp2 .mrow .mm.act { min-width: 0; margin-left: auto; }
+  .cmp2 { display: grid; grid-template-columns: 1fr 1fr; gap: 32px; }
+  .decide { display: flex; gap: 22px; align-items: center; margin: 6px 0 4px; }
+  .decide .text-btn { font-size: 16px; padding-left: 0; }
+  .decide .minor { color: var(--sub); font-weight: 600; }
+  /* 관리 담당자 '기록' */
+  .flow { display: flex; align-items: flex-start; padding: 10px 0 4px; }
+  .flow .node { display: flex; flex-direction: column; align-items: center; gap: 4px; min-width: 76px; text-align: center; }
+  .flow .node i { width: 12px; height: 12px; border-radius: 50%; border: 2px solid var(--muted); }
+  .flow .node.done i { background: var(--link); border-color: var(--link); }
+  .flow .node b { font-size: 13px; font-weight: 600; margin-top: 4px; }
+  .flow .node:not(.done) b { color: var(--muted); font-weight: 500; }
+  .flow .node small { font-size: 11px; color: var(--muted); font-variant-numeric: tabular-nums; }
+  .flow .gap { flex: 1; position: relative; height: 12px; margin: 0 -22px; }
+  .flow .gap::before { content: ""; position: absolute; left: 22px; right: 22px; top: 5px; height: 2px; background: rgba(255,153,156,.45); border-radius: 1px; }
+  .flow .gap.slow::before { background: var(--brand); }
+  .flow .gap.wait::before { background: repeating-linear-gradient(90deg, var(--muted) 0 4px, transparent 4px 8px); }
+  .flow .gap span { position: absolute; left: 0; right: 0; top: -16px; text-align: center; font-size: 11px; color: var(--sub); font-variant-numeric: tabular-nums; }
+  .flow .gap.slow span { color: var(--brand); font-weight: 600; }
+  .flag { display: grid; grid-template-columns: auto 1fr auto; gap: 12px; align-items: baseline; padding: 10px 0 10px 12px; border-left: 2px solid var(--deep); margin-bottom: 8px; font-size: 14px; }
+  .flag span { color: var(--sub); font-size: 13px; }
+  .flag em { font-style: normal; color: var(--link); font-size: 13px; opacity: 0; transition: opacity 160ms ease; }
+  .flag.link { cursor: pointer; } .flag.link:hover { background: var(--hover); } .flag.link:hover em { opacity: 1; }
+  .who-now { font-size: 14px; margin-bottom: 10px; } .who-now b { margin-left: 6px; }
+  .who-now small { display: block; font-size: 12px; color: var(--muted); margin-top: 2px; }
+  .act-line { display: flex; align-items: center; gap: 8px; }
+  .side .load { font-size: 12px; color: var(--muted); margin-top: 4px; min-height: 16px; }
+  .side .reason-box { overflow: hidden; max-height: 0; opacity: 0; transition: max-height 300ms ease, opacity 200ms ease; }
+  .side .reason-box.open { max-height: 200px; opacity: 1; margin-top: 8px; }
+
+  /* 아래: 단계 이동 (← 이전 · n / 3 · 다음 →) — 글자 위치가 바뀌지 않게 세 칸 고정 */
+  /* 화면 아래에 붙어 있어 스크롤해도 늘 같은 자리. 바탕은 페이지와 같은 색이라 띠로 보이지 않는다 */
+  .pager { position: sticky; bottom: 0; z-index: 5; display: grid; grid-template-columns: 1fr auto 1fr; align-items: center; column-gap: 22px;
+    margin: 24px -40px -60px; padding: 26px 0 22px; font-size: 15px; color: var(--sub);
+    background: linear-gradient(to bottom, rgba(23,22,20,0), var(--bg) 45%); }
+  .pager button { background: none; border: 0; color: var(--link); font-weight: 600; font-size: 15px; cursor: pointer; padding: 4px 6px; }
+  .pager button:hover:not(:disabled) { color: var(--brand); }
+  .pager button:disabled { color: var(--muted); cursor: default; }
+  .pager .prev { justify-self: end; } .pager .nx { justify-self: start; display: flex; align-items: center; }
+  /* 3단계 검토: "다음" 자리에 판정 버튼 */
+  .pager .pg-decide { display: flex; gap: 22px; }
+  .pager .pg-decide:empty { display: none; }
+  .pager .pg-decide .minor { color: var(--sub); }
+  .pager .pg-decide:not(:empty) ~ *, .pager .nx:has(.pg-decide:not(:empty)) .next { display: none; }
+  .pager .pos { font-variant-numeric: tabular-nums; }
+  .pager .hidden { visibility: hidden; }
+
+  .toast { position: fixed; left: 50%; bottom: 28px; transform: translate(-50%, 12px); opacity: 0; pointer-events: none;
+    background: var(--field); color: var(--text); font-size: 14px; padding: 10px 18px; border-radius: 10px; border: 1px solid var(--line);
+    transition: opacity 200ms ease, transform 200ms ease; z-index: 50; }
+  .toast.on { opacity: 1; transform: translate(-50%, 0); }
+  .loc label.chk { margin: 0; color: var(--text); cursor: pointer; }
+
+  /* 레인(검토 담당자 첫 화면) */
+  .lanes { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 16px; }
+  .lane h3 { margin: 0 0 10px; font-size: 14px; display: flex; gap: 8px; align-items: center; }
+  .lane h3 .n { color: var(--muted); font-weight: 400; }
+  .tile { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 12px 14px; margin-bottom: 10px; cursor: pointer; }
+  .tile:hover { border-color: rgba(255,153,156,.5); }
+  .tile .t { display: flex; justify-content: space-between; align-items: center; font-weight: 600; }
+  .tile .m { font-size: 13px; color: var(--sub); margin-top: 2px; }
+  .tile .reason { font-size: 13px; margin-top: 8px; padding: 8px 10px; border-left: 2px solid var(--brand); background: var(--soft); border-radius: 0 6px 6px 0; }
+
+  /* 폼 */
+  label { display: block; font-size: 13px; color: var(--sub); margin: 12px 0 6px; }
+  .input { width: 100%; height: 38px; background: var(--field); border: 1px solid var(--line); border-radius: 8px; padding: 0 12px; }
+  .drop { border: 1px dashed rgba(255,255,255,.25); border-radius: 10px; padding: 22px; text-align: center; color: var(--sub); font-size: 14px; }
+
+  /* Guest 갤러리 */
+  .gallery { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 16px; }
+  .thumb { height: 140px; border-radius: 10px 10px 0 0; background:
+    radial-gradient(circle at 50% 50%, #8a8784 0, #3c3a37 28%, #111 60%); }
+  .g-card { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; overflow: hidden; cursor: pointer; }
+  .g-card .body { padding: 10px 14px 14px; }
+  .g-card .ef { font-size: 13px; color: var(--link); }
+
+  .view { display: none; padding-bottom: 60px; }
+  .view.on { display: block; animation: view-in 320ms cubic-bezier(.2,.8,.2,1) both; }
+  @keyframes view-in { from { opacity: 0; transform: translateY(10px); } to { opacity: 1; transform: none; } }
+  .note { margin-top: 18px; font-size: 13px; color: var(--muted); }
+
+  /* 케이스 작업 공간(요약 그림) */
+  .ws { display: grid; grid-template-columns: 240px minmax(0,1fr) 340px; gap: 16px; }
+  .ws .box { background: var(--panel); border: 1px solid var(--line); border-radius: 12px; padding: 14px; min-height: 420px; }
+  .ws .box h4 { margin: 0 0 8px; font-size: 14px; }
+  .ws .screen { background: #000; border-radius: 8px; height: 320px; display: flex; align-items: center; justify-content: center; color: var(--muted); }
+  .ws .tabs { display: flex; gap: 14px; font-size: 14px; border-bottom: 1px solid var(--line); margin-bottom: 10px; }
+  .ws .tabs span { padding: 6px 0; color: var(--sub); }
+  .ws .tabs span.on { color: var(--text); border-bottom: 2px solid var(--brand); }
+</style>
+</head>
+<body>
+
+<div class="demo"><div class="wrap">
+  <span style="opacity:.7;margin-right:6px">시안 보기 ·</span>
+  <button data-role="admin" class="on">관리 담당자</button>
+  <button data-role="reviewer">검토 담당자</button>
+  <button data-role="registrar">등록 담당자</button>
+  <button data-role="guest">Guest</button>
+</div></div>
+
+<header class="top"><div class="wrap">
+  <div class="brand">
+    <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="#ff5a5f" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M19.5 12.572 12 20l-7.5-7.428A5 5 0 1 1 12 6.006a5 5 0 1 1 7.5 6.572"/><path d="M5 12h3l2-3 3 6 2-3h4"/></svg>
+    Sunnybrook PACS
+  </div>
+  <nav id="nav"></nav>
+  <div class="tools">
+    <button class="tool"><svg class="i" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="9"/><path d="M9.5 9a2.5 2.5 0 1 1 3.5 2.3c-.6.3-1 .9-1 1.6V14M12 17h.01"/></svg>도움말</button>
+    <button class="tool account"><svg class="i" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="8" r="4"/><path d="M4 21a8 8 0 0 1 16 0"/></svg><span id="who">admin@pacs</span><span class="role" id="roleLabel">관리 담당자</span></button>
+  </div>
+</div></header>
+
+<main class="wrap">
+
+  <!-- ================= 관리 담당자: 배정 ================= -->
+  <section class="view on" id="v-admin-home">
+    <div class="hero">
+      <h1>케이스 배정 관리</h1>
+      <div class="team" id="reviewers" style="margin-top:26px"></div>
+    </div>
+
+    <div>
+      <div class="card plain">
+        <div class="card-head center">
+          <div class="seg" id="seg"><span class="ind"></span>
+            <button class="on" data-tab="todo" data-dot="wait">검토 전<span class="n">9</span></button>
+            <button data-tab="doing" data-dot="doing">검토 중<span class="n">4</span></button>
+            <button data-tab="revision" data-dot="rev">재검토 요청<span class="n">1</span></button>
+            <button data-tab="done" data-dot="done">검토 완료<span class="n">1</span></button>
+          </div>
+        </div>
+        <div class="table-area" id="tableArea"><table>
+          <colgroup><col style="width:56px"><col style="width:17%"><col style="width:20%"><col style="width:19%"><col style="width:13%"><col style="width:14%"><col></colgroup>
+          <thead><tr><th><input type="checkbox" id="all"></th><th>케이스</th><th>환자 그룹</th><th>영상</th><th>상태</th><th>담당</th><th>접수</th></tr></thead>
+          <tbody id="rows"></tbody>
+        </table></div>
+        <div class="action-bar">
+          <select id="target" class="text-select"></select>
+          <span class="arrow">에게</span>
+          <button class="text-btn" id="act" disabled>배정</button>
+        </div>
+      </div>
+
+    </div>
+  </section>
+
+  <!-- ================= 검토 담당자: 내 업무 ================= -->
+  <section class="view" id="v-reviewer-home">
+    <div class="hero"><h1>내 업무</h1></div>
+    <div id="tt-mine"></div>
+  </section>
+
+  <!-- ================= 등록 담당자(관리 담당자도): 케이스 접수 ================= -->
+  <section class="view" id="v-registrar-home">
+    <div class="hero">
+      <h1>케이스 접수</h1>
+      <div class="center-act" style="margin-top:14px"><button class="text-btn" id="regToggle">+ 새 케이스 등록</button></div>
+      <div class="reg" id="regForm">
+        <div class="row2">
+          <div style="text-align:left"><label>케이스 ID</label><input class="uline" placeholder="예: SC-N-41"></div>
+          <div style="text-align:left"><label>검사 구분</label><input class="uline" value="cine MRI"></div>
+        </div>
+        <div class="drop">DICOM 파일을 여기로 끌어다 놓거나 눌러서 고르기<small>파일당 20MB, 한 번에 500장까지, 하나라도 잘못되면 아무것도 저장하지 않습니다</small></div>
+        <div class="center-act" style="margin-top:14px"><button class="text-btn">등록하기</button></div>
+      </div>
+    </div>
+    <div id="tt-intake"></div>
+  </section>
+
+  <!-- ================= Guest: 둘러보기 ================= -->
+  <section class="view" id="v-guest-home">
+    <div class="hero"><h1>둘러보기</h1></div>
+    <div class="card plain" style="margin-top:0">
+      <div class="card-head center">
+        <div class="seg" id="segGal"><span class="ind"></span>
+          <button class="on" data-tab="all" data-dot="none">전체<span class="n">4</span></button>
+          <button data-tab="N" data-dot="none">정상<span class="n">1</span></button>
+          <button data-tab="HF-I" data-dot="none">심부전(허혈성)<span class="n">1</span></button>
+          <button data-tab="HF-NI" data-dot="none">심부전(비허혈성)<span class="n">1</span></button>
+          <button data-tab="HYP" data-dot="none">좌심실 비대<span class="n">1</span></button>
+        </div>
+      </div>
+      <div class="gal" id="gal">
+        <div class="gc" data-g="N"><div class="ph"></div><div class="t"><b>SC-N-02</b><span>EF 60.4%</span></div><div class="m">정상, 단면 10 × 위상 20</div></div>
+        <div class="gc" data-g="HF-I"><div class="ph"></div><div class="t"><b>SC-HF-I-01</b><span>EF 25.2%</span></div><div class="m">심부전(허혈성), 단면 12 × 위상 20</div></div>
+        <div class="gc" data-g="HYP"><div class="ph"></div><div class="t"><b>SC-HYP-38</b><span>EF 79.5%</span></div><div class="m">좌심실 비대, 단면 11 × 위상 20</div></div>
+        <div class="gc" data-g="HF-NI"><div class="ph"></div><div class="t"><b>SC-HF-NI-03</b><span>EF 16.5%</span></div><div class="m">심부전(비허혈성), 단면 13 × 위상 20</div></div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ================= 관리 담당자: 사용자 관리 ================= -->
+  <section class="view" id="v-users">
+    <div class="hero"><h1>사용자 관리</h1></div>
+    <div id="tt-users"></div>
+  </section>
+
+  <!-- ================= 공통: 케이스 (1 고르기 → 2 영상 분석 → 3 검토) ================= -->
+  <section class="view" id="v-case">
+    <div class="steps" id="cwSteps"></div>
+
+    <div class="cw-head2" id="cwHead" hidden>
+      <div class="t" title="케이스만 바꿉니다 (단계는 그대로)"><button id="cwPrev">‹</button><b id="cwId"></b><button id="cwNext">›</button></div>
+      <span class="pos" id="cwPos"></span>
+      <div class="line"><span id="cwMeta"></span><span class="sep"></span><span class="st" id="cwSt"></span><span class="todo" id="cwTodo"></span></div>
+    </div>
+
+    <!-- ① 케이스 고르기 -->
+    <div class="step-pane" data-step="1">
+      <div class="pick">
+        <div class="hero"><h1>케이스</h1></div>
+        <div class="card plain" style="margin-top:0">
+          <div class="pick-search"><input class="uline" id="pickQ" placeholder="케이스 ID 또는 환자 그룹으로 찾기"></div>
+          <div class="table-area"><table>
+            <colgroup><col style="width:19%"><col style="width:20%"><col style="width:19%"><col style="width:15%"><col style="width:15%"><col></colgroup>
+            <thead><tr><th>케이스</th><th>환자 그룹</th><th>영상</th><th>상태</th><th>담당</th><th>EF</th></tr></thead>
+            <tbody id="pickRows"></tbody>
+          </table></div>
+        </div>
+      </div>
+    </div>
+
+    <!-- ② 영상 분석: 탭 3개 (영상 · 좌심실 기능 · AI 분할). 재생과 분석을 한 화면에 -->
+    <div class="step-pane" data-step="2" hidden>
+      <div class="ana">
+        <div class="card-head center" style="padding:4px 0 0;border-bottom:0;margin-bottom:34px"><div class="seg" id="anaSeg"><span class="ind"></span>
+          <button class="on" data-tab="img" data-dot="none">영상</button><button data-tab="lv" data-dot="none">좌심실 기능</button><button data-tab="ai" data-dot="none">AI 분할</button><button data-tab="val" data-dot="none">성능 검증</button>
+        </div></div>
+        <div id="cwCenter">
+          <!-- 영상: 왼쪽 영상(처리하면 원본/결과 나란히), 오른쪽 옵션을 늘 펼쳐 둔다 -->
+          <div data-pane="img">
+            <div class="stage2">
+              <div class="views">
+                <div class="imgs">
+                  <figure class="fr"><div class="ib"><img id="cwImg" alt="cine 프레임"><svg class="ov" id="ovA" viewBox="0 0 100 100"></svg><div class="roi" id="roiA" hidden></div></div><figcaption id="capA" hidden>원본</figcaption></figure>
+                  <figure class="fr" id="frB" hidden><div class="ib"><img id="cwImg2" alt="영상처리 결과"><svg class="ov" id="ovB" viewBox="0 0 100 100"></svg><div class="roi" id="roiB" hidden></div></div><figcaption id="capB"></figcaption></figure>
+                </div>
+                <div class="pctl" id="cwPctl">
+                  <button class="play" id="cwPlay">▶</button>
+                  <div class="track"><div class="fill" id="cwFill"></div><span class="mk" style="left:0%">ED</span><span class="mk" style="left:36.8%">ES</span></div>
+                  <span class="ph" id="cwPh">위상 1 / 20 (ED)</span>
+                </div>
+                <div class="under">
+                  <span class="sub">Space 재생, ←/→ 위상, ↑/↓ 단면</span><span class="sp"></span>
+                  <button class="text-btn" id="pngBtn">PNG 저장</button><button class="text-btn" id="dcmBtn">DICOM 정보 ▾</button>
+                </div>
+                <div class="dcm" id="dcmBox">
+                  <div><span>장비</span>MR, GE Signa 1.5T</div><div><span>시리즈</span>CINE SAX</div>
+                  <div><span>행 × 열</span>256 × 256</div><div><span>픽셀 간격</span>1.37 × 1.37 mm</div>
+                  <div><span>단면 두께</span>8 mm</div><div><span>단면 간격</span>10 mm</div>
+                  <div><span>TR / TE</span>3.4 / 1.5 ms</div><div><span>Flip angle</span>60°</div>
+                  <div><span>Trigger time</span>0 ms</div><div><span>위상 수</span>20</div>
+                  <div class="note">환자를 알아볼 수 있는 태그는 보여 주지 않습니다.</div>
+                </div>
+              </div>
+              <div class="loc" id="cwLoc"></div>
+            </div>
+            <div class="llm" id="llmImg"></div>
+          </div>
+
+          <!-- 좌심실 기능 -->
+          <div data-pane="lv" hidden>
+            <div class="lv-top">
+              <div class="ef-big"><b id="lvEf"></b><span>박출률 (EF)</span>
+</div>
+              <div class="lv-n"><b id="lvEdv"></b>EDV mL</div><div class="lv-n"><b id="lvEsv"></b>ESV mL</div><div class="lv-n"><b id="lvSv"></b>SV mL</div>
+            </div>
+            <div class="lv-grid">
+              <div>
+                <div class="work-title">단면별 좌심실 면적 (mm²)&nbsp;&nbsp; <span style="color:var(--link)">■</span> ED&nbsp; <span style="color:var(--deep)">■</span> ES</div>
+                <div class="bars2" id="lvBars"></div>
+              </div>
+              <div>
+                <div class="work-title">ED, ES 위상</div>
+                <div class="edes"><figure><img id="lvEd"><figcaption>ED 위상 1</figcaption></figure><figure><img id="lvEs"><figcaption>ES 위상 8</figcaption></figure></div>
+                <div class="formula">
+                  <math display="block"><mi>V</mi><mo>=</mo><munderover><mo largeop="true" movablelimits="false" style="font-size:1.25em">∑</mo><mrow><mi>i</mi><mo>=</mo><mn>1</mn></mrow><mi>N</mi></munderover><msub><mi>A</mi><mi>i</mi></msub><mspace width="0.2em"/><mi>Δ</mi><mi>z</mi></math>
+                  <math display="block"><mtext>EF</mtext><mo>=</mo><mfrac><mrow><mtext>EDV</mtext><mo>−</mo><mtext>ESV</mtext></mrow><mtext>EDV</mtext></mfrac><mo>×</mo><mn>100</mn><mo>%</mo></math>
+                  <div class="where"><i>A<sub>i</sub></i> 단면 <i>i</i>의 좌심실 면적, <i>Δz</i> 단면 간격 (10 mm)</div>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <!-- AI 분할: 지금 프레임 비교 + 케이스 전체 검증 -->
+          <div data-pane="ai" hidden>
+            <div class="stage2">
+              <div class="views">
+                <div class="imgs"><figure class="fr"><div class="ib"><img id="aiImg" alt="AI 분할"><svg class="ov" id="ovAi" viewBox="0 0 100 100"></svg></div>
+                  <figcaption><span style="color:var(--link)">━</span> 전문가 윤곽 &nbsp; <span style="color:var(--pale)">┅</span> <span id="aiName">AI 모델</span></figcaption></figure></div>
+              </div>
+              <div class="loc" id="aiLoc"></div>
+            </div>
+            <!-- LLM 참고 코멘트 (실제 앱: src/ui/ai_comment_view.py, Gemini) -->
+            <div class="llm" id="llmBox"></div>
+          </div>
+
+          <!-- 성능 검증: 케이스 전체 -->
+          <div data-pane="val" hidden>
+            <div class="lv-top" id="valTop"></div>
+            <div class="work-title">단면 × 위상 Dice</div>
+            <div class="heat" id="aiHeat"></div>
+            <div class="under" style="max-width:none"><span class="sub" id="aiSum"></span><span class="sp"></span><button class="text-btn">케이스 전체 다시 계산</button></div>
+            <div class="llm" id="llmVal"></div>
+          </div>
+        </div>
+        <div class="memo-strip" id="memoStrip"></div>
+      </div>
+    </div>
+
+    <!-- ③ 검토 (역할마다 이름이 다름: 검토 · 보완 · 기록 · 연습) -->
+    <div class="step-pane" data-step="3" hidden>
+      <div class="rv3">
+        <aside class="snap">
+          <div class="work-title">해당 영상</div>
+          <img id="snapImg" alt="마지막으로 본 프레임">
+          <div class="cap" id="snapCap"></div>
+          <button class="text-btn" id="snapBack">← 영상 분석에서 다시 보기</button>
+          <div class="pub" id="pubBox"></div>
+        </aside>
+        <div class="work">
+          <div class="work-title" id="workTitle"></div>
+          <div id="cwWork"></div>
+        </div>
+        <div class="side">
+          <div id="cwSide"></div>
+        </div>
+      </div>
+    </div>
+
+    <div class="pager" id="cwPager"><button class="prev" id="pgPrev"></button><span class="pos" id="pgPos"></span><span class="nx"><button class="next" id="pgNext"></button><span class="pg-decide" id="pgDecide"></span></span></div>
+  </section>
+  <div class="toast" id="toast"></div>
+</main>
+
+<script>
+  const MENUS = {
+    admin:     [["배정", "v-admin-home"], ["케이스", "v-case"], ["접수", "v-registrar-home"], ["사용자", "v-users"]],
+    reviewer:  [["내 업무", "v-reviewer-home"], ["케이스", "v-case"]],
+    registrar: [["접수", "v-registrar-home"], ["케이스", "v-case"]],
+    guest:     [["둘러보기", "v-guest-home"], ["케이스", "v-case"]],
+  };
+  const WHO = { admin: ["admin@pacs", "관리 담당자"], reviewer: ["rev1@pacs", "검토 담당자"],
+                registrar: ["reg1@pacs", "등록 담당자"], guest: ["Guest", ""] };
+
+  function moveNav() {
+    const on = document.querySelector("#nav a.on"), ind = document.querySelector("#nav .nav-ind");
+    if (!on || !ind) return;
+    ind.style.width = (on.offsetWidth - 28) + "px";
+    ind.style.transform = `translateX(${on.offsetLeft + 14}px)`;
+  }
+  function show(id) {
+    document.querySelector("main").classList.toggle("wide", id === "v-case");
+    document.querySelectorAll(".view").forEach(v => v.classList.toggle("on", v.id === id));
+    if (typeof segPlacers !== "undefined") segPlacers.forEach(f => f());
+  }
+  function setRole(role) {
+    document.querySelectorAll(".demo button").forEach(b => b.classList.toggle("on", b.dataset.role === role));
+    const nav = document.getElementById("nav");
+    nav.innerHTML = "";
+    const ind = document.createElement("span");
+    ind.className = "nav-ind";
+    nav.appendChild(ind);
+    MENUS[role].forEach(([label, view], i) => {
+      const a = document.createElement("a");
+      a.textContent = label;
+      if (i === 0) a.classList.add("on");
+      a.onclick = () => {
+        if (a.classList.contains("on")) return;
+        nav.querySelectorAll("a").forEach(x => x.classList.remove("on"));
+        a.classList.add("on"); moveNav(); show(view);
+      };
+      nav.appendChild(a);
+    });
+    // 역할을 바꿀 때는 밑줄이 미끄러지지 않고 바로 자리 잡게 한다
+    ind.style.transition = "none"; moveNav();
+    requestAnimationFrame(() => requestAnimationFrame(() => ind.style.transition = ""));
+    document.body.classList.toggle("guest", role === "guest");
+    document.querySelector(".tool.account").classList.remove("armed");
+    window.role = role; roleChanged(role);
+    document.getElementById("who").textContent = WHO[role][0];
+    document.getElementById("roleLabel").textContent = WHO[role][1];
+    show(MENUS[role][0][1]);
+  }
+  document.querySelectorAll(".demo button").forEach(b => b.onclick = () => setRole(b.dataset.role));
+  // Guest: 로고를 누르면 둘러보기로, 'Guest'를 누르면 '로그아웃 →'으로 바뀌고 한 번 더 누르면 나간다
+  document.querySelector(".brand").onclick = () => { if (window.role === "guest") document.querySelectorAll("#nav a")[0].click(); };
+  const account = document.querySelector(".tool.account");
+  account.onclick = e => {
+    if (window.role !== "guest") return;
+    e.stopPropagation();
+    if (!account.classList.contains("armed")) { account.classList.add("armed"); document.getElementById("who").textContent = "로그아웃 →"; return; }
+    toast("둘러보기를 마치고 로그인 화면으로 돌아갑니다"); account.classList.remove("armed"); document.getElementById("who").textContent = "Guest";
+  };
+  document.addEventListener("click", () => { if (account.classList.contains("armed")) { account.classList.remove("armed"); document.getElementById("who").textContent = "Guest"; } });
+
+  // ---------- 관리 담당자 배정 화면 ----------
+  const G = { "HF-I": "심부전(허혈성)", "HF-NI": "심부전(비허혈성)", "HYP": "좌심실 비대", "N": "정상" };
+  const group = id => G[id.replace(/^SC-/, "").replace(/-\d+$/, "")];
+  const CASES = [
+    ["SC-HF-I-02", 12, "received", null, "12-08"], ["SC-HF-I-04", 10, "received", null, "12-08"],
+    ["SC-HF-I-40", 11, "received", null, "12-08"], ["SC-HF-NI-04", 13, "received", null, "12-09"],
+    ["SC-HF-NI-34", 12, "received", null, "12-09"], ["SC-HF-NI-36", 13, "received", null, "12-09"],
+    ["SC-HYP-03", 10, "received", null, "12-09"], ["SC-HYP-40", 9, "received", null, "12-10"],
+    ["SC-N-40", 11, "received", null, "12-10"],
+    ["SC-HF-I-01", 12, "in_review", "김검토", "12-08"], ["SC-N-03", 10, "assigned", "김검토", "12-08"],
+    ["SC-HYP-38", 11, "assigned", "이검토", "12-09"], ["SC-HF-NI-03", 13, "in_review", "이검토", "12-09"],
+    ["SC-HYP-01", 10, "revision", "김검토", "12-08"],
+    ["SC-N-02", 10, "completed", "이검토", "12-07"],
+  ];
+  const LABEL = { received: "검토 전", assigned: "배정", in_review: "검토 중", revision: "재검토 요청", completed: "검토 완료" };
+  const TABS = {
+    todo:     { st: ["received"], act: "배정하기", pick: true },
+    doing:    { st: ["assigned", "in_review"], act: "변경하기", pick: true },
+    revision: { st: ["revision"], hint: "등록 담당자의 보완을 기다리는 케이스", act: null },
+    done:     { st: ["completed"], hint: "검토가 끝난 케이스 (Guest에게 공개)", act: "다시 열기", pick: false },
+  };
+  const REVIEWERS = [["박검토", 0, 0, 0, 2], ["이검토", 1, 1, 0, 3], ["김검토", 1, 1, 1, 4]];  // 이름, 배정, 검토 중, 보완 대기, 완료
+  let tab = "todo", selected = new Set(), target = null;  // 처음엔 아무도 고르지 않음
+
+  function renderRows(animate = false) {
+    const t = TABS[tab];
+    const rows = CASES.filter(c => t.st.includes(c[2]));
+    const body = document.getElementById("rows");
+    body.classList.toggle("enter", animate);
+    if (animate) { void body.offsetWidth; setTimeout(() => body.classList.remove("enter"), 600); }
+    body.innerHTML = rows.map(([id, sl, st, who, day], i) => `
+      <tr class="row ${selected.has(id) ? "sel" : ""}" data-id="${id}" style="--i:${i}">
+        <td><input type="checkbox" ${selected.has(id) ? "checked" : ""} ${t.act ? "" : "disabled"}></td>
+        <td class="id">${id}</td><td class="sub">${group(id)}</td><td class="sub">단면 ${sl} × 위상 20</td>
+        <td><span class="badge b-${st}">${LABEL[st]}</span></td><td class="sub who">${who || "—"}</td><td class="sub">${day}</td></tr>`).join("");
+    rows.forEach(([id, , , who]) => body.querySelector(`tr[data-id="${id}"]`).dataset.who = who || "");
+    applyFocus();
+    document.querySelectorAll("#rows tr").forEach(tr => tr.onclick = () => {
+      if (!t.act) return;
+      const id = tr.dataset.id; selected.has(id) ? selected.delete(id) : selected.add(id); renderRows();
+    });
+    const act = document.getElementById("act");
+    act.textContent = t.act || "보기만 가능";
+    act.disabled = !t.act || !selected.size || (t.pick && !target);
+    const sel = document.getElementById("target");
+    // 담당자 고르기가 없는 탭에서도 자리는 남겨 글자가 옮겨 다니지 않게 한다
+    sel.classList.toggle("hidden-keep", !t.pick);
+    document.querySelector("#v-admin-home .action-bar .arrow").classList.toggle("hidden-keep", !t.pick);
+    sel.innerHTML = `<option value="" ${target ? "" : "selected"}>검토 담당자</option>` +
+      REVIEWERS.map(r => `<option ${r[0] === target ? "selected" : ""}>${r[0]}</option>`).join("");
+    document.getElementById("all").checked = rows.length > 0 && rows.every(r => selected.has(r[0]));
+  }
+  // 다시 그리지 않고 클래스만 바꿔 흐려지는 효과가 부드럽게 보이게 한다
+  function applyFocus() {
+    const body = document.getElementById("rows");
+    body.classList.toggle("focus", !!target);
+    body.querySelectorAll("tr").forEach(tr => {
+      tr.classList.toggle("mine", !!target && tr.dataset.who === target);
+      tr.classList.toggle("other", !!target && !!tr.dataset.who && tr.dataset.who !== target);
+    });
+  }
+  function pickReviewer() {
+    document.getElementById("reviewers").classList.toggle("focus", !!target);
+    document.querySelectorAll("#reviewers .rv").forEach(el => el.classList.toggle("pick", el.dataset.n === target));
+    document.getElementById("target").value = target || "";
+    const t = TABS[tab];
+    document.getElementById("act").disabled = !t.act || !selected.size || (t.pick && !target);
+    applyFocus();
+  }
+  function renderReviewers() {
+    const max = 5;
+    // 막대 칸: 검토 중(하트색) → 재검토 요청(진한 하트색) → 검토 완료(연한 하트색). 숫자는 칸 가운데 아래에 옅은 회색으로.
+    const scale = Math.max(...REVIEWERS.map(([, a, r, v, d]) => a + r + v + d), 1);
+    document.getElementById("reviewers").innerHTML = REVIEWERS.map(([n, a, r, v, d]) => {
+      const parts = [[a + r, "var(--btn)", "검토 중"], [v, "var(--deep)", "재검토 요청"], [d, "var(--link)", "검토 완료"]];
+      let at = 0;
+      const segs = [], nums = [];
+      parts.forEach(([count, color, label]) => {
+        if (!count) return;
+        const w = count / scale * 100;
+        segs.push(`<i style="width:${w}%;background:${color}" title="${label} ${count}건"></i>`);
+        nums.push(`<span style="left:${at + w / 2}%" title="${label}">${count}</span>`);  // 칸 가운데
+        at += w;
+      });
+      return `<div class="rv ${n === target ? "pick" : ""}" data-n="${n}">
+        <b class="name">${n}</b>
+        <div class="bar">${segs.join("")}</div>
+        <div class="nums">${nums.join("")}</div>
+      </div>`;
+    }).join("");
+    document.querySelectorAll(".rv").forEach(el => el.onclick = () => {
+      target = target === el.dataset.n ? null : el.dataset.n;  // 다시 누르면 선택 해제
+      pickReviewer();
+    });
+  }
+  document.getElementById("all").onclick = e => {
+    CASES.filter(c => TABS[tab].st.includes(c[2])).forEach(c => e.target.checked ? selected.add(c[0]) : selected.delete(c[0]));
+    renderRows();
+  };
+  document.getElementById("target").onchange = e => { target = e.target.value || null; pickReviewer(); };
+
+  // 상태 막대: [이름, 건수, 색 클래스, (탭 키)]
+  function drawBar(el, items, active, onPick, legend = true) {
+    const total = items.reduce((a, it) => a + it[1], 0) || 1;
+    el.innerHTML =
+      `<div class="track ${active ? "focus" : ""}">` + items.filter(it => it[1]).map(it =>
+        `<i class="${it[2]} ${active === it[3] ? "on" : ""}" style="flex:${it[1] / total}" data-k="${it[3] || ""}" title="${it[0]} ${it[1]}건"></i>`).join("") + "</div>" +
+      (legend ? `<div class="legend">` + items.map(it =>
+        `<span class="${active === it[3] ? "on" : ""}" data-k="${it[3] || ""}"><i class="sw ${it[2]}"></i>${it[0]} <b>${it[1]}</b></span>`).join("") + "</div>" : "");
+    if (onPick) el.querySelectorAll("[data-k]").forEach(x => x.onclick = () => x.dataset.k && onPick(x.dataset.k));
+  }
+  const ADMIN_BAR = [["검토 전", 9, "c-wait", "todo"], ["검토 중", 4, "c-doing", "doing"],
+                     ["재검토 요청", 1, "c-rev", "revision"], ["검토 완료", 1, "c-done", "done"]];
+  function moveInd() {
+    const on = document.querySelector("#seg button.on");
+    const ind = document.querySelector("#seg .ind");
+    ind.style.width = (on.offsetWidth - 28) + "px";  // 글자 폭만큼 (좌우 여백 14px 제외), 밑줄은 하트색 하나
+    ind.style.transform = `translateX(${on.offsetLeft + 14}px)`;
+  }
+  function pickTab(key) {
+    if (key === tab) return;
+    document.querySelectorAll("#seg button").forEach(x => x.classList.toggle("on", x.dataset.tab === key));
+    moveInd();
+    tab = key; selected.clear(); renderRows(true);
+  }
+  document.querySelectorAll("#seg button").forEach(b => b.onclick = () => pickTab(b.dataset.tab));
+
+  // ================= 공통 부품: 탭 + 표 =================
+  // 탭 밑줄을 고른 탭 아래로 옮긴다. 숨은 화면에서는 폭이 0이라 화면을 보일 때 다시 맞춘다.
+  const segPlacers = [];
+  function initSeg(seg, onPick) {
+    const ind = seg.querySelector(".ind");
+    const place = (animate = true) => {
+      const on = seg.querySelector("button.on");
+      if (!on || !on.offsetWidth) return;
+      if (!animate) ind.style.transition = "none";
+      ind.style.width = (on.offsetWidth - 28) + "px";
+      ind.style.transform = `translateX(${on.offsetLeft + 14}px)`;
+      if (!animate) requestAnimationFrame(() => requestAnimationFrame(() => ind.style.transition = ""));
+    };
+    seg.querySelectorAll("button").forEach(b => b.onclick = () => {
+      if (b.classList.contains("on")) return;
+      seg.querySelectorAll("button").forEach(x => x.classList.toggle("on", x === b));
+      place(); onPick(b.dataset.tab);
+    });
+    segPlacers.push(() => place(false));
+    return place;
+  }
+
+  // cfg: tabs [{key,label,dot,filter}], cols [{label,w,html(row),cls}], select(tab)->bool,
+  //      action(tab)->{options,joiner,verb} | {verb} | null, detail(row)->html, open(row)
+  function tabTable(cfg) {
+    const root = document.getElementById(cfg.root);
+    let tab = cfg.start || cfg.tabs[0].key;
+    const picked = new Set();
+    const count = t => cfg.rows.filter(t.filter).length;
+    const hasCheck = !!cfg.select;  // 고를 일이 없는 표(내 업무)는 체크 칸 자체를 두지 않는다
+    root.innerHTML = `<div class="card plain" style="margin-top:0">
+      <div class="card-head center"><div class="seg"><span class="ind"></span>${cfg.tabs.map(t =>
+        `<button data-tab="${t.key}" data-dot="${t.dot || "none"}" class="${t.key === tab ? "on" : ""}">${t.label}<span class="n">${count(t)}</span></button>`).join("")}</div></div>
+      <div class="table-area"><table><colgroup>${hasCheck ? '<col style="width:56px">' : ""}${cfg.cols.map(c => `<col style="width:${c.w || "auto"}">`).join("")}</colgroup>
+        <thead><tr>${hasCheck ? '<th><input type="checkbox" class="all"></th>' : ""}${cfg.cols.map(c => `<th>${c.label}</th>`).join("")}</tr></thead>
+        <tbody></tbody></table></div>
+      <div class="action-bar"><span class="left" style="justify-self:end"></span><span class="arrow"></span><button class="text-btn act" disabled></button></div>
+    </div>`;
+    const body = root.querySelector("tbody"), area = root.querySelector(".table-area");
+    const all = root.querySelector(".all");
+    const current = () => cfg.tabs.find(t => t.key === tab);
+
+    function draw(animate = false) {
+      const rows = cfg.rows.filter(current().filter);
+      const canPick = !!(cfg.select && cfg.select(tab));
+      body.classList.toggle("enter", animate);
+      if (animate) { void body.offsetWidth; setTimeout(() => body.classList.remove("enter"), 600); }
+      body.innerHTML = rows.map((r, i) => {
+        const detail = cfg.detail && cfg.detail(r);
+        return `<tr class="row ${picked.has(r.id) ? "sel" : ""} ${detail ? "has-detail" : ""}" data-id="${r.id}" style="--i:${i}">
+          ${hasCheck ? `<td><input type="checkbox" ${picked.has(r.id) ? "checked" : ""} ${canPick ? "" : "disabled"}></td>` : ""}
+          ${cfg.cols.map(c => `<td class="${c.cls || ""}">${c.html(r)}</td>`).join("")}</tr>` +
+          (detail ? `<tr class="detail ${picked.has(r.id) ? "sel" : ""}" style="--i:${i}">${hasCheck ? "<td></td>" : ""}<td colspan="${cfg.cols.length}">${detail}</td></tr>` : "");
+      }).join("");
+      body.querySelectorAll("tr.row").forEach(tr => tr.onclick = () => {
+        const id = tr.dataset.id;
+        if (canPick) { picked.has(id) ? picked.delete(id) : picked.add(id); draw(); }
+        else if (cfg.open) cfg.open(id);
+      });
+      if (all) {
+        all.disabled = !canPick;
+        all.checked = canPick && rows.length > 0 && rows.every(r => picked.has(r.id));
+      }
+      // 아래 글자 줄: 자리는 늘 남겨 글자가 옮겨 다니지 않게
+      const a = cfg.action ? cfg.action(tab) : null;
+      const left = root.querySelector(".action-bar .left"), mid = root.querySelector(".action-bar .arrow");
+      const btn = root.querySelector(".action-bar .act");
+      left.innerHTML = a && a.options ? `<select class="text-select">${a.options.map(o => `<option>${o}</option>`).join("")}</select>` : (a && a.lead ? `<span class="sub">${a.lead}</span>` : "");
+      left.classList.toggle("hidden-keep", !(a && (a.options || a.lead)));
+      mid.textContent = a && a.joiner ? a.joiner : "";
+      btn.textContent = a ? a.verb : (cfg.openHint || "줄을 누르면 엽니다");
+      btn.disabled = !a || !picked.size;
+    }
+    if (all) all.onclick = e => { cfg.rows.filter(current().filter).forEach(r => e.target.checked ? picked.add(r.id) : picked.delete(r.id)); draw(); };
+    const seg = root.querySelector(".seg");
+    initSeg(seg, key => { tab = key; picked.clear(); draw(true); });
+    // 가장 긴 탭 높이로 표 영역 고정 (보일 때 한 번)
+    segPlacers.push(() => {
+      if (area.style.minHeight || !area.offsetHeight) return;
+      const keep = tab; let max = 0;
+      cfg.tabs.forEach(t => { tab = t.key; draw(); max = Math.max(max, area.offsetHeight); });
+      tab = keep; draw(); area.style.minHeight = max + "px";
+    });
+    draw();
+  }
+
+  // ---------- 검토 담당자: 내 업무 ----------
+  const STATUS = (st) => `<span class="badge b-${st}">${LABEL[st]}</span>`;
+  const openCase = id => cwOpen(id);  // 케이스 메뉴의 2단계로 (id 없으면 1단계)
+  tabTable({
+    root: "tt-mine",
+    tabs: [
+      { key: "doing", label: "검토 중", dot: "doing", filter: r => ["assigned", "in_review"].includes(r.st) },
+      { key: "revision", label: "재검토 요청", dot: "rev", filter: r => r.st === "revision" },
+      { key: "done", label: "검토 완료", dot: "done", filter: r => r.st === "completed" && r.mine },
+      { key: "shared", label: "다른 담당자 완료", dot: "none", filter: r => r.st === "completed" && !r.mine },
+    ],
+    cols: [
+      { label: "케이스", w: "17%", cls: "id", html: r => r.id },
+      { label: "환자 그룹", w: "18%", cls: "sub", html: r => group(r.id) },
+      { label: "영상", w: "17%", cls: "sub", html: r => `단면 ${r.sl} × 위상 20` },
+      { label: "상태", w: "13%", html: r => STATUS(r.st) },
+      { label: "메모", w: "10%", cls: "sub", html: r => r.memo ? `${r.memo}개` : "—" },
+      { label: "최근 작업", w: "14%", cls: "sub", html: r => r.at },
+      { label: "", cls: "open", html: () => "열기 →" },
+    ],
+    rows: [
+      { id: "SC-HF-I-01", sl: 12, st: "in_review", memo: 2, at: "12-10 14:20", mine: true },
+      { id: "SC-N-03", sl: 10, st: "assigned", memo: 0, at: "12-10 배정", mine: true },
+      { id: "SC-HF-I-02", sl: 12, st: "assigned", memo: 0, at: "12-10 배정", mine: true },
+      { id: "SC-HYP-01", sl: 10, st: "revision", memo: 1, at: "12-10 15:02", mine: true,
+        reason: "기저부 단면 위상 3~6이 흐립니다. 재촬영본을 올려 주세요." },
+      { id: "SC-HF-NI-04", sl: 13, st: "completed", memo: 3, at: "12-09 17:40", mine: true },
+      { id: "SC-HYP-03", sl: 10, st: "completed", memo: 2, at: "12-08 11:05", mine: true },
+      { id: "SC-N-40", sl: 11, st: "completed", memo: 1, at: "12-07 16:30", mine: true },
+      { id: "SC-N-02", sl: 10, st: "completed", memo: 2, at: "12-09 이검토", mine: false },
+      { id: "SC-HF-NI-03", sl: 13, st: "completed", memo: 4, at: "12-08 이검토", mine: false },
+    ],
+    detail: r => r.reason ? `<div class="reason-line"><b>내가 남긴 사유</b>${r.reason}</div>` : "",
+    open: openCase,
+  });
+
+  // ---------- 등록 담당자: 케이스 접수 ----------
+  tabTable({
+    root: "tt-intake",
+    tabs: [
+      { key: "revision", label: "재검토 요청", dot: "rev", filter: r => r.st === "revision" },
+      { key: "todo", label: "검토 전", dot: "wait", filter: r => r.st === "received" },
+      { key: "doing", label: "검토 중", dot: "doing", filter: r => ["assigned", "in_review"].includes(r.st) },
+      { key: "done", label: "검토 완료", dot: "done", filter: r => r.st === "completed" },
+    ],
+    cols: [
+      { label: "케이스", w: "17%", cls: "id", html: r => r.id },
+      { label: "검사 구분", w: "14%", cls: "sub", html: () => "cine MRI" },
+      { label: "영상", w: "12%", cls: "sub", html: r => `${r.n}장` },
+      { label: "상태", w: "14%", html: r => STATUS(r.st) },
+      { label: "담당", w: "13%", cls: "sub", html: r => r.who || "—" },
+      { label: "접수", cls: "sub", html: r => r.day },
+    ],
+    rows: [
+      { id: "SC-HYP-01", n: 200, st: "revision", who: "김검토", day: "12-08",
+        reason: "기저부 단면 위상 3~6이 흐립니다. 재촬영본을 올려 주세요.", by: "김검토, 12-10 15:02" },
+      ...CASES.filter(c => c[2] !== "revision").map(([id, sl, st, who, day]) => ({ id, n: sl * 20, st, who, day })),
+    ],
+    select: tab => tab === "revision",
+    action: tab => tab === "revision" ? { lead: "고른 케이스를", joiner: "", verb: "재제출하기" } : null,
+    detail: r => r.reason ? `<div class="reason-line"><b>${r.by}</b>${r.reason}<span style="margin-left:12px"><button class="text-btn" style="font-size:13px" onclick="event.stopPropagation()">보완 영상 추가 →</button></span></div>` : "",
+    openHint: "줄을 누르면 케이스를 엽니다",
+    open: openCase,
+  });
+  document.getElementById("regToggle").onclick = e => {
+    const f = document.getElementById("regForm");
+    f.classList.toggle("open");
+    e.target.textContent = f.classList.contains("open") ? "− 등록 닫기" : "+ 새 케이스 등록";
+  };
+
+  // ---------- 관리 담당자: 사용자 관리 ----------
+  tabTable({
+    root: "tt-users",
+    tabs: [
+      { key: "all", label: "전체", filter: () => true },
+      { key: "admin", label: "관리 담당자", filter: r => r.role === "관리 담당자" },
+      { key: "reviewer", label: "검토 담당자", filter: r => r.role === "검토 담당자" },
+      { key: "registrar", label: "등록 담당자", filter: r => r.role === "등록 담당자" },
+      { key: "none", label: "역할 없음", filter: r => r.role === "역할 없음" },
+    ],
+    cols: [
+      { label: "계정", w: "30%", cls: "id", html: r => r.id },
+      { label: "역할", w: "20%", html: r => `<span class="${r.role === "역할 없음" ? "sub" : ""}">${r.role}</span>` },
+      { label: "맡은 케이스", w: "24%", cls: "sub", html: r => r.load },
+      { label: "최근 접속", cls: "sub", html: r => r.seen },
+    ],
+    rows: [
+      { id: "admin@pacs", role: "관리 담당자", load: "—", seen: "12-10 15:20" },
+      { id: "rev1@pacs", role: "검토 담당자", load: "검토 중 2, 완료 4", seen: "12-10 14:20" },
+      { id: "rev2@pacs", role: "검토 담당자", load: "검토 중 2, 완료 3", seen: "12-09 18:02" },
+      { id: "rev3@pacs", role: "검토 담당자", load: "완료 2", seen: "12-08 11:40" },
+      { id: "reg1@pacs", role: "등록 담당자", load: "접수 15", seen: "12-10 09:12" },
+      { id: "new@pacs", role: "역할 없음", load: "—", seen: "—" },
+    ],
+    select: () => true,
+    action: () => ({ options: ["검토 담당자", "등록 담당자", "관리 담당자", "역할 없음"], joiner: "로", verb: "바꾸기" }),
+  });
+
+  // ---------- Guest: 둘러보기 ----------
+  initSeg(document.getElementById("segGal"), key => {
+    const gal = document.getElementById("gal");
+    gal.querySelectorAll(".gc").forEach(c => c.classList.toggle("hide", key !== "all" && c.dataset.g !== key));
+    gal.classList.remove("enter"); void gal.offsetWidth; gal.classList.add("enter");
+  });
+  document.querySelectorAll("#gal .gc").forEach(c => c.onclick = () => openCase(c.querySelector("b").textContent));
+
+  // ================= 케이스 작업 공간 =================
+  const ME = { reviewer: "김검토" };  // 시안에서 검토 담당자 = 김검토
+  const MEMOS = {
+    // 메모마다 쓸 때의 단면 · 위상 · 영상처리 설정을 같이 저장한다 (누르면 그 시점으로 돌아감)
+    "SC-HF-I-01": [{ by: "김검토", at: "12-10 14:20", text: "중간 단면 윤곽 정합 양호. 기저부는 약간 흐림.", proc: "CLAHE (clip 2.0)", sl: 6, ph: 8, algo: "CLAHE", val: 2.0 },
+                   { by: "김검토", at: "12-10 13:05", text: "ED, ES 위상 확인함.", proc: "원본", sl: 6, ph: 1, algo: "원본" }],
+    "SC-N-02": [{ by: "이검토", at: "12-07 16:30", text: "정상 범위 수축. EF 60% 내외로 보임.", proc: "원본", sl: 5, ph: 1, algo: "원본" }],
+    "SC-HYP-01": [{ by: "김검토", at: "12-10 15:00", text: "기저부 위상 3~6 흐림.", proc: "Gaussian Blur (σ 1.0)", sl: 1, ph: 4, algo: "Gaussian Blur", val: 1.0 }],
+    "SC-HF-NI-03": [{ by: "이검토", at: "12-09 11:12", text: "심근 경계 뚜렷.", proc: "Canny (50 / 150)", sl: 7, ph: 8, algo: "Canny", val: 50 }],
+  };
+  const REASON = { "SC-HYP-01": { by: "김검토", at: "12-10 15:02", text: "기저부 단면 위상 3~6이 흐립니다. 재촬영본을 올려 주세요." } };
+  const DOTC = { wait: "rgba(255,255,255,.3)", doing: "var(--btn)", rev: "var(--deep)", done: "var(--link)" };
+  const byId = id => CASES.find(c => c[0] === id);
+  // Guest 공개 여부: 담당 검토자가 3단계에서 토글로 정한다. 기본은 비공개
+  const PUBLIC = new Set(["SC-N-02"]), PUBHIST = {};
+  let role = "admin", cwTab = null, cwCase = null, step = 1, sideTab = "hist", cwQuery = "";
+  const PRACTICE = {};   // Guest 연습 메모: 이 접속 동안만
+  const STEP3 = { reviewer: "검토", registrar: "보완", admin: "기록", guest: "연습" };
+  const stepNames = () => [role === "guest" ? "둘러보기" : "케이스 고르기", "영상 분석", STEP3[role]];
+  // EF: 시안용 값 (실제로는 lv_function.case_lv_function 결과)
+  const EF_BASE = { N: 58, HYP: 74, "HF-I": 27, "HF-NI": 22 };
+  const efOf = id => { const g = id.replace(/^SC-/, "").replace(/-\d+$/, ""), n = +id.match(/\d+$/)[0];
+    return (EF_BASE[g] + ((n * 37) % 11) - 5 + (n % 3) * 0.4).toFixed(1); };
+  function toast(msg) {
+    const t = document.getElementById("toast");
+    t.textContent = msg; t.classList.add("on");
+    clearTimeout(toast.timer); toast.timer = setTimeout(() => t.classList.remove("on"), 2600);
+  }
+
+  // 역할별 묶음 (docs/access-policy.md)
+  function cwGroups() {
+    const st = (...a) => c => a.includes(c[2]);
+    if (role === "reviewer") return [
+      ["doing", "검토 중", "doing", CASES.filter(c => c[3] === ME.reviewer && st("assigned", "in_review")(c))],
+      ["rev", "재검토 요청", "rev", CASES.filter(c => c[3] === ME.reviewer && c[2] === "revision")],
+      ["done", "검토 완료", "done", CASES.filter(st("completed"))]];
+    // Guest: 검토가 끝났고 담당 검토자가 공개로 정한 케이스만 (2026-12-10)
+    if (role === "guest") return [["done", "공개된 케이스", "done", CASES.filter(c => c[2] === "completed" && PUBLIC.has(c[0]))]];
+    const all = [["todo", "검토 전", "wait", CASES.filter(st("received"))], ["doing", "검토 중", "doing", CASES.filter(st("assigned", "in_review"))],
+                 ["rev", "재검토 요청", "rev", CASES.filter(st("revision"))], ["done", "검토 완료", "done", CASES.filter(st("completed"))]];
+    if (role === "registrar") return [all[2], all[0], all[1], all[3]];  // 재검토 요청이 먼저
+    return all;
+  }
+  const curGroup = () => { const gs = cwGroups(); return gs.find(g => g[0] === cwTab) || gs[0]; };
+  // 이 역할이 볼 수 있는 케이스 전체 (1단계 표와 머리글 ‹ › 가 같은 순서로 돈다)
+  const visibleCases = () => cwGroups().flatMap(g => g[3]);
+  // 검토 완료 뒤 "다음 케이스"는 같은 상태 묶음 안에서 고른다
+  function caseList() {
+    const g = cwGroups().find(g => g[3].some(c => c[0] === cwCase));
+    return g ? g[3] : (cwCase && byId(cwCase) ? [byId(cwCase)] : []);
+  }
+
+  // 첫 화면의 "열기 →": 1단계를 건너뛰고 2단계부터
+  function cwOpen(id) {
+    cwCase = id && byId(id) ? id : null;
+    const g = cwGroups().find(g => g[3].some(c => c[0] === cwCase));
+    if (g) cwTab = g[0];
+    resetView();
+    cwGo(cwCase ? 2 : 1);
+    const a = document.querySelectorAll("#nav a")[1];
+    if (!a.classList.contains("on")) a.click();
+  }
+  function roleChanged(r) { role = r; cwTab = null; cwCase = null; cwQuery = ""; sideTab = "hist"; pickBuiltFor = null; resetView(); cwGo(1); syncGallery(); }
+  // 둘러보기: 검토 완료 + 공개된 케이스만 카드로 (탭 숫자도 다시 센다)
+  function syncGallery() {
+    const ok = id => PUBLIC.has(id) && (byId(id) || [])[2] === "completed";
+    document.querySelectorAll("#gal .gc").forEach(c => c.classList.toggle("priv", !ok(c.querySelector("b").textContent)));
+    document.querySelectorAll("#segGal button").forEach(b => {
+      b.querySelector(".n").textContent = [...document.querySelectorAll("#gal .gc:not(.priv)")].filter(c => b.dataset.tab === "all" || c.dataset.g === b.dataset.tab).length;
+    });
+  }
+
+  // ---------- 단계 이동 ----------
+  function cwGo(n) {
+    if (n > 1 && !cwCase) n = 1;
+    // Guest는 메뉴가 없다: 1단계는 둘러보기 화면(카드)으로 돌아간다
+    if (role === "guest" && n === 1 && document.getElementById("v-case").classList.contains("on")) { stopPlay(); document.querySelectorAll("#nav a")[0].click(); return; }
+    const changed = n !== step;
+    step = n;
+    document.querySelectorAll("#v-case [data-step]").forEach(p => {
+      const on = +p.dataset.step === n;
+      p.hidden = !on;
+      if (on && changed) { p.classList.remove("pane-in"); void p.offsetWidth; p.classList.add("pane-in"); }
+    });
+    if (n !== 2) stopPlay();
+    renderSteps(); renderHead(); renderPager();
+    if (n === 1) renderPick();
+    if (n === 2) renderStage();
+    if (n === 3) renderWork();
+    if (changed && document.getElementById("v-case").classList.contains("on")) window.scrollTo({ top: 0 });
+  }
+  function renderSteps() {
+    const names = stepNames();
+    document.getElementById("cwSteps").innerHTML = names.map((nm, i) => {
+      const s = i + 1, cls = s === step ? "on" : s < step ? "done" : "";
+      const ok = s === 1 || cwCase;
+      return (i ? `<span class="ln ${s <= step ? "done" : ""}"></span>` : "") +
+        `<button class="${cls}" data-s="${s}" ${ok ? "" : "disabled"}><i>${s < step ? "✓" : s}</i>${nm}</button>`;
+    }).join("");
+    document.querySelectorAll("#cwSteps button").forEach(b => b.onclick = () => cwGo(+b.dataset.s));
+  }
+  function renderPager() {
+    const names = stepNames();
+    const prev = document.getElementById("pgPrev"), next = document.getElementById("pgNext");
+    document.getElementById("pgPos").textContent = `${step} / 3`;
+    prev.textContent = step > 1 ? `← ${names[step - 2]}` : "← 이전";
+    prev.classList.toggle("hidden", step === 1);
+    next.textContent = step < 3 ? `${names[step]} →` : "다음 →";
+    next.classList.toggle("hidden", step === 3);
+    document.getElementById("pgDecide").innerHTML = "";  // 3단계 검토 담당자 화면에서만 채운다
+    next.disabled = step === 1 && !cwCase;
+    next.title = next.disabled ? "먼저 표에서 케이스를 고르세요" : "";
+    // 1단계는 표에서 줄을 누르면 바로 넘어가므로 아래 이동 줄 자체를 숨긴다
+    document.getElementById("cwPager").style.visibility = step === 1 ? "hidden" : "";
+    prev.onclick = () => cwGo(step - 1);
+    next.onclick = () => cwGo(step + 1);
+  }
+
+  // 머리글에 붙는 "지금 내가 할 일" (없으면 숨김)
+  function todoText([id, , st, assignee]) {
+    if (role === "reviewer" && assignee === ME.reviewer) return { assigned: "영상을 보고 메모를 남기면 검토가 시작됩니다", in_review: "메모를 남기고 검토를 완료하세요", revision: "등록 담당자의 보완을 기다리는 중" }[st] || "";
+    if (role === "registrar") return { revision: "사유를 보고 영상을 보충한 뒤 재제출하세요", received: "영상이 제대로 들어갔는지 확인하세요" }[st] || "";
+    if (role === "admin") return { received: "배정 화면에서 검토 담당자를 정하세요", revision: "등록 담당자의 보완을 기다리는 중" }[st] || "";
+    if (role === "guest") return "영상과 공식 메모를 보고 연습 메모를 남겨 보세요";
+    return "";
+  }
+  function who(name) { return role === "guest" && name ? "검토 담당자 " + ({ "김검토": "A", "이검토": "B" }[name] || "C") : (name || "미배정"); }
+  function renderHead() {
+    const head = document.getElementById("cwHead");
+    const c = cwCase && byId(cwCase);
+    head.hidden = step === 1 || !c;
+    if (head.hidden) return;
+    const list = visibleCases(), idx = list.findIndex(x => x[0] === cwCase);
+    document.getElementById("cwId").textContent = c[0];
+    document.getElementById("cwSt").innerHTML = STATUS(c[2]);
+    const todo = todoText(c);
+    document.getElementById("cwTodo").textContent = todo;
+    document.getElementById("cwTodo").style.display = todo ? "" : "none";
+    document.getElementById("cwMeta").textContent = `${group(c[0])}  cine MRI  단면 ${c[1]} × 위상 20, 담당 ${who(c[3])}`;
+    document.getElementById("cwPos").textContent = `${idx + 1} / ${list.length}`;
+    const prev = document.getElementById("cwPrev"), next = document.getElementById("cwNext");
+    prev.disabled = idx <= 0; next.disabled = idx < 0 || idx >= list.length - 1;
+    prev.onclick = () => { cwCase = list[idx - 1][0]; resetView(); cwGo(step); };
+    next.onclick = () => { cwCase = list[idx + 1][0]; resetView(); cwGo(step); };
+  }
+
+  // ---------- ① 케이스 고르기 ----------
+  let pickBuiltFor = null;
+  // 1단계: 상태별 분류 탭 없이, 이 역할이 볼 수 있는 케이스 전체를 한 표에 (상태는 칸으로 보인다)
+  function renderPick() {
+    if (pickBuiltFor !== role) {
+      pickBuiltFor = role;
+      const q = document.getElementById("pickQ");
+      q.value = cwQuery;
+      q.oninput = e => { cwQuery = e.target.value.trim(); renderPickRows(); };
+    }
+    renderPickRows();
+  }
+  function renderPickRows(animate = false) {
+    const q = cwQuery.toLowerCase();
+    const rows = visibleCases().filter(c => !q || c[0].toLowerCase().includes(q) || group(c[0]).includes(cwQuery));
+    const body = document.getElementById("pickRows");
+    body.classList.toggle("enter", animate);
+    if (animate) { void body.offsetWidth; setTimeout(() => body.classList.remove("enter"), 600); }
+    body.innerHTML = rows.map((c, i) => `<tr class="row ${c[0] === cwCase ? "cur" : ""}" data-id="${c[0]}" style="--i:${i}">
+        <td class="id">${c[0]}</td><td class="sub">${group(c[0])}</td><td class="sub">단면 ${c[1]} × 위상 20</td>
+        <td>${STATUS(c[2])}</td><td class="sub">${who(c[3])}</td><td class="sub ef">${efOf(c[0])}%</td></tr>`).join("")
+      || `<tr><td colspan="6" class="empty">${q ? "찾는 케이스가 없습니다." : "볼 수 있는 케이스가 없습니다."}</td></tr>`;
+    body.querySelectorAll("tr.row").forEach(tr => tr.onclick = () => {
+      if (cwCase !== tr.dataset.id) { cwCase = tr.dataset.id; resetView(); }
+      cwGo(2);
+    });
+  }
+
+  // ---------- ② 영상 분석 ----------
+  // 영상처리: [설정 이름, 최소, 최대, 간격, 기본값]
+  const ALGOS = { "원본": null, "CLAHE": ["Clip Limit", 1, 10, 0.5, 2.0], "Gaussian Blur": ["Sigma", 0, 5, 0.5, 1.0], "Canny": ["Low Threshold", 0, 250, 5, 50] };
+  const METHODS = [["AI 모델 (ONNX)", 0], ["알고리즘 (Otsu + 형태학)", 1], ["알고리즘 (영역 확장)", 2]];
+  let view, anaTab = "img";
+  function resetView() { view = { sl: 0, ph: 1, algo: "원본", val: null, cmp: true, roi: true, exp: true, ai: true, lvl: 128, wid: 255, method: 0, flash: "" }; }
+  resetView();
+  const processed = () => view.algo !== "원본";
+  const algoVal = () => view.val ?? (ALGOS[view.algo] ? ALGOS[view.algo][4] : null);
+  function procText() {
+    const v = algoVal();
+    if (!processed()) return "원본";
+    return { "CLAHE": `CLAHE (clip ${v.toFixed(1)})`, "Gaussian Blur": `Gaussian Blur (σ ${v.toFixed(1)})`, "Canny": `Canny (${v} / ${v * 3})` }[view.algo];
+  }
+  const filterOf = (algo, v) => algo === "CLAHE" ? `contrast(${1 + v * 0.15})` : algo === "Gaussian Blur" ? `blur(${v * 0.9}px)` : algo === "Canny" ? `grayscale(1) contrast(${2 + v / 50}) brightness(.7)` : "";
+  // 밝기·대비 (window level / width) 흉내
+  const toneOf = () => `brightness(${(1 + (128 - view.lvl) / 128).toFixed(2)}) contrast(${(255 / view.wid).toFixed(2)})`;
+  const frameOf = ph => ph >= 5 && ph <= 11 ? FR[1] : FR[0];
+  const phLabel = ph => `위상 ${ph} / 20${ph === 1 ? " (ED)" : ph === 8 ? " (ES)" : ""}`;
+  // 윤곽선: 전문가 윤곽은 ED(1)·ES(8) 위상에만 있다
+  const lvR = ph => 10.5 - 3.5 * Math.sin(Math.PI * Math.min(Math.max(ph - 1, 0), 14) / 14);
+  function contours(svg, showExp, showAi, method = 0) {
+    const r = lvR(view.ph), hasExp = view.ph === 1 || view.ph === 8;
+    const off = [[0.6, -0.4, 0.95], [1.4, 0.9, 1.12], [-1.2, 1.5, 0.86]][method];
+    svg.innerHTML = (showExp && hasExp ? `<ellipse class="exp" cx="50" cy="53.6" rx="${r}" ry="${r * 1.04}"/>` : "")
+      + (showAi ? `<ellipse class="ai" cx="${50 + off[0]}" cy="${53.6 + off[1]}" rx="${r * off[2]}" ry="${r * off[2] * 0.98}"/>` : "");
+  }
+  function setFrame(ph) {
+    view.ph = ph;
+    ["cwImg", "cwImg2", "aiImg"].forEach(id => document.getElementById(id).src = frameOf(ph));
+    document.getElementById("cwFill").style.width = ((ph - 1) / 19 * 100) + "%";
+    document.getElementById("cwPh").textContent = phLabel(ph);
+    contours(document.getElementById("ovA"), view.exp, view.ai);
+    contours(document.getElementById("ovB"), view.exp, view.ai);
+    const lp = document.getElementById("locPhB"); if (lp) lp.textContent = phLabel(ph);
+    const ls = document.getElementById("locPh"); if (ls && +ls.value !== ph) ls.value = ph;
+    msAt();
+  }
+  function anaGo(key) {
+    anaTab = key;
+    const seg = document.getElementById("anaSeg");
+    seg.querySelectorAll("button").forEach(b => b.classList.toggle("on", b.dataset.tab === key));
+    seg.place && seg.place();
+    document.querySelectorAll("#cwCenter [data-pane]").forEach(p => { p.hidden = p.dataset.pane !== key; if (!p.hidden) { p.classList.remove("pane-in"); void p.offsetWidth; p.classList.add("pane-in"); } });
+    if (key !== "img") stopPlay();
+    renderStage();
+  }
+  function renderStage() {
+    const c = byId(cwCase);
+    if (!view.sl) view.sl = Math.ceil(c[1] / 2);
+    const seg = document.getElementById("anaSeg");
+    if (!seg.place) seg.place = initSeg(seg, key => anaGo(key));
+    requestAnimationFrame(() => seg.place(false));
+    if (anaTab === "img") renderImg(); else if (anaTab === "lv") renderLv(c); else if (anaTab === "ai") renderAi(c); else { renderVal(c); renderLlmVal(c); }
+    renderMemoStrip();
+  }
+  // 영상 탭: 처리하지 않으면 한 장, 처리하면 원본 / 결과 나란히. 옵션은 늘 펼쳐 둔다
+  function renderImg() {
+    const pair = processed() && view.cmp;
+    setFrame(view.ph);
+    const fx = filterOf(view.algo, algoVal());
+    document.getElementById("cwImg").style.filter = (processed() && !pair ? fx + " " : "") + toneOf();
+    document.getElementById("cwImg2").style.filter = fx + " " + toneOf();
+    document.getElementById("frB").hidden = !pair;
+    document.getElementById("capA").hidden = !processed();
+    document.getElementById("capA").textContent = pair ? "원본" : procText();
+    document.getElementById("capB").textContent = procText();
+    document.getElementById("roiA").hidden = !(view.roi && !pair);
+    document.getElementById("roiB").hidden = !(view.roi && pair);
+    renderLoc();
+    renderLlmImg(byId(cwCase));
+  }
+  function renderLoc() {
+    const c = byId(cwCase), total = c[1];
+    const spec = ALGOS[view.algo], val = algoVal();
+    const bars = Array.from({ length: 18 }, (_, i) => 8 + Math.round(38 * Math.exp(-((i - 7) ** 2) / 14) + ((i * 7) % 5)));
+    let html = (view.flash ? `<div class="flash">${view.flash}</div>` : "") + `
+      <div class="sec">위치</div>
+      <div class="row"><span>단면</span><span><button data-d="-1">‹</button><b>${view.sl} / ${total}</b><button data-d="1">›</button></span></div>
+      <div class="opt"><label>위상<b id="locPhB">${phLabel(view.ph)}</b></label><input type="range" min="1" max="20" value="${view.ph}" id="locPh"></div>
+      <div class="sec">표시</div>
+      <div class="chks"><label class="chk"><input type="checkbox" id="chkExp" ${view.exp ? "checked" : ""}> 전문가 윤곽</label><label class="chk"><input type="checkbox" id="chkAi" ${view.ai ? "checked" : ""}> AI 윤곽</label></div>
+      <div class="opt"><label>밝기 (level)<b>${view.lvl}</b></label><input type="range" min="0" max="255" value="${view.lvl}" data-t="lvl"></div>
+      <div class="opt"><label>대비 (width)<b>${view.wid}</b></label><input type="range" min="20" max="255" value="${view.wid}" data-t="wid"></div>
+      <button class="text-btn" id="autoWin">자동 맞춤</button>
+      <div class="sec">영상처리</div>
+      <div class="opt" style="border:0"><div class="algos">${Object.keys(ALGOS).map(a => `<button class="${a === view.algo ? "on" : ""}" data-a="${a}">${a}</button>`).join("")}</div></div>
+      ${spec ? `<div class="opt"><label>${spec[0]}<b>${val}</b></label><input type="range" min="${spec[1]}" max="${spec[2]}" step="${spec[3]}" value="${val}" id="locVal"></div>
+        <label class="chk"><input type="checkbox" id="chkCmp" ${view.cmp ? "checked" : ""}> 원본 / 결과 나란히</label>` : ""}
+      <div class="sec">ROI</div>
+      <label class="chk"><input type="checkbox" id="chkRoi" ${view.roi ? "checked" : ""}> 영역 고르기</label>
+      ${view.roi ? `<div class="roi-stats">평균 <b>118.6</b>, 표준편차 <b>21.3</b>, 면적 <b>1,922 mm²</b></div><div class="hist-bars">${bars.map(h => `<i style="height:${h}px"></i>`).join("")}</div>` : ""}`;
+    const box = document.getElementById("cwLoc");
+    box.innerHTML = html;
+    box.querySelectorAll("[data-d]").forEach(b => b.onclick = () => { view.sl = Math.min(total, Math.max(1, view.sl + +b.dataset.d)); view.flash = ""; renderLoc(); });
+    box.querySelectorAll("[data-a]").forEach(b => b.onclick = () => { view.algo = b.dataset.a; view.val = null; view.flash = ""; renderImg(); });
+    box.querySelector("#locPh").oninput = e => setFrame(+e.target.value);
+    box.querySelectorAll("[data-t]").forEach(r => r.oninput = e => { view[r.dataset.t] = +e.target.value; r.previousElementSibling.querySelector("b").textContent = e.target.value;
+      const fx = filterOf(view.algo, algoVal()), pair = processed() && view.cmp;
+      document.getElementById("cwImg").style.filter = (processed() && !pair ? fx + " " : "") + toneOf();
+      document.getElementById("cwImg2").style.filter = fx + " " + toneOf(); });
+    box.querySelector("#autoWin").onclick = () => { view.lvl = 112; view.wid = 196; renderImg(); toast("영상 밝기 분포에 맞춰 밝기·대비를 조정했습니다"); };
+    const v = box.querySelector("#locVal");
+    if (v) v.oninput = e => { view.val = +e.target.value; e.target.previousElementSibling.querySelector("b").textContent = view.val;
+      const fx = filterOf(view.algo, view.val) + " " + toneOf();
+      document.getElementById(view.cmp ? "cwImg2" : "cwImg").style.filter = fx;
+      document.getElementById(view.cmp ? "capB" : "capA").textContent = procText(); msAt(); };
+    const on = (id, k) => { const el = box.querySelector("#" + id); if (el) el.onchange = e => { view[k] = e.target.checked; renderImg(); }; };
+    on("chkCmp", "cmp"); on("chkRoi", "roi"); on("chkExp", "exp"); on("chkAi", "ai");
+    msAt();
+  }
+  document.getElementById("pngBtn").onclick = () => toast(`${cwCase}_s${view.sl}_p${view.ph}${processed() ? "_" + view.algo.replace(/ /g, "") : ""}.png 저장 완료`);
+  document.getElementById("dcmBtn").onclick = e => { const open = document.getElementById("dcmBox").classList.toggle("open"); e.target.textContent = open ? "DICOM 정보 ▴" : "DICOM 정보 ▾"; };
+
+  // 좌심실 기능 탭
+  const EDV_BASE = { N: 132, HYP: 118, "HF-I": 214, "HF-NI": 236 };
+  function renderLv(c) {
+    const ef = +efOf(c[0]), gk = c[0].replace(/^SC-/, "").replace(/-\d+$/, "");
+    const edv = EDV_BASE[gk] + (+c[0].match(/\d+$/)[0] % 7) * 3.1, esv = edv * (1 - ef / 100);
+    document.getElementById("lvEf").textContent = ef + "%";
+    document.getElementById("lvEdv").textContent = edv.toFixed(1);
+    document.getElementById("lvEsv").textContent = esv.toFixed(1);
+    document.getElementById("lvSv").textContent = (edv - esv).toFixed(1);
+    const n = c[1], ed = [], es = [];
+    for (let i = 1; i <= n; i++) { const a = Math.sin(Math.PI * (i - 0.3) / (n + 0.4)) * (edv * 9.5) / n + 30; ed.push(a); es.push(a * (1 - ef / 100) * (i === 1 ? 0.8 : 1)); }
+    const max = Math.max(...ed);
+    document.getElementById("lvBars").innerHTML = ed.map((a, i) => `<div class="s ${i + 1 === view.sl ? "cur" : ""}" data-s="${i + 1}" title="단면 ${i + 1}, ED ${Math.round(a * 10)} mm², ES ${Math.round(es[i] * 10)} mm²">
+        <div class="pr"><i class="ed" style="height:${a / max * 100}%"></i><i class="es" style="height:${es[i] / max * 100}%"></i></div></div>`).join("");
+    document.getElementById("lvBars").insertAdjacentHTML("afterend", "");
+    const lab = document.getElementById("lvBarsL") || Object.assign(document.createElement("div"), { id: "lvBarsL", className: "bars2-l" });
+    lab.innerHTML = ed.map((_, i) => `<span>${i + 1}</span>`).join("");
+    document.getElementById("lvBars").after(lab);
+    document.querySelectorAll("#lvBars .s").forEach(s => s.onclick = () => { view.sl = +s.dataset.s; anaGo("img"); });
+    document.getElementById("lvEd").src = FR[0]; document.getElementById("lvEs").src = FR[1];
+  }
+
+  // AI 분할 탭
+  const diceOf = (s, p, m) => Math.max(0.5, Math.min(0.97, 0.93 - m * 0.07 - (s === 1 ? 0.22 : 0) - (p === 8 ? 0.04 : 0) - ((s * 13 + p) % 5) * 0.01));
+  function renderAi(c) {
+    if (view.ph !== 1 && view.ph !== 8) view.ph = 1;
+    setFrame(view.ph);
+    document.getElementById("aiImg").style.filter = "";
+    contours(document.getElementById("ovAi"), true, true, view.method);
+    document.getElementById("aiName").textContent = METHODS[view.method][0];
+    const d = diceOf(view.sl, view.ph, view.method), expA = Math.round(lvR(view.ph) ** 2 * 11.2), aiA = Math.round(expA * [0.95, 1.12, 0.86][view.method] ** 2);
+    document.getElementById("aiLoc").innerHTML = `
+      <div class="chks"><button class="text-btn" data-ph="1" ${view.ph === 1 ? 'style="color:var(--text)"' : ""}>ED</button><button class="text-btn" data-ph="8" ${view.ph === 8 ? 'style="color:var(--text)"' : ""}>ES</button>
+        <span class="sp"></span><button class="text-btn" data-d="-1">‹ 단면</button><button class="text-btn" data-d="1">단면 ›</button></div>
+      <div class="mrow"><span>Dice</span><b>${d.toFixed(2)}</b></div>
+      <div class="mrow"><span>IoU</span><b>${(d / (2 - d)).toFixed(2)}</b></div>
+      <div class="mrow"><span>면적 (전문가 / 분할)</span><b>${expA.toLocaleString()} / ${aiA.toLocaleString()} mm²</b></div>
+      <div style="height:18px"></div>
+      ${METHODS.map(([nm], m) => `<div class="method ${m === view.method ? "on" : ""}" data-m="${m}"><span>${nm}</span><b>${diceOf(view.sl, view.ph, m).toFixed(2)}</b></div>`).join("")}
+      <div class="note">AI 결과는 참고용입니다.</div>`;
+    const box = document.getElementById("aiLoc");
+    box.querySelectorAll("[data-ph]").forEach(b => b.onclick = () => { view.ph = +b.dataset.ph; renderAi(c); });
+    box.querySelectorAll("[data-d]").forEach(b => b.onclick = () => { view.sl = Math.min(c[1], Math.max(1, view.sl + +b.dataset.d)); renderAi(c); });
+    box.querySelectorAll("[data-m]").forEach(b => b.onclick = () => { view.method = +b.dataset.m; renderAi(c); });
+    renderLlm(c);
+  }
+  // ---------- LLM 참고 코멘트 (실제 앱: ai_comment_view.py → analysis.py → llm.py) ----------
+  // 실제 병원 영상은 외부로 보낼 수 없으므로 영상은 보내지 않는다. 앱이 계산한 수치만 보낸다.
+  // 1. 앱이 계산: 부위별 Dice·IoU·면적·면적 오차·한쪽에만 있는 면적(ai_evaluation.compare_masks), 겹침 구분(Dice 기준값)
+  // 2. 함께 보냄: 프레임 위치(단면·위상, ED/ES), 케이스 성능 검증 요약(돌려 본 경우)
+  // 3. LLM은 수치 설명 + "이 수치라면 ~일 수 있습니다"까지. 판정하는 말이 있으면 앱이 거절하고 다시 요청
+  const LLMC = {};
+  const OVERLAP = d => d == null ? ["비교 기준 없음", "var(--muted)"] : d >= 0.85 ? ["겹침 큼", "var(--link)"] : d >= 0.70 ? ["겹침 보통", "var(--brand)"] : ["겹침 작음", "var(--deep)"];
+  function frameMetrics() {
+    const d = diceOf(view.sl, view.ph, 0), ex = Math.round(lvR(view.ph) ** 2 * 11.2), ai = Math.round(ex * 0.9);
+    const md = Math.max(0.5, d - 0.13), mex = Math.round(ex * 0.9), mai = Math.round(mex * 1.07);
+    const row = (nm, key, dd, e, a) => ({ nm, key, d: dd, iou: dd / (2 - dd), ex: e, ai: a, err: Math.abs(a - e) / e * 100,
+      fp: Math.round(a * (1 - dd * 0.98) * 0.5 + Math.max(0, a - e) * 0.5), fn: Math.round(e * (1 - dd * 0.98) * 0.5 + Math.max(0, e - a) * 0.5) });
+    return [row("좌심실 내강", "lv_cavity", d, ex, ai), row("좌심실 심근", "lv_myocardium", md, mex, mai),
+            { nm: "우심실 내강", key: "rv_cavity", d: null, ai: Math.round(ex * 0.85) }];  // Sunnybrook에는 우심실 전문가 윤곽이 없다
+  }
+  function sentJson(c, m) {   // LLM에 실제로 보내는 모양 (영상 없음)
+    const st = {};
+    m.forEach(r => st[r.key] = r.d == null ? { expert_available: false, overlap: "none", ai_area_mm2: r.ai }
+      : { expert_available: true, dice: +r.d.toFixed(4), iou: +r.iou.toFixed(4), overlap: r.d >= 0.85 ? "high" : r.d >= 0.7 ? "medium" : "low",
+          area_error_percent: +r.err.toFixed(2), ai_area_mm2: r.ai, expert_area_mm2: r.ex, area_difference_mm2: r.ai - r.ex,
+          false_positive_mm2: r.fp, false_negative_mm2: r.fn });
+    return { structures: st, frame: { slice: view.sl, slice_count: c[1], phase: view.ph, phase_count: 20, phase_label: view.ph === 1 ? "ED" : view.ph === 8 ? "ES" : null },
+             case_validation: { region: "lv_cavity", evaluated_frames: c[1] * 2, mean_dice: 0.87, min_dice: 0.66, frames_below_low: 1 } };
+  }
+  function renderLlm(c) {
+    const box = document.getElementById("llmBox"), [id, , , assignee] = c;
+    const key = `${id}_${view.sl}_${view.ph}`, hist = LLMC[key] || [], op = hist[hist.length - 1];
+    const canAsk = role === "reviewer" && assignee === ME.reviewer;
+    const head = `<div class="llm-head"><span class="work-title">LLM 참고 코멘트</span><span class="disc">LLM은 영상을 보지 않고 수치 정보를 토대로 아래 답변을 작성합니다. 진단이나 판정이 아니며, 판단은 검토자가 영상을 보고 합니다.</span></div>`;
+    if (role === "guest") { box.innerHTML = head + `<div class="sub">LLM 코멘트는 담당 검토자와 관리 담당자만 볼 수 있습니다.</div>`; return; }
+    const m = frameMetrics(), text = op && op !== "loading" ? op : null;
+    const fmt = n => Math.round(n).toLocaleString();
+    const rows = m.map((r, k) => { const [lab, col] = OVERLAP(r.d);
+      return `<div class="lr"><b>${r.nm}</b>
+        <span class="num">${r.d == null ? `AI 면적 ${fmt(r.ai)} mm²` : `Dice ${r.d.toFixed(2)}, IoU ${r.iou.toFixed(2)}<small>전문가 ${fmt(r.ex)} / AI ${fmt(r.ai)} mm², 면적 오차 ${r.err.toFixed(1)}%<br>AI에만 ${fmt(r.fp)}, 전문가에만 ${fmt(r.fn)} mm²</small>`}</span>
+        <span style="color:${col}">${lab}</span>
+        <span class="txt">${text ? text.structures[k] : '<i class="sub">—</i>'}</span></div>`; }).join("");
+    let after = "";
+    if (role === "registrar") after = `<div class="sub" style="margin-top:12px">이 케이스의 코멘트는 담당 검토자와 관리 담당자만 볼 수 있습니다.</div>`;
+    else if (!assignee) after = `<div class="sub" style="margin-top:12px">아직 배정되지 않은 케이스입니다. 담당 검토자를 배정한 뒤 사용할 수 있습니다.</div>`;
+    else if (op === "loading") after = `<div class="sub" style="margin-top:12px">LLM 설명을 받는 중입니다…</div>`;
+    else if (text) after = `<div class="sum"><b>요약</b>${text.summary}</div>
+        <div class="cp"><b>이 수치로 생각할 수 있는 것</b>${text.poss.map(([t, b]) => `<div>+ ${t}<small>근거: ${b}</small></div>`).join("")}</div>
+        <div class="cp"><b>영상에서 확인해 볼 것</b>${text.points.map(t => `<div>+ ${t}</div>`).join("")}</div>
+        <div class="foot">한계: ${text.limit}</div>`;
+    const showBtn = assignee && role !== "registrar";
+    const btn = !showBtn ? "" : canAsk ? `<button class="text-btn" id="llmAsk">${text ? "다시 받기" : "LLM 설명 받기"}</button>` : (!text ? `<span class="sub">설명 받기는 담당 검토자만 할 수 있습니다.</span>` : "");
+    box.innerHTML = head + `<div class="lr lr-h"><span>부위</span><span>앱이 계산한 수치</span><span>겹침</span><span>LLM 설명</span></div>${rows}${after}
+      <div class="llm-foot"><span></span>${btn}</div>
+      `;
+    const ask = box.querySelector("#llmAsk");
+    if (ask) ask.onclick = () => {
+      const keep = hist.slice(); LLMC[key] = [...keep, "loading"]; renderLlm(c);
+      setTimeout(() => {
+        const [lv, my] = m, ph = view.ph === 1 ? "ED" : "ES";
+        LLMC[key] = [...keep, { at: now(),
+          summary: `단면 ${view.sl} ${ph}에서 좌심실 내강의 Dice는 ${lv.d.toFixed(2)}이고 AI 면적이 전문가보다 ${lv.err.toFixed(1)}% 작습니다. 심근은 Dice ${my.d.toFixed(2)}로 내강보다 겹침이 작습니다.`,
+          structures: [`겹친 면적이 대부분이며, 전문가에만 있는 면적(${fmt(lv.fn)} mm²)이 AI에만 있는 면적(${fmt(lv.fp)} mm²)보다 큽니다.`,
+                       `AI 면적이 전문가보다 ${my.err.toFixed(1)}% 크고, AI에만 있는 면적이 ${fmt(my.fp)} mm²입니다.`,
+                       "전문가 윤곽이 없어 비교할 수 없고, AI 면적만 주어졌습니다."],
+          poss: [[`이 정도 수치라면 AI가 좌심실 내강을 전문가보다 조금 좁게 칠했을 수 있습니다.`, `area_difference_mm2=${lv.ai - lv.ex}, false_negative_mm2=${lv.fn}`],
+                 [`심근은 얇은 띠 모양이라 경계가 조금만 달라도 Dice가 크게 낮아질 수 있습니다.`, `lv_myocardium.dice=${my.d.toFixed(2)}`],
+                 [`케이스 전체에서 겹침이 작은 프레임이 1장 있어, 특정 단면에서 경계 판단이 갈렸을 수 있습니다.`, `frames_below_low=1, min_dice=0.66`]],
+          points: ["좌심실 내강 경계가 전문가 윤곽보다 안쪽에 있는 곳", "심근 바깥 경계"],
+          limit: "한 프레임의 수치만 받았고 영상은 보지 않았습니다. 수치를 새로 계산하지 않았습니다." }];
+        const got = LLMC[key][LLMC[key].length - 1], j = { tab: "ai", sl: view.sl, ph: view.ph };
+        logLlm(id, key, { kind: "AI 분할", where: `단면 ${view.sl} ${ph}`, at: got.at, summary: got.summary, poss: got.poss,
+                          points: got.points.map(t => [t, j]) });
+        if (byId(cwCase) === c && anaTab === "ai") renderLlm(c);
+      }, 900);
+    };
+  }
+
+  // ---------- LLM 참고 모음: 받은 설명을 케이스별로 모아 둔다 (3단계 검토하기에서 씀) ----------
+  const LLMLOG = {}, CHECKED = new Set();
+  function logLlm(caseId, key, entry) { (LLMLOG[caseId] = LLMLOG[caseId] || {})[key] = entry; }
+
+  // 영상·성능 검증 탭에 쓰는 LLM 칸 (요청 문구: personal/han/design/llm-prompts.md)
+  // cfg: { key, kind, where, ready, notReady, rows: [[항목, 값]], answer: () => {summary, items, poss, points:[[글, 이동]], limit} }
+  function llmPanel(box, c, cfg) {
+    const [id, , , assignee] = c, hist = LLMC[cfg.key] || [], op = hist[hist.length - 1];
+    const canAsk = role === "reviewer" && assignee === ME.reviewer;
+    const head = `<div class="llm-head"><span class="work-title">LLM 참고 코멘트</span><span class="disc">LLM은 영상을 보지 않고 수치 정보를 토대로 아래 답변을 작성합니다. 진단이나 판정이 아니며, 판단은 검토자가 영상을 보고 합니다.</span></div>`;
+    if (role === "guest") { box.innerHTML = ""; return; }
+    if (!cfg.ready) { box.innerHTML = head + `<div class="sub">${cfg.notReady}</div>`; return; }
+    const text = op && op !== "loading" ? op : null;
+    const rows = cfg.rows.map(([n, v], k) => `<div class="lr lr2"><b>${n}</b><span class="num">${v}</span><span class="txt">${text && text.items[k] ? text.items[k] : '<i class="sub">—</i>'}</span></div>`).join("");
+    let after = "";
+    if (role === "registrar") after = `<div class="sub" style="margin-top:12px">이 케이스의 코멘트는 담당 검토자와 관리 담당자만 볼 수 있습니다.</div>`;
+    else if (!assignee) after = `<div class="sub" style="margin-top:12px">아직 배정되지 않은 케이스입니다.</div>`;
+    else if (op === "loading") after = `<div class="sub" style="margin-top:12px">LLM 설명을 받는 중입니다…</div>`;
+    else if (text) after = `<div class="sum"><b>요약</b>${text.summary}</div>
+        <div class="cp"><b>이 수치로 생각할 수 있는 것</b>${text.poss.map(([t, b]) => `<div>+ ${t}<small>근거: ${b}</small></div>`).join("")}</div>
+        <div class="cp"><b>영상에서 확인해 볼 것</b>${text.points.map(([t]) => `<div>+ ${t}</div>`).join("")}</div>
+        <div class="foot">한계: ${text.limit}</div>`;
+    const btn = !assignee || role === "registrar" ? "" : canAsk ? `<button class="text-btn" data-ask>${text ? "다시 받기" : "LLM 설명 받기"}</button>` : (!text ? `<span class="sub">설명 받기는 담당 검토자만 할 수 있습니다.</span>` : "");
+    box.innerHTML = head + `<div class="lr lr2 lr-h"><span>항목</span><span>앱이 계산한 수치</span><span>LLM 설명</span></div>${rows}${after}<div class="llm-foot"><span></span>${btn}</div>`;
+    const ask = box.querySelector("[data-ask]");
+    if (ask) ask.onclick = () => {
+      const keep = hist.slice(); LLMC[cfg.key] = [...keep, "loading"]; llmPanel(box, c, cfg);
+      setTimeout(() => {
+        const got = { at: now(), ...cfg.answer() };
+        LLMC[cfg.key] = [...keep, got];
+        logLlm(id, cfg.key, { kind: cfg.kind, where: cfg.where, at: got.at, summary: got.summary, poss: got.poss, points: got.points });
+        if (byId(cwCase) === c) llmPanel(box, c, cfg);
+      }, 900);
+    };
+  }
+
+  // 영상 탭: 영상처리 전후 같은 ROI의 밝기 통계 비교
+  const ROI_ORIG = { mean: 118.6, std: 21.3, min: 54, max: 201, p5: 82, p95: 158 };
+  function roiAfter() {
+    const v = algoVal() || 0, o = ROI_ORIG;
+    if (view.algo === "CLAHE") return { mean: 121.9, std: +(21.3 + v * 4.2).toFixed(1), min: 31, max: 236, p5: 76, p95: +(158 + v * 9.5).toFixed(0) };
+    if (view.algo === "Gaussian Blur") return { mean: 118.4, std: +(21.3 - v * 3.1).toFixed(1), min: 66, max: 188, p5: 88, p95: 151 };
+    return { mean: 41.2, std: 88.7, min: 0, max: 255, p5: 0, p95: 255 };   // Canny: 경계만 남는 흑백
+  }
+  function renderLlmImg(c) {
+    const ready = processed() && view.roi, a = ready ? roiAfter() : null, o = ROI_ORIG;
+    const arrow = (k, unit = "") => `${o[k]} → <b>${a[k]}</b>${unit}`;
+    llmPanel(document.getElementById("llmImg"), c, {
+      key: `${c[0]}_img_${view.sl}_${view.ph}_${view.algo}_${algoVal()}`, kind: "영상", where: `단면 ${view.sl} ${phLabel(view.ph)}, ${procText()}`, ready,
+      notReady: "영상처리를 고르고 ROI를 지정하면, 원본과 결과의 ROI 수치를 비교해 설명을 받을 수 있습니다.",
+      rows: ready ? [["ROI 평균 밝기", arrow("mean")], ["퍼진 정도 (표준편차)", arrow("std")], ["하위 5% ~ 상위 5%", `${o.p5}~${o.p95} → <b>${a.p5}~${a.p95}</b>`], ["최소 ~ 최대", `${o.min}~${o.max} → <b>${a.min}~${a.max}</b>`]] : [],
+      answer: () => {
+        const up = a.std > o.std, j = { tab: "img", sl: view.sl, ph: view.ph, algo: view.algo, val: algoVal() };
+        return { summary: `${procText()} 뒤 ROI의 평균 밝기는 ${o.mean}에서 ${a.mean}로 비슷하지만, 표준편차는 ${o.std}에서 ${a.std}로 ${up ? "커졌습니다" : "작아졌습니다"}.`,
+          items: ["평균은 거의 그대로입니다.", `밝기가 퍼진 정도가 ${up ? "넓어졌습니다" : "좁아졌습니다"}.`, `밝기 범위의 양 끝이 ${up ? "바깥으로 벌어졌습니다" : "안쪽으로 모였습니다"}.`, "최소·최대값도 같은 방향으로 바뀌었습니다."],
+          poss: up ? [[`이 정도 변화라면 ROI 안의 대비가 커져 경계가 더 뚜렷해졌을 수 있습니다.`, `std ${o.std}→${a.std}`],
+                      [`상위 5% 경계가 올라가 밝은 쪽 세부가 일부 포화됐을 수 있습니다.`, `p95 ${o.p95}→${a.p95}, max ${o.max}→${a.max}`]]
+                   : [[`이 정도 변화라면 잡음이 줄어든 대신 경계도 함께 흐려졌을 수 있습니다.`, `std ${o.std}→${a.std}`]],
+          points: [[`ROI 안 심내막 경계가 처리 전후로 어떻게 보이는지 (단면 ${view.sl}, 위상 ${view.ph})`, j], ["밝은 부분의 세부가 남아 있는지", j]],
+          limit: "ROI 한 곳의 밝기 통계만 받았습니다. 영상 전체나 다른 프레임에는 그대로 적용되지 않을 수 있습니다." };
+      } });
+  }
+
+  // 성능 검증 탭: 케이스 전체 Dice 분포
+  function renderLlmVal(c) {
+    const n = c[1], all = [];
+    for (let s2 = 1; s2 <= n; s2++) for (const p of [1, 8]) all.push([s2, p, diceOf(s2, p, view.method)]);
+    const avg = a => a.reduce((x, y) => x + y[2], 0) / a.length;
+    const third = Math.ceil(n / 3), up = all.filter(x => x[0] <= third), mid = all.filter(x => x[0] > third && x[0] <= 2 * third), low = all.filter(x => x[0] > 2 * third);
+    const ed = all.filter(x => x[1] === 1), es = all.filter(x => x[1] === 8), worst = [...all].sort((a, b) => a[2] - b[2]).slice(0, 2);
+    llmPanel(document.getElementById("llmVal"), c, {
+      key: `${c[0]}_val_${view.method}`, kind: "성능 검증", where: `케이스 전체, ${METHODS[view.method][0]}`, ready: true,
+      rows: [["평균 Dice (최소 ~ 최대)", `${avg(all).toFixed(2)} (${Math.min(...all.map(x => x[2])).toFixed(2)} ~ ${Math.max(...all.map(x => x[2])).toFixed(2)})`],
+             ["ED 평균 / ES 평균", `${avg(ed).toFixed(2)} / ${avg(es).toFixed(2)}`],
+             ["위 / 가운데 / 아래 단면 평균", `${avg(up).toFixed(2)} / ${avg(mid).toFixed(2)} / ${avg(low).toFixed(2)}`],
+             ["기준(0.70) 미만 프레임", `${all.filter(x => x[2] < 0.7).length} / ${all.length}`]],
+      answer: () => ({
+        summary: `평균 Dice는 ${avg(all).toFixed(2)}이고, 낮은 값은 위쪽 단면에 몰려 있습니다 (위 ${avg(up).toFixed(2)}, 가운데 ${avg(mid).toFixed(2)}).`,
+        items: ["대부분 프레임은 평균 근처에 있고 최소값 한두 개가 평균을 끌어내립니다.", `ES가 ED보다 ${(avg(ed) - avg(es)).toFixed(2)} 낮습니다.`, "위쪽 단면 평균이 가장 낮습니다.", "기준 미만 프레임은 소수입니다."],
+        poss: [[`위쪽 단면은 판막면과 가까워 전문가와 AI의 경계 판단이 갈렸을 수 있습니다.`, `mean_dice_by_position.upper=${avg(up).toFixed(2)}`],
+               [`ES는 내강 면적이 작아 경계가 조금만 달라도 Dice가 크게 흔들릴 수 있습니다.`, `mean_dice_es=${avg(es).toFixed(2)}`]],
+        points: worst.map(([s2, p, d]) => [`단면 ${s2} ${p === 1 ? "ED" : "ES"} (Dice ${d.toFixed(2)})`, { tab: "ai", sl: s2, ph: p }]),
+        limit: "프레임별 수치만 받았고 영상은 보지 않았습니다. 다른 케이스에는 그대로 적용되지 않을 수 있습니다." }) });
+  }
+
+  // 3단계 검토하기: LLM 참고 모음 (종합은 LLM을 다시 부르지 않고 앱이 한다)
+  function synthHtml(c, readOnly) {
+    const log = Object.values(LLMLOG[c[0]] || {});
+    if (!log.length) return `<div class="synth"><div class="work-title">LLM 참고 모음</div><div class="sub" style="font-size:13px">받은 LLM 설명이 없습니다. 2단계의 영상, AI 분할, 성능 검증 탭에서 받을 수 있습니다.</div></div>`;
+    const pts = [], seen = new Set();
+    log.forEach(e => e.points.forEach(([t, j]) => { if (!seen.has(t)) { seen.add(t); pts.push([t, j, e.kind, e.where]); } }));
+    const done = pts.filter(([t]) => CHECKED.has(c[0] + "|" + t)).length;
+    return `<div class="synth"><div class="work-title">LLM 참고 모음<span class="cnt">설명 ${log.length}개, 확인해 볼 것 ${pts.length}개 중 ${done}개 확인</span></div>
+      ${pts.map(([t, j, k, w], i) => `<div class="sp-row ${CHECKED.has(c[0] + "|" + t) ? "done" : ""}">
+          <label class="chk"><input type="checkbox" data-pt="${i}" ${CHECKED.has(c[0] + "|" + t) ? "checked" : ""} ${readOnly ? "disabled" : ""}> ${t}</label>
+          <span class="src">${k}, ${w}</span><button class="text-btn" data-go="${i}">보기 ↗</button></div>`).join("")}
+      <details class="raw"><summary>받은 설명 원문 보기</summary>${log.map(e => `<div class="raw-one"><b>${e.kind}</b> <small>${e.where}, ${e.at}</small><div>${e.summary}</div>${e.poss.map(([t, b]) => `<div class="p">+ ${t} <small>근거: ${b}</small></div>`).join("")}</div>`).join("")}</details></div>`;
+  }
+  function bindSynth(box, c) {
+    const log = Object.values(LLMLOG[c[0]] || {}), pts = [], seen = new Set();
+    log.forEach(e => e.points.forEach(([t, j]) => { if (!seen.has(t)) { seen.add(t); pts.push([t, j]); } }));
+    box.querySelectorAll("[data-pt]").forEach(cb => cb.onchange = () => { const k = c[0] + "|" + pts[+cb.dataset.pt][0]; cb.checked ? CHECKED.add(k) : CHECKED.delete(k); cwGo(3); });
+    box.querySelectorAll("[data-go]").forEach(b => b.onclick = () => { const j = pts[+b.dataset.go][1]; resetView();
+      Object.assign(view, { sl: j.sl, ph: j.ph, algo: j.algo || "원본", val: j.val ?? null, flash: "LLM 참고 모음에서 이동" }); anaTab = j.tab; cwGo(2); anaGo(j.tab); });
+  }
+
+  // 성능 검증 탭: 케이스 전체 단면 × (ED, ES)
+  function renderVal(c) {
+    const heat = document.getElementById("aiHeat"), n = c[1];
+    heat.style.gridTemplateColumns = `40px repeat(${n}, minmax(0, 1fr))`;
+    let all = [];
+    heat.innerHTML = [1, 8].map(p => `<div class="lab">${p === 1 ? "ED" : "ES"}</div>` + Array.from({ length: n }, (_, i) => {
+      const dv = diceOf(i + 1, p, view.method); all.push([dv, i + 1, p]);
+      return `<div class="c ${i + 1 === view.sl && p === view.ph ? "cur" : ""}" data-s="${i + 1}" data-p="${p}" style="background:hsl(358 100% 68% / ${((dv - 0.5) / 0.47 * 0.85 + 0.08).toFixed(2)})" title="단면 ${i + 1}, ${p === 1 ? "ED" : "ES"}, Dice ${dv.toFixed(2)}">${dv.toFixed(2)}</div>`;
+    }).join("")).join("") + `<div></div>` + Array.from({ length: n }, (_, i) => `<div class="lab">${i + 1}</div>`).join("");
+    heat.querySelectorAll(".c").forEach(el => el.onclick = () => { view.sl = +el.dataset.s; view.ph = +el.dataset.p; anaGo("ai"); });
+    const mean = all.reduce((a, x) => a + x[0], 0) / all.length, worst = all.sort((a, b) => a[0] - b[0])[0];
+    document.getElementById("aiSum").innerHTML = `${METHODS[view.method][0]} 기준.`;
+    document.getElementById("valTop").innerHTML = `<div class="lv-n"><b>${mean.toFixed(2)}</b>평균 Dice</div><div class="lv-n"><b>${(all.reduce((a, x) => a + x[0] / (2 - x[0]), 0) / all.length).toFixed(2)}</b>평균 IoU</div>
+      <div class="lv-n"><b>${all.filter(x => x[0] >= 0.8).length} / ${all.length}</b>Dice 0.8 이상</div><div class="lv-n"><b>단면 ${worst[1]} ${worst[2] === 1 ? "ED" : "ES"}</b>가장 낮은 곳 (${worst[0].toFixed(2)})</div>`;
+  }
+
+  // 메모를 누르면: 2단계로 돌아가 그 메모를 쓸 때의 단면·위상·영상처리로 맞춘다
+  function jumpTo(m) {
+    resetView();
+    Object.assign(view, { sl: m.sl, ph: m.ph, algo: m.algo, val: m.val ?? null, flash: `메모 시점으로 이동: 단면 ${m.sl}, 위상 ${m.ph}, ${m.proc}` });
+    anaTab = m.tab || "img";
+    cwGo(2); anaGo(anaTab);
+  }
+
+  // ---------- ③ 검토 · 보완 · 기록 · 연습 ----------
+  // 메모 한 줄: 본문 / 오른쪽에 "commented by 누구 at 언제", 시점은 작은 링크 하나로 (누르면 그 화면으로)
+  const memoWhere = m => `단면 ${m.sl}, 위상 ${m.ph}${m.algo && m.algo !== "원본" ? ", " + m.proc : ""}`;
+  function memoHtml(list, canEdit, practice = false) {
+    const own = m => practice || (canEdit && m.by === ME.reviewer);
+    // AI 분할 결과 판정 메모는 담당자끼리의 기록이라 Guest에게 숨긴다 (data-i는 원래 번호 그대로)
+    return `<div class="mlist" data-src="${practice ? "practice" : "case"}">` + (list.map((m, i) => role === "guest" && m.ai ? "" : `<div class="mrow" data-i="${i}">
+        <div class="mt">${typeof verdictBadge === "function" ? verdictBadge(m) : ""}${m.text}${m.edited ? ' <small>(수정됨)</small>' : ""}${m.ai ? `<small class="v-dice">${Object.entries(m.ai.dice).map(([k, v]) => `${k} Dice ${v}`).join(", ")}</small>` : ""}</div>
+        <div class="mm by">${practice ? "연습 메모" : "commented by <b>" + who(m.by) + "</b>"} at ${m.at}</div>
+        <div class="mm"><button class="where" title="이 메모를 쓸 때의 화면으로">${memoWhere(m)} ↗</button></div>
+        <div class="mm act">${own(m) ? '<button class="ed">수정</button><button class="del">삭제</button>' : ""}</div></div>`).join("")
+      || `<div class="sub" style="font-size:13px;padding:10px 0">아직 메모가 없습니다.</div>`) + `</div>`;
+  }
+  // 시점 이동 · 수정(그 자리에서 고치고 Enter) · 삭제(한 번 더 물어봄)
+  function bindMemos(root, rerender) {
+    root.querySelectorAll(".mlist").forEach(ml => {
+      const list = ml.dataset.src === "practice" ? (PRACTICE[cwCase] || []) : (MEMOS[cwCase] || []);
+      ml.querySelectorAll(".mrow").forEach(row => {
+        const i = +row.dataset.i, m = list[i];
+        row.querySelector(".where").onclick = () => jumpTo(m);
+        const ed = row.querySelector(".ed"), del = row.querySelector(".del");
+        if (ed) ed.onclick = () => {
+          const mt = row.querySelector(".mt");
+          mt.innerHTML = `<input class="uline" value="${m.text.replace(/"/g, "&quot;")}">`;
+          const inp = mt.querySelector("input"); inp.focus(); inp.select();
+          inp.onkeydown = e => {
+            if (e.key === "Enter" && !e.isComposing) { const v = inp.value.trim(); if (v) { m.text = v; m.edited = true; toast("메모를 고쳤습니다"); } rerender(); }
+            if (e.key === "Escape") rerender();
+          };
+        };
+        if (del) del.onclick = () => {
+          const mm = row.querySelector(".mm.act");
+          mm.innerHTML = `<span>이 메모를 지울까요?</span><button class="del">지우기</button><button class="ed">취소</button>`;
+          mm.querySelector(".del").onclick = () => { list.splice(i, 1); toast("메모를 지웠습니다"); rerender(); };
+          mm.querySelector(".ed").onclick = rerender;
+        };
+      });
+    });
+  }
+  const now = () => "12-10 " + new Date().toTimeString().slice(0, 5);
+  // ---------- ② 아래 메모 칸: 영상을 보면서 바로 적는다 (지금 시점·탭이 메모에 붙는다) ----------
+  const TAB_NAME = { img: "영상", lv: "좌심실 기능", ai: "AI 분할", val: "성능 검증" };
+  // 빠른 문구: 진단·정상 여부가 아니라 영상에서 본 것만 (안내문 7쪽: 진단처럼 표현하지 않는다)
+  const CHIPS = { img: ["전문가 윤곽 확인", "윤곽 일부 불일치", "영상 노이즈 많음", "ED, ES 위상 확인"],
+                  lv: ["ED, ES 위상 확인", "단면별 면적 확인", "기저부 단면 면적 다시 볼 것"],
+                  ai: ["AI 윤곽과 전문가 윤곽 차이 있음", "기저부 윤곽 차이", "심첨부 윤곽 차이"],
+                  val: ["Dice 낮은 단면 다시 볼 것", "기저부 단면 Dice 낮음"] };
+  const canWrite = c => role === "reviewer" && c[3] === ME.reviewer && ["assigned", "in_review"].includes(c[2]);
+  const atText = () => `단면 ${view.sl}, 위상 ${view.ph}, ${procText()}${anaTab !== "img" ? ", " + TAB_NAME[anaTab] : ""}`;
+  function msAt() { const el = document.getElementById("msAt"); if (el) el.textContent = atText(); }
+  function renderMemoStrip() {
+    const c = byId(cwCase), id = c[0], box = document.getElementById("memoStrip");
+    const memos = MEMOS[id] || (MEMOS[id] = []);
+    const guest = role === "guest", write = canWrite(c) || guest;
+    if (role === "registrar" && c[2] !== "completed") { box.innerHTML = ""; return; }  // 등록 담당자: 검토 완료 케이스 메모만
+    const list = guest ? (PRACTICE[id] || []) : memos;
+    box.innerHTML = `<div class="ms-head"><span class="work-title">${guest ? "연습 메모" : "메모"}${list.length ? " " + list.length + "개" : ""}${guest ? " (이 접속 동안만)" : write ? "" : " (읽기 전용)"}</span>
+</div>`
+      + (write ? `<div class="quick">${CHIPS[anaTab].map(t => `<button>+ ${t}</button>`).join("")}</div>
+        <div class="ms-in"><input class="uline" id="msIn" placeholder="${guest ? "직접 소견을 적어 보세요 (Enter로 남기기)" : "보면서 소견을 적고 Enter"}"><button class="text-btn" id="msSave">${guest ? "연습 메모 남기기" : "저장하기"}</button></div>` : "")
+      + memoHtml(list, write, guest);
+    bindMemos(box, renderMemoStrip);
+    const input = box.querySelector("#msIn");
+    if (!input) return;
+    box.querySelectorAll(".quick button").forEach(b => b.onclick = () => { input.value = (input.value ? input.value + " " : "") + b.textContent.replace(/^\+ /, "") + "."; input.focus(); });
+    const save = () => {
+      const text = input.value.trim();
+      if (!text) return toast("메모를 먼저 적어 주세요");
+      const m = { by: guest ? "Guest" : ME.reviewer, at: now(), text, proc: procText(), sl: view.sl, ph: view.ph, algo: view.algo, val: processed() ? algoVal() : null, tab: anaTab };
+      if (guest) (PRACTICE[id] = PRACTICE[id] || []).unshift(m);
+      else { memos.unshift(m); if (c[2] === "assigned") { c[2] = "in_review"; renderHead(); } }  // 첫 메모 → 검토 중 (자동)
+      toast("메모를 저장했습니다");
+      renderMemoStrip();
+      document.getElementById("msIn") && document.getElementById("msIn").focus();
+    };
+    box.querySelector("#msSave").onclick = save;
+    input.onkeydown = e => { if (e.key === "Enter" && !e.isComposing) save(); };
+  }
+  function renderWork() {
+    const c = byId(cwCase), [id, , st, assignee] = c;
+    const memos = MEMOS[id] || (MEMOS[id] = []);
+    // 왼쪽: 2단계에서 마지막으로 본 프레임과 설정
+    if (!view.sl) view.sl = Math.ceil(c[1] / 2);
+    const snap = document.getElementById("snapImg");
+    snap.src = frameOf(view.ph);
+    snap.style.filter = processed() ? filterOf(view.algo, algoVal()) : "";
+    document.getElementById("snapCap").innerHTML = `단면 ${view.sl}, ${phLabel(view.ph)}<small>${procText()}</small>`;
+    document.getElementById("snapBack").onclick = () => cwGo(2);
+    renderPublic(c);
+
+    const memoHidden = role === "registrar" && st !== "completed";  // 등록 담당자는 검토 완료 케이스의 메모만 (2026-12-10 결정)
+    const attach = `<div class="attach">메모에 함께 남는 시점: <b>단면 ${view.sl}, 위상 ${view.ph}, ${procText()}</b></div>`;
+    let title = "", html = "";
+    if (role === "reviewer") {
+      const mine = assignee === ME.reviewer;
+      if (mine && ["assigned", "in_review"].includes(st)) {
+        title = "검토하기";
+        html = (memos.length ? "" : `<div class="notice">아직 메모가 없습니다. <a style="color:var(--link);cursor:pointer" id="toStage">← 영상 분석</a>에서 보면서 남겨 주세요.</div>`)
+          // 메모를 먼저 훑어보고 → 아래에서 판정
+          + synthHtml(c, false)
+          + `<div class="work-title" style="margin-top:28px">메모 ${memos.length}개</div>` + memoHtml(memos, true)
+          + verdictHtml(c)
+          + `<div class="reason-box" style="margin-top:18px" id="reasonBox"><textarea class="memo-in" id="reasonIn" style="min-height:70px" placeholder="등록 담당자에게 보낼 사유 (예: 기저부 위상 3~6이 흐립니다)"></textarea>
+            <div class="acts"><button id="aRevSend">재검토 요청 보내기</button></div></div>`;
+      } else if (mine && st === "revision") {
+        title = "검토: 보완 기다리는 중";
+        html = `<div class="notice rev"><small>내가 남긴 재검토 요청, ${REASON[id] ? REASON[id].at : ""}</small>${REASON[id] ? REASON[id].text : ""}</div>
+          <div class="notice">등록 담당자가 영상을 보충해 재제출하면 다시 메모를 쓸 수 있습니다.</div>` + memoHtml(memos, false);
+      } else {
+        title = "검토: 읽기 전용";
+        html = `<div class="notice">${who(assignee)} 담당, 검토 완료된 케이스라 읽기만 할 수 있습니다.</div>` + memoHtml(memos, false);
+      }
+    } else if (role === "admin") {
+      title = "";
+      html = adminCenter(c, memos);
+    } else if (role === "registrar") {
+      if (st === "revision") {
+        title = "보완: 사유를 보고 영상을 보충하세요";
+        html = `<div class="notice rev"><small>재검토 요청, ${REASON[id].by}, ${REASON[id].at}</small>${REASON[id].text}</div>
+          <div class="drop">보완할 DICOM 파일을 끌어다 놓거나 눌러서 고르기</div>
+          <div class="acts"><button class="minor">영상 추가하기</button><button id="aResubmit">재제출하기</button></div>
+          <div class="notice">검토 중인 케이스의 메모는 검토가 끝나면 볼 수 있습니다.</div>`;
+      } else if (memoHidden) {
+        title = st === "received" ? "보완: 배정을 기다리는 케이스" : `보완: ${who(assignee)} 검토 중`;
+        html = (st === "received" ? '<div class="drop">빠진 영상이 있으면 여기에 추가</div><div class="acts"><button class="minor">영상 추가하기</button></div>' : "")
+          + `<div class="notice">검토 중인 케이스의 메모는 검토가 끝나면 볼 수 있습니다. 등록 담당자는 영상 확인과 보완만 합니다.</div>`;
+      } else {
+        title = `보완: ${who(assignee)} 검토 완료`;
+        html = memoHtml(memos, false);
+      }
+    } else {  // Guest
+      const mine = PRACTICE[id] || [];
+      title = "";
+      html = `<div class="cmp2"><div><div class="work-title">공식 메모 (담당자 이름은 가립니다)</div>${memoHtml(memos, false)}</div>
+        <div><div class="work-title">내 연습 메모</div>${mine.length ? memoHtml(mine, true, true) : `<div class="sub" style="font-size:13px;padding:10px 0">아직 없습니다. <a style="color:var(--link);cursor:pointer" id="toStage">← 영상 분석</a>에서 보면서 적어 보세요.</div>`}</div></div>`;
+    }
+    document.getElementById("workTitle").textContent = title;
+    const box = document.getElementById("cwWork");
+    box.innerHTML = `<div class="pane-in">${html}</div>`;
+    bindMemos(box, () => cwGo(3));
+    const back = box.querySelector("#toStage"); if (back) back.onclick = () => cwGo(2);
+    box.querySelectorAll(".chips span").forEach(s => s.onclick = () => { const t = document.getElementById("memoIn"); t.value = (t.value ? t.value + " " : "") + s.textContent + "."; t.focus(); });
+    // 판정 버튼은 아래 이동 줄의 "다음" 자리 (2 / 3 오른쪽)
+    if (role === "reviewer" && canWrite(c)) document.getElementById("pgDecide").innerHTML = '<button id="aDone">검토 완료</button><button class="minor" id="aRev">재검토 요청…</button>';
+    const $ = id => box.querySelector("#" + id) || document.querySelector("#pgDecide #" + id);
+    const newMemo = text => ({ by: ME.reviewer, at: now(), text, proc: procText(), sl: view.sl, ph: view.ph,
+                              algo: view.algo, val: processed() ? algoVal() : null });
+    const save = () => {
+      const text = $("memoIn").value.trim();
+      if (!text) return false;
+      memos.unshift(newMemo(text));
+      if (c[2] === "assigned") c[2] = "in_review";  // 첫 메모 → 검토 중 (자동)
+      return true;
+    };
+    if ($("aSave")) $("aSave").onclick = () => { if (!save()) return toast("메모를 먼저 적어 주세요"); toast(`메모를 저장했습니다 · 단면 ${view.sl} · 위상 ${view.ph}`); cwGo(3); };
+    if ($("aDone")) $("aDone").onclick = () => {
+      const list = caseList(), idx = list.findIndex(x => x[0] === id);
+      const nextId = (list[idx + 1] || list[idx - 1] || [])[0];
+      if (!memos.length) return toast("메모를 하나 이상 남겨야 검토를 완료할 수 있습니다");
+      c[2] = "completed";
+      if (nextId) { toast(`${id} 검토 완료, 다음 케이스 ${nextId}`); cwCase = nextId; resetView(); cwGo(2); }
+      else { toast(`${id} 검토 완료, 남은 케이스가 없습니다`); cwGo(1); }
+    };
+    if ($("aRev")) $("aRev").onclick = () => $("reasonBox").classList.toggle("open");
+    bindVerdict(box, c, memos);
+    bindSynth(box, c);
+    if ($("aRevSend")) $("aRevSend").onclick = () => {
+      const text = $("reasonIn").value.trim();
+      if (!text) return toast("사유를 적어 주세요");
+      REASON[id] = { by: ME.reviewer, at: now(), text }; c[2] = "revision";
+      toast("재검토 요청을 보냈습니다"); cwGo(3);
+    };
+    if ($("aResubmit")) $("aResubmit").onclick = () => { c[2] = "in_review"; toast(`${id} 재제출, 검토 담당자에게 돌아갑니다`); cwGo(3); };
+    if ($("aPractice")) $("aPractice").onclick = () => {
+      const text = $("memoIn").value.trim();
+      if (!text) return toast("연습 메모를 먼저 적어 주세요");
+      (PRACTICE[id] = PRACTICE[id] || []).unshift({ ...newMemo(text) }); cwGo(3);
+    };
+    if (role === "admin") renderAdminSide(c); else renderSide(c);
+  }
+  // ---------- AI 분할 결과 판정 (사람이 함: 승인 / 수정 필요 / 거절). 실제 앱 src/review/review_ai.py ----------
+  // LLM 설명과 섞이지 않게 AI 탭이 아니라 '검토하기'에 둔다. 판정은 메모로 저장되고 그때의 Dice가 함께 남는다.
+  const VERDICTS = [["approve", "승인", "var(--link)"], ["needs_fix", "수정 필요", "var(--brand)"], ["reject", "거절", "var(--deep)"]];
+  let verdictPick = null;
+  function verdictHtml(c) {
+    const m = frameMetrics();
+    return `<div class="verdict"><div class="work-title">AI 분할 결과 판정</div>
+      <div class="v-ctx">단면 ${view.sl}, ${phLabel(view.ph)}의 AI 분할 (Dice 좌심실 내강 ${m[0].d.toFixed(2)}, 심근 ${m[1].d.toFixed(2)})</div>
+      <div class="v-opts">${VERDICTS.map(([k, l]) => `<label class="v-opt ${verdictPick === k ? "on" : ""}" data-v="${k}"><i></i>${l}</label>`).join("")}</div>
+      <div class="v-in"><input class="uline" id="vReason" placeholder="이유 (수정 필요, 거절은 꼭 적어 주세요)"><button class="text-btn" id="vSave">판정 저장</button></div></div>`;
+  }
+  function bindVerdict(box, c, memos) {
+    box.querySelectorAll(".v-opt").forEach(o => o.onclick = () => { verdictPick = o.dataset.v; box.querySelectorAll(".v-opt").forEach(x => x.classList.toggle("on", x === o)); });
+    const save = box.querySelector("#vSave");
+    if (!save) return;
+    save.onclick = () => {
+      if (!verdictPick) return toast("승인, 수정 필요, 거절 중에서 골라 주세요");
+      const reason = box.querySelector("#vReason").value.trim(), [, label] = VERDICTS.find(v => v[0] === verdictPick);
+      if (verdictPick !== "approve" && !reason) return toast(`'${label}'에는 이유를 적어 주세요`);
+      const m = frameMetrics();
+      memos.unshift({ by: ME.reviewer, at: now(), text: reason || "AI 결과 확인", proc: procText(), sl: view.sl, ph: view.ph, algo: view.algo, val: null, tab: "ai",
+        ai: { verdict: verdictPick, dice: { "좌심실 내강": +m[0].d.toFixed(2), "좌심실 심근": +m[1].d.toFixed(2) } } });
+      if (c[2] === "assigned") c[2] = "in_review";
+      toast(`AI 분할 결과 ${label} 저장`); verdictPick = null; cwGo(3);
+    };
+  }
+  const verdictBadge = m => { if (!m.ai) return ""; const [, l, col] = VERDICTS.find(v => v[0] === m.ai.verdict);
+    return `<span class="v-badge" style="color:${col}">AI ${l}</span>`; };
+
+  // ---------- Guest 공개 토글 (해당 영상 아래) ----------
+  // 실제 앱: access.can_set_public (담당 검토자만, 검토 중·완료일 때) → ReviewStore.set_public
+  function renderPublic(c) {
+    const box = document.getElementById("pubBox"), [id, , st, assignee] = c, on = PUBLIC.has(id);
+    const can = role === "reviewer" && assignee === ME.reviewer && ["in_review", "completed"].includes(st);
+    if (role === "guest") { box.innerHTML = ""; return; }
+    box.innerHTML = `<div class="work-title">Guest 공개</div>` + (can
+      ? `<label class="switch"><input type="checkbox" id="pubToggle" ${on ? "checked" : ""}><i></i><b>${on ? "공개" : "비공개"}</b></label>
+         <div class="pub-note">${st === "completed" ? (on ? "로그인 없이 둘러보는 사람도 이 케이스를 봅니다." : "검토는 끝났지만 Guest에게는 보이지 않습니다.")
+           : "검토 완료 뒤에 공개됩니다. 미리 정해 둘 수 있습니다."}<br>담당자 이름은 가려서 보여 줍니다.</div>`
+      : `<div class="pub-state">${on ? "공개" : "비공개"}</div><div class="pub-note">담당 검토자가 정합니다.</div>`);
+    const t = box.querySelector("#pubToggle");
+    if (t) t.onchange = e => {
+      e.target.checked ? PUBLIC.add(id) : PUBLIC.delete(id);
+      (PUBHIST[id] = PUBHIST[id] || []).push([now(), e.target.checked ? "Guest 공개" : "공개 해제", assignee]);
+      toast(e.target.checked ? `${id} Guest 공개` : `${id} 공개 해제`);
+      renderPublic(c); renderSide(c);
+    };
+  }
+
+  // ---------- 관리 담당자 3단계 '기록' ----------
+  // 진행 흐름: 단계마다 날짜, 단계 사이 걸린 시간, 가장 오래 걸린 구간은 하트색
+  const toMin = t => { const [d, hm] = t.split(" "), [mo, da] = d.split("-").map(Number), [h, mi] = hm.split(":").map(Number); return ((mo * 31 + da) * 24 + h) * 60 + mi; };
+  const span = m => m >= 1440 ? `${Math.round(m / 1440)}일` : m >= 60 ? `${Math.floor(m / 60)}시간${m % 60 ? " " + (m % 60) + "분" : ""}` : `${m}분`;
+  function flowOf(c) {
+    const [id, , st] = c, ev = [["등록", `${c[4]} 09:12`]];
+    if (st !== "received") ev.push(["배정", `${c[4]} 10:20`]);
+    if (["in_review", "revision", "completed"].includes(st)) ev.push(["검토 시작", "12-10 13:05"]);
+    if (st === "revision" && REASON[id]) ev.push(["재검토 요청", REASON[id].at]);
+    if (st === "completed") ev.push(["검토 완료", "12-10 16:10"]);
+    const next = { received: "배정", assigned: "검토 시작", in_review: "검토 완료", revision: "재제출" }[st];
+    return { ev, next };
+  }
+  function adminCenter(c, memos) {
+    const [id, , st] = c, { ev, next } = flowOf(c);
+    const gaps = ev.slice(1).map((e, i) => Math.max(0, toMin(e[1]) - toMin(ev[i][1])));
+    const slow = gaps.length > 1 ? gaps.indexOf(Math.max(...gaps)) : -1;
+    const flow = `<div class="flow">` + ev.map((e, i) => (i ? `<div class="gap ${i - 1 === slow ? "slow" : ""}"><span>${span(gaps[i - 1])}</span></div>` : "")
+        + `<div class="node done"><i></i><b>${e[0]}</b><small>${e[1]}</small></div>`).join("")
+      + (next ? `<div class="gap wait"><span>진행 중</span></div><div class="node"><i></i><b>${next}</b><small>대기</small></div>` : "") + `</div>`;
+    // 확인할 점: 다른 단계에서 계산한 값으로 자동 표시
+    const flags = [];
+    let worst = [1, 0, 1];
+    for (let s = 1; s <= c[1]; s++) for (const p of [1, 8]) { const d = diceOf(s, p, 0); if (d < worst[0]) worst = [d, s, p]; }
+    if (worst[0] < 0.8) flags.push([`AI Dice가 기준(0.80)보다 낮은 단면이 있습니다`, `단면 ${worst[1]} ${worst[2] === 1 ? "ED" : "ES"}, ${worst[0].toFixed(2)}`, () => { view.sl = worst[1]; view.ph = worst[2]; anaTab = "ai"; cwGo(2); anaGo("ai"); }]);
+    const ef = +efOf(id);
+    if (REASON[id]) flags.push([`재검토 요청이 있었습니다`, REASON[id].text, null]);
+    if (["in_review", "completed"].includes(st) && !memos.length) flags.push([`검토 메모가 없습니다`, "", null]);
+    const flagHtml = flags.length ? flags.map((f, i) => `<div class="flag ${f[2] ? "link" : ""}" data-f="${i}"><b>${f[0]}</b><span>${f[1]}</span>${f[2] ? '<em>보기 →</em>' : ""}</div>`).join("")
+      : `<div class="sub" style="font-size:13px;padding:8px 0">눈에 띄는 문제가 없습니다.</div>`;
+    adminCenter.flags = flags;
+    return `<div class="work-title">진행 흐름</div>${flow}
+      <div class="work-title" style="margin-top:30px">확인할 점</div>${flagHtml}
+      <div style="margin-top:30px">${synthHtml(c, true)}</div>
+      <div class="work-title" style="margin-top:30px">검토 메모 ${memos.length}개 (읽기 전용)</div>` + memoHtml(memos, false);
+  }
+  // 오른쪽: 관리 동작(상태에 맞는 것만) + 리포트
+  function renderAdminSide(c) {
+    const [id, , st, assignee] = c, memos = MEMOS[id] || [];
+    document.querySelectorAll("#cwWork .flag.link").forEach(el => el.onclick = () => adminCenter.flags[+el.dataset.f][2]());
+    const load = n => { const r = REVIEWERS.find(r => r[0] === n); return r ? `검토 중 ${r[1] + r[2]}, 완료 ${r[4]}` : ""; };
+    const opts = REVIEWERS.filter(r => r[0] !== assignee).map(r => `<option value="${r[0]}">${r[0]}</option>`).join("");
+    let act;
+    if (st === "received") act = `<div class="act-line"><select class="text-select" id="admWho">${opts}</select><span class="sub">에게</span><button class="text-btn" id="admGo">배정하기</button></div><div class="load" id="admLoad"></div>`;
+    else if (["assigned", "in_review"].includes(st)) act = `<div class="who-now">지금 담당 <b>${assignee}</b><small>${load(assignee)}</small></div>
+      <div class="act-line"><select class="text-select" id="admWho">${opts}</select><span class="sub">로</span><button class="text-btn" id="admGo">변경하기</button></div><div class="load" id="admLoad"></div>`;
+    else if (st === "completed") act = `<div class="who-now">검토 <b>${assignee}</b><small>${load(assignee)}</small></div>
+      <div class="act-line"><button class="text-btn" id="admOpen">다시 열기…</button></div>
+      <div class="reason-box" id="admReason"><textarea class="memo-in" id="admReasonIn" style="min-height:70px" placeholder="다시 여는 사유 (검토 담당자에게 보입니다)"></textarea>
+        <div class="act-line"><button class="text-btn" id="admReopen">다시 열기</button></div></div>`;
+    else act = `<div class="who-now">검토 <b>${assignee}</b><small>등록 담당자의 보완을 기다리는 중</small></div>`;
+    const html = `<div class="work-title">관리</div>${act}
+      <div class="work-title" style="margin-top:34px">리포트</div>
+      <div class="rep-nums"><div><b>${memos.length}</b>메모</div><div><b>${efOf(id)}%</b>EF</div><div><b>${st === "completed" ? "3시간 5분" : "-"}</b>검토 소요</div></div>
+      <div class="acts" style="justify-content:flex-start"><button>리포트 내려받기 (.md)</button></div>`;
+    const box = document.getElementById("cwSide");
+    box.innerHTML = `<div class="pane-in">${html}</div>`;
+    const $ = k => box.querySelector("#" + k);
+    const showLoad = () => { if ($("admLoad")) $("admLoad").textContent = load($("admWho").value); };
+    if ($("admWho")) { $("admWho").onchange = showLoad; showLoad(); }
+    if ($("admGo")) $("admGo").onclick = () => {
+      const n = $("admWho").value, first = st === "received";
+      c[3] = n; c[2] = "assigned";
+      toast(first ? `${id} 배정 완료, 담당 ${n}` : `${id} 담당 변경, ${n}`); cwGo(3);
+    };
+    if ($("admOpen")) $("admOpen").onclick = () => $("admReason").classList.toggle("open");
+    if ($("admReopen")) $("admReopen").onclick = () => {
+      if (!$("admReasonIn").value.trim()) return toast("다시 여는 사유를 적어 주세요");
+      c[2] = "in_review"; toast(`${id} 다시 열기 완료, ${assignee} 검토 중`); cwGo(3);
+    };
+  }
+
+  // 오른쪽: 이력 · 리포트 (Guest는 이력만)
+  function renderSide(c) {
+    const [id, , st, assignee] = c;
+    const memos = MEMOS[id] || [];
+    const memoHidden = role === "registrar" && st !== "completed";
+    // 탭으로 나누지 않고 이력 · 리포트를 위아래로 한 번에 (Guest는 이력만)
+    const rows = [];
+      if (st === "completed") rows.push(["12-10 16:10", "검토 완료", "검토 중 → 검토 완료", assignee, ""]);
+      if (st === "revision" && REASON[id]) rows.push([REASON[id].at, "재검토 요청", "검토 중 → 재검토 요청", REASON[id].by, REASON[id].text]);
+      if (["in_review", "revision", "completed"].includes(st)) rows.push(["12-10 13:05", "검토 시작", "배정 → 검토 중 (자동)", assignee, ""]);
+      if (st !== "received") rows.push([`${c[4]} 10:20`, "담당자 배정", "검토 전 → 배정", "관리 담당자", ""]);
+      rows.push([`${c[4]} 09:12`, "케이스 등록", `영상 ${c[1] * 20}장`, "등록 담당자", ""]);
+      (PUBHIST[id] || []).forEach(([at, what, by]) => rows.unshift([at, what, "상태 그대로", by, ""]));
+    let html = `<div class="work-title">이력</div>` + rows.map(r => `<div class="hist"><span class="t">${r[0]}</span><b>${r[1]}</b><span>${r[2]}, ${who(r[3])}</span>${r[4] && role !== "guest" ? `<div class="r">사유: ${r[4]}</div>` : ""}</div>`).join("");
+    if (role !== "guest") html += `<div class="work-title" style="margin-top:30px">리포트</div>` + (memoHidden ? `<div class="notice">요약 리포트는 검토가 끝나면 볼 수 있습니다.</div>` :
+        `<div class="rep-nums"><div><b>${memos.length}</b>메모</div><div><b>${efOf(id)}%</b>EF</div><div><b>${st === "completed" ? "1시간 12분" : "-"}</b>검토 소요</div></div>
+         ${(() => { const v = memos.filter(m => m.ai); if (!v.length) return "";
+           const n = k => v.filter(m => m.ai.verdict === k).length, lv = v.map(m => m.ai.dice["좌심실 내강"]);
+           return `<div class="v-sum"><b>AI 분할 결과 판정</b>승인 ${n("approve")}, 수정 필요 ${n("needs_fix")}, 거절 ${n("reject")}<br>판정한 프레임의 좌심실 내강 Dice 평균 ${(lv.reduce((a, b) => a + b, 0) / lv.length).toFixed(2)}</div>`; })()}
+         <div class="acts" style="justify-content:flex-start"><button>리포트 내려받기 (.md)</button></div>`);
+    document.getElementById("cwSide").innerHTML = `<div class="pane-in">${html}</div>`;
+  }
+  const FR = ["data:image/jpeg;base64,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JKlqLj5WRhg46rXpniTwzG6s6AOcV53qMFzaFoipEfcYoAyASCR1qWNchW7Hj6VJBDubcadNA0HQ5QnIHvQA1Th+Tg10XhbVmsNYiJYGOQbTmuWk3ZBPQ9KsRPh4m9GoA9N8XRx6hbZT722vN4iQWRvvKcV3NvdCeBELZDpwT2rjdXs5LW6Z8cZoAq3C5w351BuZGBB+lWHZWTk8EdaptKACvUjoaANASxSx5lwvqTWbKy7yIydvrTGdm6nj0ptABRRRQAUUUUAFFFFABRRRQAUUUUAFFFFABRRRQAUUUUAFFFFABRRRQAUUUUAFFFFABRRRQAtGaSigBetHNJRQA7kc09cGo80obBoAuW13LbupDEgV2nh/xEgCK7Yweea4LcPWnRzmJsoaAPdLLVIrhVRirDuKp614biuwZoBkEZIxXm2k+IDbupeTbj16V6DoHjbTVG26vYE7He3BoA5DU/DTxzt5OUI5Hoax7qxvkAWWAgLzvHQ16ve654VuVaT+1rRWAJ4fn8u9YH/CceFjCFMV1nHIMAIP60AeZTBi/wA67RnoR0p+EVuGBFbOq+JrG/ikjXRYoyQdjiXlT69K5ouSMUAb9tqX2eJVkfAU/Kai1DWo502hCzDuehrDooAe8jOeTx6UyiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKAP/9k=", "data:image/jpeg;base64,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GMg8davwyBlDjgjrQB3WlT+bEsTdG4rD1nR2jmdo14zkUml32xkZTuIPSuutrZL+Alj85GR7UAeYzqwPzjoeRRMrwBJEyoIyp/pXW654fkQs0akk98Vyrh1Vre4J2j7oPY0AMFyVk3qvJ6g9DUvnxSLhlZH/ADFAiBiU4/GkEfMgHOR3oAqsxLHdximEA52mnsCOpzQgGcd6AL2gTGG8B6Zr1az8u/0xSUyR8pryC2ylwh969Q8CXXmJNA7ZK8gUAcTrdobO+ljA+XPFZvmmJgD9011Xj2ExXvmgcHrXLOgkXH5GgCVZVY9aHYDHqapLwSjHBHepoohK+JHIYfdoAn3daQnNVZHeM4alScHr1oAW4Xdj1FLdTIsQ5ySOBUE9wBwvJ71UJz1oACSTk0lFFABRRRQAUUUUAFFFFABRRRQAUUUUAFFFFABRRRQAUUUUAFFFFABRRRQAUtJRQAtLSCngCgBtOjkKNkdO9Iw5pKANaxm2SDHQ12WiagYyF3da87hlaNhzwK2bHUdjAhuhoA9agWG6gG/BJrj/ABR4YkZ2khX3HFTaNrijahbr612drPDd2+xyDu4FAHikwns/3UsfNJtlW08/5WQ8HHVa9I8R+GY3DSJhjivP9Qt7i03RbSF7igDJ5BweacEG1G7Hj6GpIYMnLflTpoWhHByhOcehoAaGCsM9c10XhXVTY6yhLfJINpBrlpNxwT93tVmCQCWFu6tQB6N4vhS/gJj+9tzXnsRIBVj8ymu4huRcQqhbKtHwTXHarZvaXJYDjOaAKtwvO4cetQ72R1IPTpVh2Vk5PBqk0gAK4yR0NAGkXimjzLhfc1mTMu8iPO31pjOzcE8elNoAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKAClzSUUAOpPrSUuaAFoHByDSA0cUAXLW+lgcEEkCuz0HxEuEV25Hoa4HPvT4pmiOUNAHuNnqkVyqo+1h3qDWPDsV0pmhXOeorzTStfMDrvfGD3r0HQPGunLhbq9gTsd7cYoA5PU/DTpcMIcow5Hoaxbqxvo1CyW5AU53Doa9Yvdd8K3CNJ/a1orDJwH5/wDr1z58b+FjDtMd3nHIMAIP60AeaTbi48xSg9CKcAiOMHIrY1XxNY38UiDRYoyQdjiXlT69K5suxGKAN+31H7PGFkkxt6H2qHUNZjnTaqFmHc9DWJRQA55Gc8n8KbRRQAUUUUAFFFFABRRRQAUUUUAFFFFABRRRQAUUUUAFFFFABRRRQAUUUUAFFFFABRRRQAUUUUAFFFFABRRRQAUUUUAFFFFABRRRQAUUUUAFFFFABRRRQAUUUUAFFFFABRRRQAUUUUAFFFFABRRRQAUUUUAFFFFABRRRQAUUUUAFFFFABRRRQAUUUUAFFFFABRRRQAUUUUAFFFFABRRRQAUUUUAFFFFABRRRQAUUUUAFFFFABRRRQAUUUUAFFFFABRRRQAUUUUAFFFFABRRRQAUUUUAFFFFAH//Z"];
+  let playing = null;
+  function stopPlay() { if (playing) { clearInterval(playing); playing = null; document.getElementById("cwPlay").textContent = "▶"; } }
+  document.getElementById("cwPlay").onclick = e => {
+    if (playing) return stopPlay();
+    e.target.textContent = "❚❚";
+    playing = setInterval(() => setFrame(view.ph % 20 + 1), 140);
+  };
+
+  setRole("admin"); renderRows(); renderReviewers();
+
+  // 가장 긴 탭(검토 전) 높이로 표 영역을 고정: 탭을 바꿔도 페이지 길이가 줄지 않아 화면이 위로 튀지 않는다
+  document.getElementById("tableArea").style.minHeight = document.getElementById("tableArea").offsetHeight + "px";
+  requestAnimationFrame(() => { document.querySelector("#seg .ind").style.transition = "none"; moveInd();
+    requestAnimationFrame(() => document.querySelector("#seg .ind").style.transition = ""); });
+</script>
+</body>
+</html>

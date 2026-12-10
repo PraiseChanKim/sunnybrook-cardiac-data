@@ -50,7 +50,7 @@ def test_invalid_ai_result_rejected_before_saving(bad, msg):
 
 
 def test_unknown_verdict_and_wrong_people():
-    with pytest.raises(MemoError, match="판단"):
+    with pytest.raises(MemoError, match="판정을 선택"):
         save_ai_review(case(), "rev1", REVIEWER, None, "", AI)
     with pytest.raises((MemoError, TransitionError)):
         save_ai_review(case(), "rev2", REVIEWER, APPROVE, "", AI)  # 다른 검토자
@@ -77,4 +77,4 @@ def test_describe_and_summary_and_report():
     assert s["metric_means"]["dice_lv"] == pytest.approx(0.806)
     assert s["issues"][0]["frame"] == "IM-0001-0005"
     md = report_to_markdown(build_report(b.case, memos, a.history + b.history, generated_by="rev1"))
-    assert "## AI 결과 검토" in md and "수정 필요 · IM-0001-0005" in md
+    assert "## AI 분할 결과 판정" in md and "수정 필요 · IM-0001-0005" in md

@@ -24,6 +24,10 @@ from src.backend import users
 from src.backend.worklist import masked_names
 from src.review.review_status import ACTION_LABELS, STATUS_LABELS
 
+# 상태는 그대로 두고 남기는 기록 (review_store.set_public)
+# 상태는 그대로 두고 남기는 기록 (review_store.set_public, delete_memo)
+EXTRA_ACTION_LABELS = {"publish": "Guest 공개", "unpublish": "공개 해제", "memo_delete": "메모 삭제"}
+
 KST = timezone(timedelta(hours=9))
 
 # Guest에게 이름 대신 보여 줄 역할 이름
@@ -99,11 +103,13 @@ def timeline(history: list[dict], names: dict[str, str], *, mask: bool = False) 
     rows = []
     for entry in reversed(entries):
         action = entry.get("action", "")
+        if mask and action == "memo_delete":
+            continue  # 지운 메모는 담당자끼리의 기록이라 Guest에게는 보이지 않는다
         from_status = entry.get("from_status")
         to_status = entry.get("to_status")
         rows.append({
             "at": format_kst(entry.get("at")),
-            "action_label": ACTION_LABELS.get(action, action),
+            "action_label": ACTION_LABELS.get(action) or EXTRA_ACTION_LABELS.get(action, action),
             "from_label": STATUS_LABELS.get(from_status, from_status or ""),
             "to_label": STATUS_LABELS.get(to_status, to_status or ""),
             "who": person(entry.get("by"), entry.get("role")),
