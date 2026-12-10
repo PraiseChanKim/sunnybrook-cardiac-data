@@ -202,3 +202,86 @@ def render_ai_comment(
     if saved:
         _show(saved)
 
+
+# ---- 시안 모양 화면(components/ai_ui)에 보낼 값 ----
+# [han 수정 2026-12-10] 위의 render_ai_comment는 그대로 두고, custom component용 값을 만드는 함수를 더했다.
+
+
+def frame_comparison(image, ai_labels, contours: dict, dicom_file, frame_info: dict | None, batch_results):
+    """AI 분할과 전문가 윤곽을 비교한 수치와 LLM에 보낼 값. 비교할 수 없으면 ValueError(KeyError)."""
+    ai_masks = comparison.masks_from_labels(ai_labels)
+    expert_masks = comparison.expert_masks_from_contours(image.shape, contours)
+    metrics = comparison.compare_masks(ai_masks, expert_masks, pixel_spacing=_pixel_spacing(dicom_file))
+    payload = {"structures": metrics}
+    if frame_info:
+        payload["frame"] = frame_info
+    summary = comparison.case_validation_summary(batch_results)
+    if summary:
+        payload["case_validation"] = summary
+    return metrics, payload
+
+
+def _area_text(entry: dict, key: str) -> str:
+    unit, suffix = ("mm²", "_mm2") if "ai_area_mm2" in entry else ("px²", "_px")
+    return f"{entry[key + suffix]:,.0f} {unit}"
+
+
+def metric_row(name: str, entry: dict) -> dict:
+    """표의 한 줄: 부위, 앱이 계산한 수치, 겹침 (시안 renderLlm의 .lr)."""
+    level = entry.get("overlap", "none")
+    row = {
+        "id": name,
+        "name": STRUCTURE_LABELS[name],
+        "overlap": {"label": OVERLAP_LABELS[level], "level": level},
+        "small": [],
+    }
+    if not entry["expert_available"]:
+        row["num"] = f"AI 면적 {_area_text(entry, 'ai_area')}"
+        return row
+    unit, suffix = ("mm²", "_mm2") if "ai_area_mm2" in entry else ("px²", "_px")
+    row["num"] = f"Dice {entry['dice']:.2f}, IoU {entry['iou']:.2f}"
+    row["small"] = [
+        f"전문가 {entry['expert_area' + suffix]:,.0f} / AI {entry['ai_area' + suffix]:,.0f} {unit}, "
+        f"면적 오차 {entry['area_error_percent']:.1f}%",
+        f"AI에만 {entry['false_positive' + suffix]:,.0f}, 전문가에만 {entry['false_negative' + suffix]:,.0f} {unit}",
+    ]
+    return row
+
+
+def ai_panel(*, case_id: str, frame: str, metrics: dict, payload: dict, user, role: str,
+             pending: bool = False, error: str | None = None) -> dict:
+    """AI 분할 탭 아래 LLM 칸의 내용 (표, 받은 설명, 버튼)."""
+    from src.ui import llm_panel
+
+    rows = [metric_row(name, entry) for name, entry in metrics.items()]
+    return llm_panel.build(
+        role=role,
+        rows=rows,
+        load_saved=lambda: _saved_opinion(user.uid, case_id, frame, payload),
+        explanations=lambda saved: {item["name"]: item["explanation"] for item in saved["opinion"]["structures"]},
+        unassigned=llm_panel.UNASSIGNED_AI,
+        pending=pending,
+        error=error,
+        ask="llm_ai",
+        columns="ai",
+    )
+
+
+def request_ai_opinion(*, case_id: str, frame: str, payload: dict, user) -> str | None:
+    """LLM 설명을 받아 저장한다 (이미 받은 것이 있으면 다시 받는다). 잘 안 되면 화면에 보일 문장을, 잘 되면 None을 돌려준다."""
+    try:
+        refresh = bool(_saved_opinion(user.uid, case_id, frame, payload))
+        _create_opinion(user.uid, case_id, frame, payload, refresh=refresh)
+    except users.PermissionDenied:
+        return "설명 받기는 담당 검토자만 할 수 있습니다."
+    except _ERRORS as error:
+        return str(error)
+    except GoogleAPICallError:
+        return "저장소에 연결하지 못했습니다. 잠시 후 다시 시도하세요."
+    return None
+
+
+def remember_for_review(case_id: str, frame: str, metrics: dict) -> None:
+    """3단계 '검토하기'의 AI 결과 판정 칸이 쓸 이 프레임의 결과를 기억해 둔다."""
+    st.session_state["last_ai"] = {"case_id": case_id, "frame": frame, "model": ALGORITHM_NAME, "metrics": metrics}
+
