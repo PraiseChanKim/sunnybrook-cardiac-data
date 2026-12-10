@@ -504,6 +504,19 @@
   .work .attach b { color: var(--link); font-weight: 600; }
 
   .work-title:empty { display: none; }
+  /* 2단계 아래: 보면서 바로 적는 메모 */
+  .memo-strip { margin-top: 40px; padding-bottom: 20px; }
+  .memo-strip .ms-head { display: flex; align-items: baseline; gap: 16px; margin-bottom: 8px; }
+  .memo-strip .ms-head .work-title { margin: 0; }
+  .memo-strip .ms-at { font-size: 12px; color: var(--muted); } .memo-strip .ms-at b { color: var(--link); font-weight: 600; }
+  .memo-strip .ms-in { display: flex; gap: 14px; align-items: center; margin-bottom: 10px; }
+  .memo-strip .ms-in input { flex: 1; }
+  .memo-strip .ms-list { columns: 2; column-gap: 40px; }
+  .memo-strip .ms-list .memo { break-inside: avoid; }
+  .cmp2 { display: grid; grid-template-columns: 1fr 1fr; gap: 32px; }
+  .decide { display: flex; gap: 22px; align-items: center; margin: 6px 0 4px; }
+  .decide .text-btn { font-size: 16px; padding-left: 0; }
+  .decide .minor { color: var(--sub); font-weight: 600; }
   /* 관리 담당자 '기록' */
   .flow { display: flex; align-items: flex-start; padding: 10px 0 4px; }
   .flow .node { display: flex; flex-direction: column; align-items: center; gap: 4px; min-width: 76px; text-align: center; }
@@ -798,6 +811,7 @@
             <div class="under" style="max-width:none"><span class="sub" id="aiSum"></span><span class="sp"></span><button class="text-btn">케이스 전체 다시 계산</button></div>
           </div>
         </div>
+        <div class="memo-strip" id="memoStrip"></div>
       </div>
     </div>
 
@@ -1389,6 +1403,7 @@
     contours(document.getElementById("ovB"), view.exp, view.ai);
     const lp = document.getElementById("locPhB"); if (lp) lp.textContent = phLabel(ph);
     const ls = document.getElementById("locPh"); if (ls && +ls.value !== ph) ls.value = ph;
+    msAt();
   }
   function anaGo(key) {
     anaTab = key;
@@ -1406,6 +1421,7 @@
     if (!seg.place) seg.place = initSeg(seg, key => anaGo(key));
     requestAnimationFrame(() => seg.place(false));
     if (anaTab === "img") renderImg(); else if (anaTab === "lv") renderLv(c); else if (anaTab === "ai") renderAi(c); else renderVal(c);
+    renderMemoStrip();
   }
   // 영상 탭: 처리하지 않으면 한 장, 처리하면 원본 / 결과 나란히. 옵션은 늘 펼쳐 둔다
   function renderImg() {
@@ -1456,9 +1472,10 @@
     if (v) v.oninput = e => { view.val = +e.target.value; e.target.previousElementSibling.querySelector("b").textContent = view.val;
       const fx = filterOf(view.algo, view.val) + " " + toneOf();
       document.getElementById(view.cmp ? "cwImg2" : "cwImg").style.filter = fx;
-      document.getElementById(view.cmp ? "capB" : "capA").textContent = procText(); };
+      document.getElementById(view.cmp ? "capB" : "capA").textContent = procText(); msAt(); };
     const on = (id, k) => { const el = box.querySelector("#" + id); if (el) el.onchange = e => { view[k] = e.target.checked; renderImg(); }; };
     on("chkCmp", "cmp"); on("chkRoi", "roi"); on("chkExp", "exp"); on("chkAi", "ai");
+    msAt();
   }
   document.getElementById("pngBtn").onclick = () => toast(`${cwCase}_s${view.sl}_p${view.ph}${processed() ? "_" + view.algo.replace(/ /g, "") : ""}.png 저장 완료`);
   document.getElementById("dcmBtn").onclick = e => { const open = document.getElementById("dcmBox").classList.toggle("open"); e.target.textContent = open ? "DICOM 정보 ▴" : "DICOM 정보 ▾"; };
@@ -1529,8 +1546,8 @@
   function jumpTo(m) {
     resetView();
     Object.assign(view, { sl: m.sl, ph: m.ph, algo: m.algo, val: m.val ?? null, flash: `메모 시점으로 이동 · 단면 ${m.sl} · 위상 ${m.ph} · ${m.proc}` });
-    anaTab = "img";
-    cwGo(2); anaGo("img");
+    anaTab = m.tab || "img";
+    cwGo(2); anaGo(anaTab);
   }
 
   // ---------- ③ 검토 · 보완 · 기록 · 연습 ----------
@@ -1538,6 +1555,45 @@
       <div class="m">${who(m.by)} · ${m.at} · 단면 ${m.sl} · 위상 ${m.ph} · ${m.proc}${canEdit && m.by === ME.reviewer ? ' · <a style="color:var(--link);cursor:pointer" onclick="event.stopPropagation()">수정</a>' : ""} <span class="go">· 이 시점 보기 →</span></div></div>`).join("")
       || `<div class="sub" style="font-size:13px;padding:10px 0">아직 메모가 없습니다.</div>`;
   const now = () => "12-10 " + new Date().toTimeString().slice(0, 5);
+  // ---------- ② 아래 메모 칸: 영상을 보면서 바로 적는다 (지금 시점·탭이 메모에 붙는다) ----------
+  const TAB_NAME = { img: "영상", lv: "좌심실 기능", ai: "AI 분할", val: "성능 검증" };
+  const CHIPS = { img: ["윤곽 정합 양호", "윤곽 일부 불일치", "영상 노이즈로 판독 어려움", "수축기 이완기 확인"],
+                  lv: ["EF 감소 확인", "벽운동 저하 의심", "ED · ES 위상 적절"],
+                  ai: ["AI 윤곽 정합 양호", "기저부 윤곽 불일치", "심첨부 과분할"],
+                  val: ["전반적 Dice 양호", "기저부 단면 Dice 낮음"] };
+  const canWrite = c => role === "reviewer" && c[3] === ME.reviewer && ["assigned", "in_review"].includes(c[2]);
+  const atText = () => `단면 ${view.sl} · 위상 ${view.ph} · ${procText()}${anaTab !== "img" ? " · " + TAB_NAME[anaTab] : ""}`;
+  function msAt() { const el = document.getElementById("msAt"); if (el) el.textContent = atText(); }
+  function renderMemoStrip() {
+    const c = byId(cwCase), id = c[0], box = document.getElementById("memoStrip");
+    const memos = MEMOS[id] || (MEMOS[id] = []);
+    const guest = role === "guest", write = canWrite(c) || guest;
+    if (role === "registrar" && c[2] !== "completed") { box.innerHTML = ""; return; }  // 등록 담당자: 검토 완료 케이스 메모만
+    const list = guest ? (PRACTICE[id] || []) : memos;
+    box.innerHTML = `<div class="ms-head"><span class="work-title">${guest ? "연습 메모 · 이 접속 동안만" : write ? "메모" : "메모 · 읽기 전용"}${list.length ? " " + list.length + "개" : ""}</span>
+        ${write ? `<span class="ms-at">함께 남는 시점 <b id="msAt">${atText()}</b></span>` : ""}</div>`
+      + (write ? `<div class="chips">${CHIPS[anaTab].map(t => `<span>${t}</span>`).join("")}</div>
+        <div class="ms-in"><input class="uline" id="msIn" placeholder="${guest ? "직접 소견을 적어 보세요 (Enter로 남기기)" : "보면서 소견을 적고 Enter"}"><button class="text-btn" id="msSave">${guest ? "연습 메모 남기기" : "저장하기"}</button></div>` : "")
+      + `<div class="ms-list">${list.map((m, i) => `<div class="memo link" data-i="${i}" title="이 메모를 쓸 때의 화면으로"><div>${m.text}</div>
+          <div class="m">${guest ? "연습 메모" : who(m.by)} · ${m.at} · 단면 ${m.sl} · 위상 ${m.ph} · ${m.proc}${m.tab && m.tab !== "img" ? " · " + TAB_NAME[m.tab] : ""} <span class="go">· 이 시점 보기 →</span></div></div>`).join("")
+        || `<div class="sub" style="font-size:13px;padding:8px 0">${write ? "아직 메모가 없습니다. 영상을 보면서 바로 적어 보세요." : "아직 메모가 없습니다."}</div>`}</div>`;
+    box.querySelectorAll(".memo.link").forEach(el => el.onclick = () => jumpTo(list[+el.dataset.i]));
+    const input = box.querySelector("#msIn");
+    if (!input) return;
+    box.querySelectorAll(".chips span").forEach(sp => sp.onclick = () => { input.value = (input.value ? input.value + " " : "") + sp.textContent + "."; input.focus(); });
+    const save = () => {
+      const text = input.value.trim();
+      if (!text) return toast("메모를 먼저 적어 주세요");
+      const m = { by: guest ? "Guest" : ME.reviewer, at: now(), text, proc: procText(), sl: view.sl, ph: view.ph, algo: view.algo, val: processed() ? algoVal() : null, tab: anaTab };
+      if (guest) (PRACTICE[id] = PRACTICE[id] || []).unshift(m);
+      else { memos.unshift(m); if (c[2] === "assigned") { c[2] = "in_review"; renderHead(); } }  // 첫 메모 → 검토 중 (자동)
+      toast(`메모 저장 · ${atText()}`);
+      renderMemoStrip();
+      document.getElementById("msIn") && document.getElementById("msIn").focus();
+    };
+    box.querySelector("#msSave").onclick = save;
+    input.onkeydown = e => { if (e.key === "Enter" && !e.isComposing) save(); };
+  }
   function renderWork() {
     const c = byId(cwCase), [id, , st, assignee] = c;
     const memos = MEMOS[id] || (MEMOS[id] = []);
@@ -1555,13 +1611,12 @@
     if (role === "reviewer") {
       const mine = assignee === ME.reviewer;
       if (mine && ["assigned", "in_review"].includes(st)) {
-        title = st === "assigned" ? "검토 · 첫 메모를 저장하면 검토가 시작됩니다" : "검토";
-        html = `<div class="chips"><span>윤곽 정합 양호</span><span>윤곽 일부 불일치</span><span>영상 노이즈로 판독 어려움</span><span>수축기 이완기 확인</span></div>
-          <textarea class="memo-in" id="memoIn" placeholder="소견을 적어 주세요"></textarea>${attach}
-          <div class="acts"><button id="aSave">저장하기</button><button id="aDone">저장하고 검토 완료</button><button class="minor" id="aRev">재검토 요청…</button></div>
+        title = "검토 · 메모를 확인하고 판정하세요";
+        html = (memos.length ? "" : `<div class="notice">아직 메모가 없습니다. <a style="color:var(--link);cursor:pointer" id="toStage">← 영상 분석</a>에서 보면서 남겨 주세요.</div>`)
+          + `<div class="decide"><button class="text-btn" id="aDone">검토 완료</button><button class="text-btn minor" id="aRev">재검토 요청…</button></div>
           <div class="reason-box" id="reasonBox"><textarea class="memo-in" id="reasonIn" style="min-height:70px" placeholder="등록 담당자에게 보낼 사유 (예: 기저부 위상 3~6이 흐립니다)"></textarea>
             <div class="acts"><button id="aRevSend">재검토 요청 보내기</button></div></div>
-          <div class="work-title" style="margin-top:22px">메모 ${memos.length}개 · 누르면 그 시점의 영상으로</div>` + memoHtml(memos, true);
+          <div class="work-title" style="margin-top:26px">메모 ${memos.length}개 · 누르면 그 시점으로</div>` + memoHtml(memos, true);
       } else if (mine && st === "revision") {
         title = "검토 · 보완 기다리는 중";
         html = `<div class="notice rev"><small>내가 남긴 재검토 요청 · ${REASON[id] ? REASON[id].at : ""}</small>${REASON[id] ? REASON[id].text : ""}</div>
@@ -1590,17 +1645,16 @@
       }
     } else {  // Guest
       const mine = PRACTICE[id] || [];
-      title = "연습 · 공식 메모 (담당자 이름은 가립니다)";
-      html = memoHtml(memos, false) + `
-        <div class="work-title" style="margin-top:22px">연습 메모</div>
-        <textarea class="memo-in" id="memoIn" placeholder="직접 소견을 적어 보세요. 이 접속 동안만 남고 저장되지 않습니다."></textarea>${attach}
-        <div class="acts"><button id="aPractice">연습 메모 남기기</button></div>`
-        + mine.map(m => `<div class="memo practice"><div>${m.text}</div><div class="m">연습 메모 · ${m.at} · 단면 ${m.sl} · 위상 ${m.ph} · ${m.proc}</div></div>`).join("");
+      title = "";
+      html = `<div class="cmp2"><div><div class="work-title">공식 메모 · 담당자 이름은 가립니다</div>${memoHtml(memos, false)}</div>
+        <div><div class="work-title">내 연습 메모</div>${mine.map((m, i) => `<div class="memo practice link" data-p="${i}"><div>${m.text}</div><div class="m">${m.at} · 단면 ${m.sl} · 위상 ${m.ph} · ${m.proc}</div></div>`).join("")
+          || `<div class="sub" style="font-size:13px;padding:10px 0">아직 없습니다. <a style="color:var(--link);cursor:pointer" id="toStage">← 영상 분석</a>에서 보면서 적어 보세요.</div>`}</div></div>`;
     }
     document.getElementById("workTitle").textContent = title;
     const box = document.getElementById("cwWork");
     box.innerHTML = `<div class="pane-in">${html}</div>`;
-    box.querySelectorAll(".memo.link").forEach(el => el.onclick = () => jumpTo(memos[+el.dataset.i]));
+    box.querySelectorAll(".memo.link").forEach(el => el.onclick = () => jumpTo(el.dataset.p != null ? PRACTICE[id][+el.dataset.p] : memos[+el.dataset.i]));
+    const back = box.querySelector("#toStage"); if (back) back.onclick = () => cwGo(2);
     box.querySelectorAll(".chips span").forEach(s => s.onclick = () => { const t = document.getElementById("memoIn"); t.value = (t.value ? t.value + " " : "") + s.textContent + "."; t.focus(); });
     const $ = id => box.querySelector("#" + id);
     const newMemo = text => ({ by: ME.reviewer, at: now(), text, proc: procText(), sl: view.sl, ph: view.ph,
@@ -1616,7 +1670,7 @@
     if ($("aDone")) $("aDone").onclick = () => {
       const list = caseList(), idx = list.findIndex(x => x[0] === id);
       const nextId = (list[idx + 1] || list[idx - 1] || [])[0];
-      if (!save() && !memos.length) return toast("메모를 하나 이상 남겨야 검토를 완료할 수 있습니다");
+      if (!memos.length) return toast("메모를 하나 이상 남겨야 검토를 완료할 수 있습니다");
       c[2] = "completed";
       if (nextId) { toast(`${id} 검토 완료 · 다음 케이스: ${nextId}`); cwCase = nextId; resetView(); cwGo(2); }
       else { toast(`${id} 검토 완료 · 이 묶음의 케이스를 모두 끝냈습니다`); cwGo(1); }
