@@ -1669,10 +1669,12 @@
       if (mine && ["assigned", "in_review"].includes(st)) {
         title = "검토 · 메모를 확인하고 판정하세요";
         html = (memos.length ? "" : `<div class="notice">아직 메모가 없습니다. <a style="color:var(--link);cursor:pointer" id="toStage">← 영상 분석</a>에서 보면서 남겨 주세요.</div>`)
-          + `<div class="decide"><button class="text-btn" id="aDone">검토 완료</button><button class="text-btn minor" id="aRev">재검토 요청…</button></div>
+          // 메모를 먼저 훑어보고 → 아래에서 판정
+          + `<div class="work-title">메모 ${memos.length}개</div>` + memoHtml(memos, true)
+          + `<div class="work-title" style="margin-top:30px">판정</div>
+          <div class="decide"><button class="text-btn" id="aDone">검토 완료</button><button class="text-btn minor" id="aRev">재검토 요청…</button></div>
           <div class="reason-box" id="reasonBox"><textarea class="memo-in" id="reasonIn" style="min-height:70px" placeholder="등록 담당자에게 보낼 사유 (예: 기저부 위상 3~6이 흐립니다)"></textarea>
-            <div class="acts"><button id="aRevSend">재검토 요청 보내기</button></div></div>
-          <div class="work-title" style="margin-top:26px">메모 ${memos.length}개</div>` + memoHtml(memos, true);
+            <div class="acts"><button id="aRevSend">재검토 요청 보내기</button></div></div>`;
       } else if (mine && st === "revision") {
         title = "검토 · 보완 기다리는 중";
         html = `<div class="notice rev"><small>내가 남긴 재검토 요청 · ${REASON[id] ? REASON[id].at : ""}</small>${REASON[id] ? REASON[id].text : ""}</div>
