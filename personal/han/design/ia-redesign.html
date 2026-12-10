@@ -506,6 +506,20 @@
   .snap .cap { font-size: 13px; color: var(--text); margin-top: 8px; line-height: 1.6; }
   .snap .cap small { display: block; color: var(--muted); font-size: 12px; }
   .snap .text-btn { font-size: 13px; padding-left: 0; margin-top: 6px; }
+  /* AI 결과 판정 (검토하기) */
+  .verdict { margin-top: 28px; }
+  .verdict .v-ctx { font-size: 12px; color: var(--muted); margin: -4px 0 10px; }
+  .v-opts { display: flex; gap: 22px; margin-bottom: 8px; }
+  .v-opt { display: inline-flex; align-items: center; gap: 8px; margin: 0; font-size: 14px; color: var(--sub); cursor: pointer; }
+  .v-opt i { width: 14px; height: 14px; border-radius: 50%; border: 1.5px solid rgba(237,235,232,.35); box-sizing: border-box; transition: all 160ms ease; }
+  .v-opt.on { color: var(--text); font-weight: 600; }
+  .v-opt.on i { border: 4.5px solid var(--btn); background: #fff; }
+  .v-in { display: flex; gap: 14px; align-items: center; }
+  .v-in input { flex: 1; }
+  .v-badge { font-size: 12px; font-weight: 700; margin-right: 8px; }
+  .mrow .mt .v-dice { display: block; font-size: 11px; color: var(--muted); }
+  .v-sum { font-size: 13px; color: var(--sub); line-height: 1.7; margin: 4px 0 10px; }
+  .v-sum b { display: block; color: var(--text); font-weight: 600; }
   /* Guest 공개 토글 */
   .pub { margin-top: 30px; }
   .pub .work-title { margin-bottom: 8px; }
@@ -1711,7 +1725,7 @@
   function memoHtml(list, canEdit, practice = false) {
     const own = m => practice || (canEdit && m.by === ME.reviewer);
     return `<div class="mlist" data-src="${practice ? "practice" : "case"}">` + (list.map((m, i) => `<div class="mrow" data-i="${i}">
-        <div class="mt">${m.text}${m.edited ? ' <small>(수정됨)</small>' : ""}</div>
+        <div class="mt">${typeof verdictBadge === "function" ? verdictBadge(m) : ""}${m.text}${m.edited ? ' <small>(수정됨)</small>' : ""}${m.ai ? `<small class="v-dice">${Object.entries(m.ai.dice).map(([k, v]) => `${k} Dice ${v}`).join(", ")}</small>` : ""}</div>
         <div class="mm by">${practice ? "연습 메모" : "commented by <b>" + who(m.by) + "</b>"} at ${m.at}</div>
         <div class="mm"><button class="where" title="이 메모를 쓸 때의 화면으로">${memoWhere(m)} ↗</button></div>
         <div class="mm act">${own(m) ? '<button class="ed">수정</button><button class="del">삭제</button>' : ""}</div></div>`).join("")
@@ -1804,6 +1818,7 @@
         html = (memos.length ? "" : `<div class="notice">아직 메모가 없습니다. <a style="color:var(--link);cursor:pointer" id="toStage">← 영상 분석</a>에서 보면서 남겨 주세요.</div>`)
           // 메모를 먼저 훑어보고 → 아래에서 판정
           + `<div class="work-title">메모 ${memos.length}개</div>` + memoHtml(memos, true)
+          + verdictHtml(c)
           + `<div class="reason-box" style="margin-top:18px" id="reasonBox"><textarea class="memo-in" id="reasonIn" style="min-height:70px" placeholder="등록 담당자에게 보낼 사유 (예: 기저부 위상 3~6이 흐립니다)"></textarea>
             <div class="acts"><button id="aRevSend">재검토 요청 보내기</button></div></div>`;
       } else if (mine && st === "revision") {
@@ -1866,6 +1881,7 @@
       else { toast(`${id} 검토 완료, 남은 케이스가 없습니다`); cwGo(1); }
     };
     if ($("aRev")) $("aRev").onclick = () => $("reasonBox").classList.toggle("open");
+    bindVerdict(box, c, memos);
     if ($("aRevSend")) $("aRevSend").onclick = () => {
       const text = $("reasonIn").value.trim();
       if (!text) return toast("사유를 적어 주세요");
@@ -1880,6 +1896,35 @@
     };
     if (role === "admin") renderAdminSide(c); else renderSide(c);
   }
+  // ---------- AI 결과 판정 (사람이 함: 승인 / 수정 필요 / 거절). 실제 앱 src/review/review_ai.py ----------
+  // LLM 설명과 섞이지 않게 AI 탭이 아니라 '검토하기'에 둔다. 판정은 메모로 저장되고 그때의 Dice가 함께 남는다.
+  const VERDICTS = [["approve", "승인", "var(--link)"], ["needs_fix", "수정 필요", "var(--brand)"], ["reject", "거절", "var(--deep)"]];
+  let verdictPick = null;
+  function verdictHtml(c) {
+    const m = frameMetrics();
+    return `<div class="verdict"><div class="work-title">AI 결과 판정</div>
+      <div class="v-ctx">단면 ${view.sl}, ${phLabel(view.ph)}의 AI 분할 (Dice 좌심실 내강 ${m[0].d.toFixed(2)}, 심근 ${m[1].d.toFixed(2)})</div>
+      <div class="v-opts">${VERDICTS.map(([k, l]) => `<label class="v-opt ${verdictPick === k ? "on" : ""}" data-v="${k}"><i></i>${l}</label>`).join("")}</div>
+      <div class="v-in"><input class="uline" id="vReason" placeholder="이유 (수정 필요, 거절은 꼭 적어 주세요)"><button class="text-btn" id="vSave">판정 저장</button></div></div>`;
+  }
+  function bindVerdict(box, c, memos) {
+    box.querySelectorAll(".v-opt").forEach(o => o.onclick = () => { verdictPick = o.dataset.v; box.querySelectorAll(".v-opt").forEach(x => x.classList.toggle("on", x === o)); });
+    const save = box.querySelector("#vSave");
+    if (!save) return;
+    save.onclick = () => {
+      if (!verdictPick) return toast("승인, 수정 필요, 거절 중에서 골라 주세요");
+      const reason = box.querySelector("#vReason").value.trim(), [, label] = VERDICTS.find(v => v[0] === verdictPick);
+      if (verdictPick !== "approve" && !reason) return toast(`'${label}'에는 이유를 적어 주세요`);
+      const m = frameMetrics();
+      memos.unshift({ by: ME.reviewer, at: now(), text: reason || "AI 결과 확인", proc: procText(), sl: view.sl, ph: view.ph, algo: view.algo, val: null, tab: "ai",
+        ai: { verdict: verdictPick, dice: { "좌심실 내강": +m[0].d.toFixed(2), "좌심실 심근": +m[1].d.toFixed(2) } } });
+      if (c[2] === "assigned") c[2] = "in_review";
+      toast(`AI 결과 ${label} 저장`); verdictPick = null; cwGo(3);
+    };
+  }
+  const verdictBadge = m => { if (!m.ai) return ""; const [, l, col] = VERDICTS.find(v => v[0] === m.ai.verdict);
+    return `<span class="v-badge" style="color:${col}">AI ${l}</span>`; };
+
   // ---------- Guest 공개 토글 (해당 영상 아래) ----------
   // 실제 앱: access.can_set_public (담당 검토자만, 검토 중·완료일 때) → ReviewStore.set_public
   function renderPublic(c) {
@@ -1987,6 +2032,9 @@
     let html = `<div class="work-title">이력</div>` + rows.map(r => `<div class="hist"><span class="t">${r[0]}</span><b>${r[1]}</b><span>${r[2]}, ${who(r[3])}</span>${r[4] && role !== "guest" ? `<div class="r">사유: ${r[4]}</div>` : ""}</div>`).join("");
     if (role !== "guest") html += `<div class="work-title" style="margin-top:30px">리포트</div>` + (memoHidden ? `<div class="notice">요약 리포트는 검토가 끝나면 볼 수 있습니다.</div>` :
         `<div class="rep-nums"><div><b>${memos.length}</b>메모</div><div><b>${efOf(id)}%</b>EF</div><div><b>${st === "completed" ? "1시간 12분" : "-"}</b>검토 소요</div></div>
+         ${(() => { const v = memos.filter(m => m.ai); if (!v.length) return "";
+           const n = k => v.filter(m => m.ai.verdict === k).length, lv = v.map(m => m.ai.dice["좌심실 내강"]);
+           return `<div class="v-sum"><b>AI 결과 판정</b>승인 ${n("approve")}, 수정 필요 ${n("needs_fix")}, 거절 ${n("reject")}<br>판정한 프레임의 좌심실 내강 Dice 평균 ${(lv.reduce((a, b) => a + b, 0) / lv.length).toFixed(2)}</div>`; })()}
          <div class="acts" style="justify-content:flex-start"><button>리포트 내려받기 (.md)</button></div>`);
     document.getElementById("cwSide").innerHTML = `<div class="pane-in">${html}</div>`;
   }
