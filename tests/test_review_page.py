@@ -107,8 +107,8 @@ def test_other_reviewer_reads_completed_case_without_writing(env):
     assert store().cases[cid]["status"] == "completed"
 
     at = run_as(env, "rev2")
-    case_box = [s for s in at.selectbox if s.label == "케이스 선택"][0]
-    assert case_box.options == [cid]  # 완료된 케이스만 보인다
+    case_list = at.radio(key="work_case")
+    assert case_list.options == [cid]  # 완료된 케이스만 보인다
     assert "panel_save" not in [b.key for b in at.button]
     assert any("담당 검토자는" in i.value for i in at.info)
 
