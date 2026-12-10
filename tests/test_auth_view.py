@@ -146,7 +146,7 @@ def test_logout_clears_session(stored_role):
     page = new_page(logged_in=True)
     page.session_state["previous_choice"] = "case-1"
     page.run()
-    page.sidebar.button[0].click().run()
+    page.button(key="logout_button").click().run()
     assert PROTECTED not in headers(page)
     assert len(page.text_input) == 2
     assert auth.SESSION_KEY not in page.session_state
@@ -187,3 +187,22 @@ def test_main_app_opens_viewer_for_each_role(stored_role, role):
     assert nav.value == "MRI 뷰어"
     assert list(nav.options) == auth_view.pages_for(role)
     assert len(page.sidebar.radio) == 0  # 사이드바 메뉴는 없다
+
+
+def test_password_reset_button_sends_mail(monkeypatch, stored_role):
+    sent = []
+    monkeypatch.setattr(auth, "send_password_reset", lambda email, **kw: sent.append(email))
+    page = new_page(logged_in=True).run()
+    page.button(key="password_reset_button").click().run()
+    assert sent == [USER.email]
+    assert any("재설정 메일을 보냈습니다" in m.value for m in page.success)
+
+
+def test_password_reset_error_is_shown(monkeypatch, stored_role):
+    def fail(email, **kw):
+        raise AuthError("요청이 너무 많습니다.")
+
+    monkeypatch.setattr(auth, "send_password_reset", fail)
+    page = new_page(logged_in=True).run()
+    page.button(key="password_reset_button").click().run()
+    assert any("요청이 너무 많습니다" in m.value for m in page.error)

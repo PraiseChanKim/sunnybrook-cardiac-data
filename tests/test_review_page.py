@@ -182,7 +182,29 @@ def test_revision_and_registrar_resubmit_in_viewer(env):
 
     # 등록 담당자는 검토 관리 메뉴가 없어도 MRI 뷰어 패널에서 재제출
     at = run_as(env, "reg1")
+    # 등록 담당자에게 보완 요청 사유와 보완 영상 추가 칸이 보인다.
+    assert any("재촬영 필요" in w.value for w in at.warning)
+    assert "영상 추가" in [b.label for b in at.button]
     at.button(key="panel_act_resubmit").click().run()
     assert store().cases[cid]["status"] == "in_review"
     assert [h["action"] for h in store().history] == [
         "assign", "start", "request_revision", "resubmit"]
+
+
+def test_viewer_shows_case_header_tools_and_lv_function(env):
+    at = run_as(env, "admin1")
+    cid = at.radio(key="work_case").options[0]
+    text = " ".join(m.value for m in at.markdown)
+    assert f'<span class="case-id">{cid}</span>' in text  # 케이스 머리글
+    assert "영상 출처" in text  # 하단 안내
+    labels = [m.label for m in at.metric]
+    assert "박출률 (EF)" in labels  # 좌심실 기능 탭
+    assert any(d.proto.label == "PNG 저장" for d in at.get("download_button"))
+    assert not at.error, [e.value for e in at.error]
+    assert any(e.label == "DICOM 정보" for e in at.expander)
+
+    # 밝기·대비를 바꿔도 화면이 깨지지 않는다.
+    at.slider(key="view_width").set_value(120.0).run()
+    assert not at.exception
+    at.radio(key="view_mode").set_value("분석").run()
+    assert not at.exception

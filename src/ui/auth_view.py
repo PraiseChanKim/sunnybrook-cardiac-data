@@ -182,5 +182,23 @@ def render_account(user: AuthUser, role: str, where=None) -> None:
     where = st.sidebar if where is None else where
     where.text(user.email)
     where.caption(ROLE_LABELS[role])
+    if role != access.GUEST:
+        where.button("비밀번호 재설정 메일 받기", on_click=_send_reset, args=(user.email,),
+                     key="password_reset_button", icon=":material/lock_reset:")
+        message = st.session_state.pop(RESET_MSG_KEY, None)
+        if message:
+            (where.success if message[0] == "success" else where.error)(message[1])
     label = "나가기" if role == access.GUEST else "로그아웃"
     where.button(label, on_click=_sign_out, key="logout_button")
+
+
+RESET_MSG_KEY = "password_reset_msg"
+
+
+def _send_reset(email: str) -> None:
+    try:
+        auth.send_password_reset(email)
+    except AuthError as error:
+        st.session_state[RESET_MSG_KEY] = ("error", str(error))
+    else:
+        st.session_state[RESET_MSG_KEY] = ("success", f"{email}로 재설정 메일을 보냈습니다.")

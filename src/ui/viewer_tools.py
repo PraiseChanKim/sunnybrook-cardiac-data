@@ -1,0 +1,236 @@
+"""MRI 뷰어에서 모든 역할이 같이 쓰는 도구 화면.
+
+- 케이스 머리글 (상태 배지·환자 그룹·영상 크기·담당)
+- 밝기·대비(창 조절): 화면 표시에만 쓰고 분석 수치는 원본으로 계산한다
+- 현재 화면 PNG 저장
+- 좌심실 기능(EDV·ESV·EF) 추정 탭
+- DICOM 정보 (환자 식별 정보 제외)
+- 처리 이력, 보완 요청 사유, 보완 영상 추가 (등록 담당자)
+"""
+
+from __future__ import annotations
+
+import html
+
+import streamlit as st
+
+from src.backend import access, case_info, case_timeline, storage, users
+from src.backend.review_store import ReviewStoreError
+from src.backend.users import PermissionDenied
+from src.imaging import dicom_info, lv_function, viewing
+from src.review.review_status import REVISION
+from src.ui import help_content
+from src.ui.cine_view import load_case_series, load_slice_pngs
+from src.ui.layout import badge_html
+
+LEVEL_KEY = "view_level"
+WIDTH_KEY = "view_width"
+UPLOAD_MSG_KEY = "topup_msg"
+
+_HEADER_CSS = """
+<style>
+.case-head { display: flex; align-items: center; flex-wrap: wrap; gap: 6px 14px; margin: 2px 0 10px; }
+.case-head .case-id { font-size: 22px; font-weight: 700; }
+.case-head .meta { opacity: 0.65; font-size: 13px; }
+.case-head .meta b { opacity: 1; font-weight: 600; }
+</style>
+"""
+
+
+# ── 케이스 머리글 ─────────────────────────────────────
+def render_case_header(where, case_id: str, state: dict | None, *, slice_count: int,
+                       phase_count: int, role: str, names: dict[str, str]) -> None:
+    rows = dict(case_info.case_header(
+        state, slice_count=slice_count, phase_count=phase_count,
+        role=role, names=names, case_id=case_id,
+    ))
+    status = (state or {}).get("status") or "received"
+    meta = [help_content.case_group(case_id), rows.get("검사 구분"), rows.get("영상"),
+            f"담당 {rows.get('담당')}"]
+    if rows.get("최근 변경"):
+        meta.append(f"최근 변경 {rows['최근 변경']}")
+    where.markdown(
+        _HEADER_CSS
+        + '<div class="case-head">'
+        + f'<span class="case-id">{html.escape(case_id)}</span>'
+        + badge_html(rows["상태"], case_info.STATUS_TONES.get(status, "muted"))
+        + "".join(f'<span class="meta">{html.escape(m)}</span>' for m in meta if m)
+        + "</div>",
+        unsafe_allow_html=True,
+    )
+
+
+# ── 밝기·대비 ─────────────────────────────────────────
+def current_window() -> tuple[float, float]:
+    return (float(st.session_state.get(LEVEL_KEY, viewing.DEFAULT_LEVEL)),
+            float(st.session_state.get(WIDTH_KEY, viewing.DEFAULT_WIDTH)))
+
+
+def is_default_window(window: tuple[float, float]) -> bool:
+    return window == (viewing.DEFAULT_LEVEL, viewing.DEFAULT_WIDTH)
+
+
+def _set_window(level: float, width: float) -> None:
+    st.session_state[LEVEL_KEY] = float(round(level * 2) / 2)
+    st.session_state[WIDTH_KEY] = float(max(1.0, round(width)))
+
+
+def render_window_control(where, image) -> tuple[float, float]:
+    """밝기·대비 조절 메뉴. 고른 (중심, 폭)을 돌려준다."""
+    st.session_state.setdefault(LEVEL_KEY, viewing.DEFAULT_LEVEL)
+    st.session_state.setdefault(WIDTH_KEY, viewing.DEFAULT_WIDTH)
+    label = "밝기·대비" if is_default_window(current_window()) else "밝기·대비 ●"
+    with where.popover(label, icon=":material/contrast:"):
+        st.slider("밝기 중심", 0.0, 255.0, step=0.5, key=LEVEL_KEY,
+                  help="낮추면 영상이 밝아지고, 높이면 어두워집니다.")
+        st.slider("대비 폭", 1.0, 255.0, step=1.0, key=WIDTH_KEY,
+                  help="좁힐수록 대비가 강해집니다.")
+        auto, reset = st.columns(2)
+        auto.button("자동", key="view_window_auto", width="stretch",
+                    on_click=lambda: _set_window(*viewing.auto_window(image)))
+        reset.button("원래대로", key="view_window_reset", width="stretch",
+                     on_click=lambda: _set_window(viewing.DEFAULT_LEVEL, viewing.DEFAULT_WIDTH))
+        st.caption("화면 표시만 바뀝니다. ROI·면적 같은 분석 수치는 원본으로 계산합니다.")
+    return current_window()
+
+
+# ── PNG 저장 ──────────────────────────────────────────
+def render_snapshot_button(where, image, contours, *, case_id: str, slice_no: int,
+                           phase: int, window: tuple[float, float]) -> None:
+    shown = viewing.apply_window(image, *window)
+    where.download_button(
+        "PNG 저장",
+        data=viewing.to_png_bytes(shown, contours or None),
+        file_name=viewing.snapshot_filename(case_id, slice_no, phase,
+                                            "contour" if contours else ""),
+        mime="image/png",
+        icon=":material/download:",
+        key="view_snapshot",
+        help="지금 위상 한 장을 밝기·대비와 윤곽선 표시 그대로 저장합니다.",
+    )
+
+
+# ── 좌심실 기능 ───────────────────────────────────────
+@st.cache_data(show_spinner="좌심실 부피를 계산하는 중...", max_entries=32)
+def case_lv(dicom_root: str, case_id: str, contour_root: str) -> dict:
+    return lv_function.case_lv_function(load_case_series(dicom_root, case_id),
+                                        contour_root, case_id)
+
+
+def phase_markers(lv: dict) -> dict[int, str]:
+    if "error" in lv:
+        return {}
+    return {lv["ed_phase"]: "ED", lv["es_phase"]: "ES"}
+
+
+def render_lv_function(lv: dict, selected_slice: int) -> None:
+    if "error" in lv:
+        st.info(lv["error"])
+        return
+    m1, m2, m3, m4 = st.columns(4)
+    m1.metric("박출률 (EF)", f"{lv['ef_pct']:.1f}%")
+    m2.metric("확장기말 용적 (EDV)", f"{lv['edv_ml']:.1f} mL")
+    m3.metric("수축기말 용적 (ESV)", f"{lv['esv_ml']:.1f} mL")
+    m4.metric("1회 박출량 (SV)", f"{lv['sv_ml']:.1f} mL")
+    st.caption(
+        f"ED 위상 {lv['ed_phase']} · ES 위상 {lv['es_phase']} · 단면 간격 {lv['spacing_mm']:g} mm · "
+        f"계산에 쓴 단면 {len(lv['slices_used'])}개. "
+        "교육용 참고: EF는 보통 50% 이상을 정상 범위로 봅니다."
+    )
+
+    rows = lv["per_slice"]
+    st.markdown("**단면별 좌심실 내강 면적 (mm²)**")
+    st.bar_chart(
+        {
+            "단면": [f"{r['slice']:02d}" for r in rows],
+            "ED": [r["ed_area_mm2"] or 0 for r in rows],
+            "ES": [r["es_area_mm2"] or 0 for r in rows],
+        },
+        x="단면", y=["ED", "ES"], color=["#ff999c", "#d0393e"], stack=False, height=260,
+    )
+    current = next((r for r in rows if r["slice"] == selected_slice), None)
+    if current and current["ed_area_mm2"] and current["es_area_mm2"] is not None:
+        fac = (current["ed_area_mm2"] - current["es_area_mm2"]) / current["ed_area_mm2"] * 100
+        st.caption(f"지금 보는 단면 {selected_slice}: 면적 변화율(FAC) {fac:.1f}% "
+                   f"(ED {current['ed_area_mm2']:.0f} → ES {current['es_area_mm2']:.0f} mm²)")
+    elif current is None:
+        st.caption(f"지금 보는 단면 {selected_slice}에는 ED·ES 윤곽이 없습니다.")
+    st.caption(lv["note"])
+
+
+# ── DICOM 정보 ────────────────────────────────────────
+def render_dicom_details(path) -> None:
+    with st.expander("DICOM 정보"):
+        try:
+            rows = dicom_info.dicom_details(path)
+        except ValueError as error:
+            st.warning(str(error))
+            return
+        st.markdown(
+            "\n".join(["| 항목 | 값 |", "|---|---|"]
+                      + [f"| {name} | {value} |" for name, value in rows])
+        )
+        st.caption("환자 이름·ID·날짜 같은 개인 정보는 보여 주지 않습니다.")
+
+
+# ── 처리 이력 · 보완 요청 · 보완 영상 ─────────────────
+def _on_topup(actor_uid: str, case: dict, train_dir: str, key: str) -> None:
+    files = st.session_state.get(key) or []
+    if not files:
+        st.session_state[UPLOAD_MSG_KEY] = ("error", "추가할 DICOM 파일을 고르세요.")
+        return
+    try:
+        saved = storage.add_case_images(
+            actor_uid, case, [(f.name, f.getvalue()) for f in files], train_dir=train_dir
+        )
+    except (storage.StorageError, PermissionDenied) as error:
+        st.session_state[UPLOAD_MSG_KEY] = ("error", str(error))
+        return
+    load_case_series.clear()
+    load_slice_pngs.clear()
+    case_lv.clear()
+    st.session_state[UPLOAD_MSG_KEY] = ("success", f"영상 {len(saved)}장을 추가했습니다.")
+
+
+def render_case_activity(case_id: str, state: dict | None, *, store, user, role: str,
+                         names: dict[str, str], train_dir) -> None:
+    """보완 요청 사유(있으면), 보완 영상 추가(등록·관리 담당자), 처리 이력."""
+    state = state or {"case_id": case_id, "status": "received", "assignee": None}
+    try:
+        history = store.list_history(case_id)
+    except ReviewStoreError as error:
+        st.caption(str(error))
+        return
+
+    request = case_timeline.latest_revision_request(history)
+    if request and state.get("status") == REVISION and role != access.GUEST:
+        who = names.get(request["by"], "검토 담당자")
+        st.warning(
+            f"**보완 요청** · {who} · {case_timeline.format_kst(request['at'])}\n\n"
+            f"{request['reason']}",
+            icon=":material/assignment_return:",
+        )
+
+    if role in (users.REGISTRAR, users.ADMIN) and state.get("status") in storage.ADDABLE_STATUSES:
+        with st.expander("보완 영상 추가", expanded=state.get("status") == REVISION):
+            key = f"topup_files_{case_id}"
+            st.file_uploader("DICOM 파일", type=["dcm"], accept_multiple_files=True, key=key)
+            st.button("영상 추가", key=f"topup_{case_id}", width="stretch",
+                      on_click=_on_topup, args=(user.uid, state, str(train_dir), key))
+            message = st.session_state.pop(UPLOAD_MSG_KEY, None)
+            if message:
+                getattr(st, message[0])(message[1])
+            if state.get("status") == REVISION:
+                st.caption("영상을 보충한 뒤 위의 '보완 후 재제출'을 누르세요.")
+
+    rows = case_timeline.timeline(history, names, mask=role == access.GUEST)
+    with st.expander(f"처리 이력 {len(rows)}건"):
+        if not rows:
+            st.caption("아직 상태 변경 기록이 없습니다.")
+        for row in rows:
+            line = f"`{row['at']}` **{row['action_label']}** · {row['from_label']} → {row['to_label']} · {row['who']}"
+            if row.get("assignee") and row["action_label"] in ("담당자 배정", "담당자 변경"):
+                line += f" → {row['assignee']}"
+            st.markdown(line)
+            if row.get("reason"):
+                st.caption(f"사유: {row['reason']}")

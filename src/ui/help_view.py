@@ -17,6 +17,8 @@ _HELP_CSS = """
 .help-term { margin: 0 0 10px; }
 .help-term b { color: #ff999c; }
 .help-term div { opacity: 0.8; font-size: 14px; }
+.help-keys { margin-bottom: 14px; }
+.help-keys div { margin: 5px 0; }
 .help-keys kbd { display: inline-block; min-width: 72px; padding: 1px 6px; margin-right: 8px;
   border: 1px solid rgba(255,255,255,0.25); border-radius: 4px; font-size: 12px; text-align: center; }
 </style>

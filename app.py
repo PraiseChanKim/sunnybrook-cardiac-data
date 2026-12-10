@@ -57,6 +57,7 @@ from src.ui.cine_view import cine_state_key, load_case_series, render_cine_playe
 from src.backend.review_store import ReviewStoreError
 from src.backend.users import PermissionDenied
 from src.ui.user_admin_view import render_user_management
+from src.ui import viewer_tools
 
 st.set_page_config(
     page_title="Sunnybrook Cardiac PACS",
@@ -152,6 +153,7 @@ CONTOUR_DIR = (
 
 def render_zoomable_image(image, key, contours=None):
     height, width = image.shape
+    level, window_width = viewer_tools.current_window()  # 밝기·대비: 표시 범위만 바꾼다
 
     fig = go.Figure(
         data=go.Heatmap(
@@ -160,8 +162,8 @@ def render_zoomable_image(image, key, contours=None):
                 [0.0, "#000000"],
                 [1.0, "#FFFFFF"],
             ],
-            zmin=0,
-            zmax=255,
+            zmin=level - window_width / 2,
+            zmax=level + window_width / 2,
             showscale=False,
             hoverinfo="skip",
             zsmooth=False,
@@ -374,7 +376,6 @@ if page == "대시보드":
 # ------------------------------------------
 
 elif page == "MRI 뷰어":
-    page_title("MRI 뷰어")
 
     if not cases:
         st.error(
@@ -407,6 +408,9 @@ elif page == "MRI 뷰어":
                "배정된 케이스나 검토가 끝난 케이스가 생기면 여기에 보입니다.")
         )
         st.stop()
+
+    # 케이스 머리글: 케이스를 고른 뒤 맨 아래에서 채운다 (이름 목록을 검토 칸이 읽은 뒤)
+    header_box = st.container()
 
     browser_col, viewer_col, tool_col = st.columns(
         [2.3, 7, 3],
@@ -478,6 +482,8 @@ elif page == "MRI 뷰어":
             st.warning("이 케이스에 DICOM 파일이 없습니다.")
             st.stop()
         slice_count = len(series)
+        # 케이스의 모든 DICOM 파일 (케이스 성능 검증 탭에서 씀)
+        dicom_files = sorted(frame.path for frames in series.values() for frame in frames)
 
         selected_slice = st.selectbox(
             "단면 (심장 위 → 아래)",
@@ -523,12 +529,18 @@ elif page == "MRI 뷰어":
         st.caption(f"파일: {selected_file.name}")
         if contour_phases:
             st.caption("전문가 윤곽: 위상 " + ", ".join(map(str, contour_phases)))
+        # 케이스 전체에서 정한 확장기말(ED)·수축기말(ES) 위상 (재생 화면 표시와 좌심실 기능 탭에 씀)
+        lv_result = viewer_tools.case_lv(str(TRAIN_DIR), selected_case.name, str(CONTOUR_DIR))
+        markers = viewer_tools.phase_markers(lv_result)
+        if markers:
+            st.caption(" · ".join(f"{name} 위상 {phase}" for phase, name in sorted(markers.items())))
 
 
     # Analysis Tools
     with tool_col:
         # 검토 칸을 위에 두고, 영상 분석 옵션은 그 아래에 둔다.
         review_box = st.container()
+        activity_box = st.container()  # 보완 요청 사유 · 보완 영상 추가 · 처리 이력
         st.divider()
         st.markdown("**영상 분석**")
 
@@ -590,6 +602,19 @@ elif page == "MRI 뷰어":
         else:
             render_review_panel(selected_case.name, selected_file.stem, algorithm, params, user, role)
 
+    # 화면 이름: 담당자는 검토 칸이 읽어 둔 이름 목록, Guest는 가린 이름을 쓴다.
+    display_names = {} if role == GUEST else st.session_state.get("review_names", {})
+    with activity_box:
+        viewer_tools.render_case_activity(
+            selected_case.name, case_states.get(selected_case.name),
+            store=get_review_store(), user=user, role=role,
+            names=display_names, train_dir=TRAIN_DIR,
+        )
+    viewer_tools.render_case_header(
+        header_box, selected_case.name, case_states.get(selected_case.name),
+        slice_count=slice_count, phase_count=phase_count, role=role, names=display_names,
+    )
+
     # Load and process the selected MRI
     try:
         original, metadata = load_dicom(selected_file)
@@ -636,19 +661,31 @@ elif page == "MRI 뷰어":
         
         
         with viewer_col:
-            tab_view, tab_ai, tab_batch = st.tabs(
-                ["영상", "AI 분할", "케이스 성능 검증"], key="viewer_tabs"
+            tab_view, tab_lv, tab_ai, tab_batch = st.tabs(
+                ["영상", "좌심실 기능", "AI 분할", "케이스 성능 검증"], key="viewer_tabs"
             )
+
+        with tab_lv:
+            viewer_tools.render_lv_function(lv_result, selected_slice)
 
         with tab_view:
             # 재생: 같은 단면의 위상 20장을 반복 재생 (cine)
             # 분석: 고른 위상 한 장에 영상처리·ROI·윤곽 면적 분석
-            view_mode = st.radio(
+            mode_col, window_col, save_col = st.columns(
+                [3, 1.4, 1.2], vertical_alignment="center"
+            )
+            view_mode = mode_col.radio(
                 "보기",
                 ["재생", "분석"],
                 horizontal=True,
                 key="view_mode",
                 label_visibility="collapsed",
+            )
+            view_window = viewer_tools.render_window_control(window_col, original)
+            viewer_tools.render_snapshot_button(
+                save_col, original, contours,  # 윤곽선 표시를 켰을 때만 채워져 있다
+                case_id=selected_case.name, slice_no=selected_slice,
+                phase=selected_phase, window=view_window,
             )
 
             if view_mode == "재생":
@@ -661,6 +698,8 @@ elif page == "MRI 뷰어":
                     start_phase=selected_phase,
                     title=f"{selected_case.name} · 단면 {selected_slice}/{slice_count}",
                     state_key=cine_state_key(selected_case.name, selected_slice),
+                    markers=markers,
+                    window=view_window,
                 )
                 st.caption(
                     "재생은 이 단면의 위상 전체를 반복합니다. "
@@ -1398,19 +1437,7 @@ elif page == "MRI 뷰어":
             # DICOM Metadata
             # ==================================
 
-            st.divider()
-            st.markdown("**DICOM 정보**")
-
-            m1, m2, m3 = st.columns(3)
-
-            m1.metric("Width", metadata["columns"])
-            m2.metric("Height", metadata["rows"])
-            m3.metric("Modality", metadata["modality"])
-
-            st.caption(
-                f"Instance Number: "
-                f"{metadata['instance_number']}"
-            )
+            viewer_tools.render_dicom_details(selected_file)
 
 
 

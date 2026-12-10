@@ -23,7 +23,8 @@ import streamlit as st
 import streamlit.components.v1 as components
 from PIL import Image
 
-from src.imaging import cine
+from src.imaging import cine, viewing
+from src.imaging.contour import draw_contours
 
 SPEEDS = (0.5, 1.0, 2.0)
 # 1x는 실제 심박 속도라 화면에서 따라가기에 너무 빠르므로 반 속도로 시작한다.
@@ -80,14 +81,28 @@ def load_slice_pngs(
     case_id: str | None,
     contour_root: str | None,
     overlay: bool,
+    level: float = viewing.DEFAULT_LEVEL,
+    width: float = viewing.DEFAULT_WIDTH,
 ) -> tuple[list[str], list[bool]]:
-    """한 단면의 프레임을 읽어 PNG base64 목록과 윤곽 유무를 돌려준다. (캐시)"""
+    """한 단면의 프레임을 읽어 PNG base64 목록과 윤곽 유무를 돌려준다. (캐시)
+
+    level/width: 밝기·대비(창 조절). 윤곽선을 그리기 전에 흑백 영상에만 적용해
+    윤곽선 색은 바뀌지 않는다.
+    """
 
     frames = [cine.CineFrame(i, Path(p), 0.0) for i, p in enumerate(paths, start=1)]
     images, has_contour = cine.load_slice_frames(
-        frames, contour_root=contour_root, case_id=case_id, overlay=overlay
+        frames, contour_root=contour_root, case_id=case_id, overlay=False
     )
-    return [encode_png_base64(image) for image in images], has_contour
+    windowed = (float(level), float(width)) != (viewing.DEFAULT_LEVEL, viewing.DEFAULT_WIDTH)
+    shown = []
+    for frame, image, flag in zip(frames, images, has_contour):
+        if windowed:
+            image = viewing.apply_window(image, level, width)
+        if overlay and flag:
+            image = draw_contours(image, cine.frame_contours(contour_root, case_id, frame.path))
+        shown.append(encode_png_base64(image))
+    return shown, has_contour
 
 
 def build_player_html(
@@ -307,6 +322,7 @@ def render_cine_player(
     title: str = "",
     state_key: str | None = None,
     markers: dict[int, str] | None = None,
+    window: tuple[float, float] | None = None,
 ) -> list[bool]:
     """한 단면(group_case_cine 결과의 값 하나)을 cine 플레이어로 재생한다.
 
@@ -325,6 +341,7 @@ def render_cine_player(
         case_id,
         None if contour_root is None else str(contour_root),
         bool(overlay),
+        *(window or (viewing.DEFAULT_LEVEL, viewing.DEFAULT_WIDTH)),
     )
     render_cine_frames(
         frames_b64,

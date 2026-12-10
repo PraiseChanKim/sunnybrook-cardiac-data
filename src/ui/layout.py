@@ -14,6 +14,7 @@ import streamlit as st
 from src.backend.auth import AuthUser
 from src.ui.auth_view import ROLE_LABELS, pages_for, render_account
 from src.ui.help_content import DATA_SOURCE
+from src.ui.help_view import render_help
 
 NAV_KEY = "nav_page"
 DEFAULT_PAGE = "MRI 뷰어"
@@ -48,8 +49,9 @@ _SHELL_CSS = """
 .st-key-nav_page [role="radiogroup"] label:has(input:checked) { border-bottom-color: #ff5a5f; }
 .st-key-nav_page [role="radiogroup"] label:has(input:checked) p { opacity: 1; }
 
-/* 계정 메뉴 버튼은 오른쪽 끝에 */
-.st-key-account_menu { display: flex; justify-content: flex-end; }
+/* 도움말·계정 메뉴 버튼은 오른쪽 끝에 */
+.st-key-account_menu, .st-key-help_menu { display: flex; justify-content: flex-end; }
+.st-key-account_menu button p, .st-key-help_menu button p { white-space: nowrap; }
 
 /* 페이지 제목 */
 .page-title { font-size: 26px; font-weight: 700; margin: 6px 0 2px; }
@@ -69,7 +71,7 @@ def render_top_bar(user: AuthUser, role: str) -> str:
     st.markdown(_SHELL_CSS, unsafe_allow_html=True)
     pages = pages_for(role)
     with st.container(key="top_bar"):
-        brand, nav, account = st.columns([2.2, 7, 2], vertical_alignment="center")
+        brand, nav, help_col, account = st.columns([2.2, 5.8, 1.5, 2], vertical_alignment="center")
         brand.markdown(
             f'<div class="top-brand">{HEART_SVG}<b>Sunnybrook PACS</b></div>',
             unsafe_allow_html=True,
@@ -83,6 +85,9 @@ def render_top_bar(user: AuthUser, role: str) -> str:
                 key=NAV_KEY,
                 label_visibility="collapsed",
             )
+        with help_col.container(key="help_menu"):
+            with st.popover("도움말", icon=":material/help:"):
+                render_help(role)
         with account.container(key="account_menu"):
             with st.popover(ROLE_LABELS[role], icon=":material/account_circle:"):
                 render_account(user, role, where=st)
