@@ -47,7 +47,7 @@ def render_guest_panel(case_id: str, case_state: dict | None) -> None:
         st.info("검토가 끝나고 공개된 케이스만 볼 수 있습니다.")
         return
 
-    st.markdown("**검토 기록** · 읽기 전용")
+    st.markdown("**검토 기록** (읽기 전용)")
     try:
         memos = review_page.get_store().list_memos(case_id)
     except ReviewStoreError as e:
@@ -61,7 +61,7 @@ def render_guest_panel(case_id: str, case_state: dict | None) -> None:
     for memo in reversed(memos):
         with st.container(border=True):
             st.write(memo.get("text", ""))
-            st.caption(f"{names.get(memo.get('by'), '검토 담당자')} · {_when(memo.get('at'))}")
+            st.caption(f"commented by {names.get(memo.get('by'), '검토 담당자')} at {_when(memo.get('at'))}")
 
     st.divider()
     st.markdown("**연습 메모**")
@@ -74,4 +74,4 @@ def render_guest_panel(case_id: str, case_state: dict | None) -> None:
     for memo in reversed(st.session_state.get(PRACTICE_PREFIX + case_id, [])):
         with st.container(border=True):
             st.write(memo["text"])
-            st.caption(f"연습 메모 · {_when(memo['at'])}")
+            st.caption(f"연습 메모 at {_when(memo['at'])}")

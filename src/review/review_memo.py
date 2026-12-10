@@ -126,7 +126,8 @@ def describe_processing(memo: dict) -> str:
     p = memo.get("processing")
     if not p:
         return "원본 영상 기준"
-    names = {"clahe": "CLAHE", "gaussian_blur": "Gaussian Blur", "canny": "Canny Edge"}
+    names = {"clahe": "CLAHE", "gaussian_blur": "Gaussian Blur", "canny": "Canny Edge",
+             "original": "원본"}  # [han 추가 2026-12-10] 원본도 프레임을 남긴다
     name = names.get(p["algorithm"], p["algorithm"])
     params = ", ".join(f"{k}={v}" for k, v in p.get("params", {}).items())
     text = f"{name} ({params})" if params else name

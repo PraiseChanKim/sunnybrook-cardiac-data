@@ -149,7 +149,7 @@ def render_intake(case_ids: list[str], user, role: str, *, train_dir) -> None:
         if not req:
             return ""
         who = names.get(req.get("by"), "검토 담당자")
-        return f'<b>{html.escape(who)} · {case_timeline.format_kst(req.get("at"))}</b>{html.escape(req["reason"])}'
+        return f'<b>{html.escape(who)}, {case_timeline.format_kst(req.get("at"))}</b>{html.escape(req["reason"])}'
 
     can_resubmit = tab == "revision" and role == users.REGISTRAR
     picked = ui_kit.table("intake", tab, rows, _common_columns(train_dir, names), can_pick=can_resubmit,
@@ -232,7 +232,7 @@ def render_explore(case_ids: list[str], user, *, train_dir, contour_dir) -> None
                     st.markdown(
                         f'<div class="gal-ph">{img}</div>'
                         f'<div class="gal-t"><b>{html.escape(cid)}</b><span>{ef}</span></div>'
-                        f'<div class="gal-m">{help_content.case_group(cid) or ""} · 단면 {len(series)}</div>',
+                        f'<div class="gal-m">{help_content.case_group(cid) or ""}, 단면 {len(series)}</div>',
                         unsafe_allow_html=True,
                     )
                     st.button("보기 →", key=f"gal_open_{ui_kit.safe_key(cid)}", type="tertiary",

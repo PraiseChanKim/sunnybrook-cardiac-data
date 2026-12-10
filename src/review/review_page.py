@@ -132,11 +132,13 @@ def remember_viewing(case_id: str, image_name: str, algorithm: str, params: dict
 
 def _viewing_record(case_id: str) -> dict | None:
     v = st.session_state.get("review_viewing")
-    if not v or v["case_id"] != case_id or v["algorithm"] not in ALGORITHM_KEYS:
+    if not v or v["case_id"] != case_id:
         return None
+    # [han 수정 2026-12-10] 원본으로 보고 쓴 메모도 어느 프레임인지 남긴다 (메모 → 그 시점으로 이동)
     return {
         "record_id": f"proc_{uuid.uuid4().hex[:8]}", "case_id": case_id, "frame": v["frame"],
-        "algorithm": ALGORITHM_KEYS[v["algorithm"]], "params": v["params"],
+        "algorithm": ALGORITHM_KEYS.get(v["algorithm"], "original"),
+        "params": v["params"] if v["algorithm"] in ALGORITHM_KEYS else {},
     }
 
 

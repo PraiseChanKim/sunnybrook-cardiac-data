@@ -44,12 +44,10 @@ from src.ui.ai_comment_view import render_ai_comment
 from src.ui.auth_view import require_login
 from src.ui.auth_view import ROLE_LABELS
 from src.backend.access import GUEST
-from src.ui.guest_view import render_guest_panel
 from src.ui.assign_view import render_assign
 from src.ui.home_view import render_explore, render_intake, render_my_work
 from src.ui.layout import CASE_PAGE, page_key, page_notice, render_top_bar
-from src.ui.ui_kit import FOCUS_KEY, STATUS_NAMES
-from src.review.review_page import render_review_panel
+from src.ui.ui_kit import FOCUS_KEY
 from src.review.review_page import get_store as get_review_store
 from src.backend.access import can_view_case, require_view
 from src.backend.worklist import build_worklist
@@ -58,6 +56,10 @@ from src.backend.review_store import ReviewStoreError
 from src.backend.users import PermissionDenied
 from src.ui.user_admin_view import render_user_management
 from src.ui import viewer_tools
+from src.ui import case_steps
+from src.ui.llm_tab_view import render_image_comment, render_validation_comment
+from src.backend.llm_payloads import case_positions, image_payload, validation_payload
+from src.review import review_page
 
 st.set_page_config(
     page_title="Sunnybrook Cardiac PACS",
@@ -428,88 +430,146 @@ elif page == CASE_PAGE:
         )
         st.stop()
 
-    # 케이스 머리글: 케이스를 고른 뒤 맨 아래에서 채운다 (이름 목록을 검토 칸이 읽은 뒤)
-    header_box = st.container()
-
-    browser_col, viewer_col, tool_col = st.columns(
-        [2.3, 7, 3],
-        gap="medium",
-    )
-
     # ======================================
-    # 왼쪽: 업무 목록 + 영상 위치(단면·위상)
+    # 3단계: 1 케이스 고르기 → 2 영상 분석 → 3 검토하기 (src/ui/case_steps.py, 시안 ia-redesign.html)
     # ======================================
-    with browser_col:
-        keyword = st.text_input(
-            "케이스 검색",
-            placeholder="케이스 검색",
-            label_visibility="collapsed",
-        )
-
-        # 역할별로 묶은 업무 목록 (docs/access-policy.md 범위 안에서만)
-        local_ids = {case.name: case for case in viewable_cases}
-        groups = build_worklist(
-            [case_states.get(name, {"case_id": name}) for name in local_ids],
-            user.uid,
-            role,
-        )
-        listed = []  # (케이스 Path, 묶음 제목, 상태)
-        for group in groups:
-            for state in group["cases"]:
-                name = state["case_id"]
-                if keyword.strip().lower() in name.lower():
-                    listed.append((local_ids[name], group["title"], state.get("status")))
-
-        if not listed:
-            st.warning("검색 결과가 없습니다.")
-            st.stop()
-
-        st.markdown(f"**{WORKLIST_TITLES.get(role, '케이스')}**")
-        # 대시보드에서 케이스를 눌러 들어왔으면 그 케이스를 고른 상태로 연다
-        focus = st.session_state.pop(FOCUS_KEY, None)
-        listed_names = [path.name for path, _, _ in listed]
-        if focus in listed_names:
-            st.session_state["work_case"] = listed_names.index(focus)
-        elif st.session_state.get("work_case", 0) >= len(listed):
-            st.session_state["work_case"] = 0  # 목록이 줄어들면 첫 케이스로
-        picked = st.radio(
-            "케이스",
-            range(len(listed)),
-            format_func=lambda i: listed[i][0].name,
-            captions=[
-                f"{title} · {STATUS_NAMES.get(status or 'received', '검토 전')}"
-                for _, title, status in listed
-            ],
-            key="work_case",
-            label_visibility="collapsed",
-        )
-        selected_case = listed[picked][0]
-
-        # 영상·AI·검토 패널을 읽기 직전에 한 번 더 확인한다.
+    store = get_review_store()
+    if role != GUEST:
         try:
-            require_view(case_states.get(selected_case.name), user.uid, role)
-        except PermissionDenied as error:
-            st.error(str(error))
-            st.stop()
+            review_page._load_names(user)  # 화면 표시 이름 (담당 칸)
+        except ReviewStoreError:
+            pass
+    names_for_list = {} if role == GUEST else st.session_state.get("review_names", {})
+    local_ids = {case.name: case for case in viewable_cases}
+    ordered_states = [
+        state for group in build_worklist(
+            [case_states.get(name, {"case_id": name}) for name in local_ids], user.uid, role)
+        for state in group["cases"]
+    ]
+    order = [state["case_id"] for state in ordered_states]
 
-        st.divider()
-        st.markdown("**영상 위치**")
+    # 첫 화면(내 업무·접수·둘러보기)에서 케이스를 눌러 들어왔으면 1단계를 건너뛰고 2단계부터
+    focus = st.session_state.pop(FOCUS_KEY, None)
+    if focus in local_ids:
+        case_steps.open_case(focus, 2)
+    picked_id = st.session_state.get(case_steps.PICK_KEY)
+    if picked_id not in local_ids:
+        picked_id = None
+        st.session_state[case_steps.STEP_KEY] = 1
+    step = case_steps.current_step()
 
-        # DICOM 헤더로 단면(심장 위→아래)과 위상(심장 주기)을 나눈다. 파일명 순서에 기대지 않는다.
-        series = load_case_series(str(TRAIN_DIR), selected_case.name)
-        if not series:
-            st.warning("이 케이스에 DICOM 파일이 없습니다.")
-            st.stop()
-        slice_count = len(series)
-        # 케이스의 모든 DICOM 파일 (케이스 성능 검증 탭에서 씀)
-        dicom_files = sorted(frame.path for frames in series.values() for frame in frames)
+    case_steps.render_steps(step, role, picked_id is not None)
 
+    if step == 1:
+        if role == GUEST:  # Guest는 둘러보기에서 고른다
+            st.session_state[case_steps.STEP_KEY] = 1
+        case_steps.render_pick(ordered_states, names=names_for_list, train_dir=TRAIN_DIR)
+        page_notice()
+        st.stop()
+
+    selected_case = local_ids[picked_id]
+    # 영상·AI·검토 패널을 읽기 직전에 한 번 더 확인한다.
+    try:
+        require_view(case_states.get(selected_case.name), user.uid, role)
+    except PermissionDenied as error:
+        st.error(str(error))
+        st.stop()
+
+    # DICOM 헤더로 단면(심장 위→아래)과 위상(심장 주기)을 나눈다. 파일명 순서에 기대지 않는다.
+    series = load_case_series(str(TRAIN_DIR), selected_case.name)
+    if not series:
+        st.warning("이 케이스에 DICOM 파일이 없습니다.")
+        st.stop()
+    slice_count = len(series)
+    # 케이스의 모든 DICOM 파일 (케이스 성능 검증 탭에서 씀)
+    dicom_files = sorted(frame.path for frames in series.values() for frame in frames)
+    positions = case_steps.frame_index(series)
+    case_state = case_states.get(selected_case.name) or {"case_id": selected_case.name}
+    display_names = {} if role == GUEST else st.session_state.get("review_names", {})
+    first_phase_count = len(next(iter(series.values())))
+
+    case_steps.render_header(
+        selected_case.name, case_state, order, slice_count=slice_count, phase_count=first_phase_count,
+        role=role, uid=user.uid, names=display_names,
+    )
+    # 지금 보는 시점 (2단계 위젯이 3단계에서 지워져도 되살린다)
+    ctx = st.session_state.get(case_steps.CTX_KEY) or {}
+    if ctx.get("case") != selected_case.name:
+        ctx = {}
+    lv_result = viewer_tools.case_lv(str(TRAIN_DIR), selected_case.name, str(CONTOUR_DIR))
+    markers = viewer_tools.phase_markers(lv_result)
+
+    # ======================================
+    # 3단계: 검토하기 · 보완 · 기록 · 연습
+    # ======================================
+    if step == 3:
+        snap_slice = ctx.get("slice") or list(series)[(slice_count - 1) // 2]
+        snap_frames = series.get(snap_slice) or next(iter(series.values()))
+        snap_phase = min(ctx.get("phase") or 1, len(snap_frames))
+        snap_algo = ctx.get("algorithm") or "Original"
+        snap_file = snap_frames[snap_phase - 1].path
+        try:
+            snap_image, _ = load_dicom(snap_file)
+            if snap_algo == "CLAHE":
+                snap_image = apply_clahe(snap_image, clip_limit=ctx.get("params", {}).get("clip_limit", 2.0),
+                                         tile_size=ctx.get("params", {}).get("tile_size", 8))
+            elif snap_algo == "Gaussian Blur":
+                snap_image = apply_gaussian_blur(snap_image, kernel_size=ctx.get("params", {}).get("kernel_size", 5),
+                                                 sigma=ctx.get("params", {}).get("sigma", 1.0))
+            elif snap_algo == "Canny Edge":
+                snap_image = apply_canny(snap_image, low_threshold=ctx.get("params", {}).get("low", 50),
+                                         high_threshold=ctx.get("params", {}).get("high", 150))
+        except Exception:
+            snap_image = None
+        label = markers.get(snap_phase) if markers else None
+        snap_caption = (f"단면 {snap_slice}, 위상 {snap_phase} / {len(snap_frames)}"
+                        + (f" ({label})" if label else "") + f"\n{'원본' if snap_algo == 'Original' else snap_algo}")
+
+        def side():
+            st.markdown('<div class="work-title">이력</div>', unsafe_allow_html=True)
+            viewer_tools.render_case_history(selected_case.name, store=store, role=role, names=display_names)
+            if role != GUEST:
+                st.markdown('<div class="work-title" style="margin-top:26px">리포트</div>', unsafe_allow_html=True)
+                viewer_tools.render_case_report(selected_case.name, store=store, user=user, role=role,
+                                                show_memos=False)
+
+        def left_extra():
+            st.markdown('<div class="work-title" style="margin-top:26px">Guest 공개</div>', unsafe_allow_html=True)
+            viewer_tools.render_public_toggle(selected_case.name, case_state, store=store, user=user, role=role)
+            viewer_tools.render_case_requests(selected_case.name, case_state, store=store, user=user, role=role,
+                                              names=display_names, train_dir=TRAIN_DIR)
+
+        case_steps.render_review_step(
+            selected_case.name, case_state, store=store, user=user, role=role, positions=positions,
+            names=display_names, snapshot=snap_image, snapshot_caption=snap_caption,
+            back_label="영상 분석에서 다시 보기", render_side=side, render_left_extra=left_extra,
+        )
+        try:
+            memos_now = store.list_memos(selected_case.name)
+            case_now = store.get_case(selected_case.name)
+        except ReviewStoreError:
+            memos_now, case_now = [], case_state
+        case_steps.render_pager(3, role, decide=case_steps.decide_buttons(
+            selected_case.name, case_now, memos_now, user, role))
+        page_notice()
+        st.stop()
+
+    # ======================================
+    # 2단계: 영상 분석 (왼쪽 탭 · 오른쪽 위치와 영상처리 옵션)
+    # ======================================
+    viewer_col, tool_col = st.columns([7.2, 2.8], gap="large")
+
+    with tool_col:
+        st.markdown('<div class="work-title">위치</div>', unsafe_allow_html=True)
+        slice_key = f"slice_{selected_case.name}"
+        if slice_key not in st.session_state and ctx.get("slice") in series:
+            st.session_state[slice_key] = ctx["slice"]
         selected_slice = st.selectbox(
             "단면 (심장 위 → 아래)",
             list(series),
             format_func=lambda n: f"단면 {n} / {slice_count}",
             index=(slice_count - 1) // 2,  # 처음에는 심장 가운데 단면 (좌심실이 잘 보임)
-            key=f"slice_{selected_case.name}",
+            key=slice_key,
         )
         slice_frames = series[selected_slice]
         phase_count = len(slice_frames)
@@ -536,37 +596,27 @@ elif page == CASE_PAGE:
                 key=f"phase_c_{selected_case.name}_{selected_slice}",
             )
         else:
+            phase_key = f"phase_{selected_case.name}_{selected_slice}"
+            if phase_key not in st.session_state and ctx.get("slice") == selected_slice and ctx.get("phase"):
+                st.session_state[phase_key] = min(int(ctx["phase"]), phase_count)
             selected_phase = st.slider(
                 "위상 (분석할 한 장)",
                 min_value=1,
                 max_value=phase_count,
                 value=1,
-                key=f"phase_{selected_case.name}_{selected_slice}",
+                key=phase_key,
             )
 
         selected_file = slice_frames[selected_phase - 1].path
         st.caption(f"파일: {selected_file.name}")
         if contour_phases:
             st.caption("전문가 윤곽: 위상 " + ", ".join(map(str, contour_phases)))
-        # 케이스 전체에서 정한 확장기말(ED)·수축기말(ES) 위상 (재생 화면 표시와 좌심실 기능 탭에 씀)
-        lv_result = viewer_tools.case_lv(str(TRAIN_DIR), selected_case.name, str(CONTOUR_DIR))
-        markers = viewer_tools.phase_markers(lv_result)
         if markers:
-            st.caption(" · ".join(f"{name} 위상 {phase}" for phase, name in sorted(markers.items())))
+            st.caption(", ".join(f"{name} 위상 {phase}" for phase, name in sorted(markers.items())))
 
-
-    # Analysis Tools
-    with tool_col:
-        # 검토 · 이력 · 리포트 탭 (예전 '검토 관리' 메뉴의 기능을 여기로 옮겼다). 영상 분석 옵션은 그 아래.
-        side_tabs = st.tabs(["검토", "이력"] if role == GUEST else ["검토", "이력", "리포트"],
-                            key="side_tabs")
-        review_box = side_tabs[0].container()
-        activity_box = side_tabs[0].container()  # 재검토 요청 사유 · 보완 영상 추가
-        history_box = side_tabs[1]
-        report_box = side_tabs[2] if len(side_tabs) > 2 else None
-        st.divider()
-        st.markdown("**영상 분석**")
-
+        st.markdown('<div class="work-title">영상처리</div>', unsafe_allow_html=True)
+        if "view_algorithm" not in st.session_state and ctx.get("algorithm"):
+            st.session_state["view_algorithm"] = ctx["algorithm"]
         algorithm = st.selectbox(
             "영상처리 선택",
             [
@@ -575,6 +625,7 @@ elif page == CASE_PAGE:
                 "Gaussian Blur",
                 "Canny Edge",
             ],
+            key="view_algorithm",
         )
 
         params = {}
@@ -603,51 +654,28 @@ elif page == CASE_PAGE:
                 "High Threshold", 1, 300, 150
             )
 
+        st.markdown('<div class="work-title">표시</div>', unsafe_allow_html=True)
         compare = st.checkbox(
             "원본 / 결과 비교",
             value=True,
         )
-        
+
         roi_enabled = st.checkbox(
             "ROI 분석 모드",
-        value=False,
+            value=True,
         )
-        
+
         show_contours = st.checkbox(
             "좌심실 윤곽선 표시",
-        value=False,
+            value=True,
         )
 
-    # 영상을 보면서 바로 검토 상태·메모를 남기는 패널 (C 담당 검토 기능)
-    with review_box:
-        if role == GUEST:
-            render_guest_panel(selected_case.name, case_states.get(selected_case.name))
-        else:
-            render_review_panel(selected_case.name, selected_file.stem, algorithm, params, user, role)
-
-    # 화면 이름: 담당자는 검토 칸이 읽어 둔 이름 목록, Guest는 가린 이름을 쓴다.
-    display_names = {} if role == GUEST else st.session_state.get("review_names", {})
-    with activity_box:
-        viewer_tools.render_public_toggle(
-            selected_case.name, case_states.get(selected_case.name),
-            store=get_review_store(), user=user, role=role,
-        )
-        viewer_tools.render_case_requests(
-            selected_case.name, case_states.get(selected_case.name),
-            store=get_review_store(), user=user, role=role,
-            names=display_names, train_dir=TRAIN_DIR,
-        )
-    with history_box:
-        viewer_tools.render_case_history(
-            selected_case.name, store=get_review_store(), role=role, names=display_names)
-    if report_box is not None:
-        with report_box:
-            viewer_tools.render_case_report(
-                selected_case.name, store=get_review_store(), user=user, role=role)
-    viewer_tools.render_case_header(
-        header_box, selected_case.name, case_states.get(selected_case.name),
-        slice_count=slice_count, phase_count=phase_count, role=role, names=display_names,
-    )
+    # 지금 보는 시점을 기억한다: 메모에 함께 저장되고(검토 기록), 3단계 '해당 영상'에 쓴다
+    review_page.remember_viewing(selected_case.name, selected_file.stem, algorithm, params)
+    st.session_state[case_steps.CTX_KEY] = {
+        "case": selected_case.name, "slice": selected_slice, "phase": selected_phase,
+        "algorithm": algorithm, "params": dict(params),
+    }
 
     # Load and process the selected MRI
     try:
@@ -696,11 +724,20 @@ elif page == CASE_PAGE:
         
         with viewer_col:
             tab_view, tab_lv, tab_ai, tab_batch = st.tabs(
-                ["영상", "좌심실 기능", "AI 분할", "케이스 성능 검증"], key="viewer_tabs"
+                ["영상", "좌심실 기능", "AI 분할", "성능 검증"], key="viewer_tabs"
             )
 
         with tab_lv:
-            viewer_tools.render_lv_function(lv_result, selected_slice)
+            # 지금 단면의 ED·ES 위상 영상 (좌심실 기능 탭 오른쪽)
+            ed_es_images = None
+            if "error" not in lv_result:
+                try:
+                    ed_es_images = tuple(
+                        load_dicom(slice_frames[min(int(lv_result[k]), phase_count) - 1].path)[0]
+                        for k in ("ed_phase", "es_phase"))
+                except Exception:
+                    ed_es_images = None
+            viewer_tools.render_lv_function(lv_result, selected_slice, ed_es_images)
 
         with tab_view:
             # 재생: 같은 단면의 위상 20장을 반복 재생 (cine)
@@ -730,7 +767,7 @@ elif page == CASE_PAGE:
                     overlay=show_contours,
                     size=480,
                     start_phase=selected_phase,
-                    title=f"{selected_case.name} · 단면 {selected_slice}/{slice_count}",
+                    title=f"{selected_case.name}, 단면 {selected_slice}/{slice_count}",
                     state_key=cine_state_key(selected_case.name, selected_slice),
                     markers=markers,
                     window=view_window,
@@ -960,6 +997,22 @@ elif page == CASE_PAGE:
                                 algorithm,
                                 "Manual ROI - Before / After",
                             )
+                            # LLM 참고 코멘트: 처리 전후 ROI 수치만 보낸다 (영상은 보내지 않음)
+                            render_image_comment(
+                                case_id=selected_case.name, frame=selected_file.stem,
+                                payload=image_payload(
+                                    frame_info={"slice": int(selected_slice), "slice_count": slice_count,
+                                                "phase": int(selected_phase), "phase_count": phase_count,
+                                                "phase_label": (markers or {}).get(selected_phase)},
+                                    algorithm=algorithm, params=params, roi_box=None,
+                                    before=roi_result, after=processed_roi,
+                                    window=dict(zip(("level", "width"), viewer_tools.current_window())),
+                                ),
+                                rows=None, user=user, role=role,
+                            )
+                        else:
+                            render_image_comment(case_id=selected_case.name, frame=selected_file.stem,
+                                                 payload=None, rows=None, user=user, role=role)
                     
 
                 # ==================================
@@ -1261,7 +1314,7 @@ elif page == CASE_PAGE:
                             )
 
                         st.caption(
-                            "🟢 일치(TP) · 🟠 AI만 예측(FP) · "
+                            "🟢 일치(TP), 🟠 AI만 예측(FP), "
                             "🔵 전문가만 표시(FN)"
                         )
 
@@ -1479,6 +1532,15 @@ elif page == CASE_PAGE:
                             "잠정 대응입니다. 최종 인덱스 검증 전까지 임상적 해석에 사용하지 마세요. "
                             "Dice 평균은 검증 가능한 2D 프레임들의 평균이며, 3D 부피·진단 성능을 뜻하지 않습니다."
                         )
+                        # LLM 참고 코멘트: 프레임별 Dice 분포 수치만 보낸다
+                        render_validation_comment(
+                            case_id=selected_case.name,
+                            payload=validation_payload(batch_results, case_positions(series, markers), slice_count),
+                            rows=None, user=user, role=role,
+                        )
+                    else:
+                        render_validation_comment(case_id=selected_case.name, payload=None, rows=None,
+                                                  user=user, role=role)
 
 
             # ==================================
@@ -1491,5 +1553,10 @@ elif page == CASE_PAGE:
 
     except Exception as error:
         st.error(f"MRI 처리 오류: {error}")
+
+    # 2단계 아래: 보면서 바로 쓰는 메모 (그때의 프레임·처리 설정이 함께 저장된다)
+    case_steps.render_memo_strip(selected_case.name, store=store, user=user, role=role,
+                                 positions=positions, names=display_names)
+    case_steps.render_pager(2, role)
 
 page_notice()

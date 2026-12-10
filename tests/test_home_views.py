@@ -132,5 +132,5 @@ def test_guest_explore_lists_completed_only_and_opens_case(env, monkeypatch):
     assert f"gal_open_{CASES[6]}" not in keys
     at.button(key=f"gal_open_{CASES[4]}").click().run()
     assert at.radio(key="nav_page").value == "케이스"
-    case_list = at.radio(key="work_case")
-    assert case_list.options[case_list.index] == CASES[4]
+    # 카드를 누르면 1단계를 건너뛰고 그 케이스의 2단계(영상 분석)부터
+    assert at.session_state["case_pick"] == CASES[4] and at.session_state["case_step"] == 2

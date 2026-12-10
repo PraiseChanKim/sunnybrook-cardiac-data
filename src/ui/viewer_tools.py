@@ -123,39 +123,51 @@ def phase_markers(lv: dict) -> dict[int, str]:
     return {lv["ed_phase"]: "ED", lv["es_phase"]: "ES"}
 
 
-def render_lv_function(lv: dict, selected_slice: int) -> None:
+def render_lv_function(lv: dict, selected_slice: int, ed_es_images=None) -> None:
+    """좌심실 기능 탭 (시안 ia-redesign.html): 큰 EF와 용적, 단면별 면적 그래프, ED·ES 영상과 식.
+
+    정상 범위나 높다·낮다는 쓰지 않는다 (안내문 7쪽: 진단처럼 표현하지 않는다).
+    ed_es_images: (ED 영상, ES 영상) 지금 단면의 두 위상. 없으면 그리지 않는다.
+    """
     if "error" in lv:
         st.info(lv["error"])
         return
-    m1, m2, m3, m4 = st.columns(4)
-    m1.metric("박출률 (EF)", f"{lv['ef_pct']:.1f}%")
-    m2.metric("확장기말 용적 (EDV)", f"{lv['edv_ml']:.1f} mL")
-    m3.metric("수축기말 용적 (ESV)", f"{lv['esv_ml']:.1f} mL")
-    m4.metric("1회 박출량 (SV)", f"{lv['sv_ml']:.1f} mL")
-    st.caption(
-        f"ED 위상 {lv['ed_phase']} · ES 위상 {lv['es_phase']} · 단면 간격 {lv['spacing_mm']:g} mm · "
-        f"계산에 쓴 단면 {len(lv['slices_used'])}개. "
-        "교육용 참고: EF는 보통 50% 이상을 정상 범위로 봅니다."
+    st.markdown(
+        '<div style="display:flex;align-items:flex-end;gap:56px;margin:4px 0 22px">'
+        f'<div><div style="font-size:44px;font-weight:700;line-height:1.1">{lv["ef_pct"]:.1f}%</div>'
+        '<div style="font-size:13px;opacity:.62">박출률 (EF)</div></div>'
+        + "".join(
+            f'<div><div style="font-size:26px;font-weight:700">{value:.1f}</div>'
+            f'<div style="font-size:12px;opacity:.62">{label}</div></div>'
+            for value, label in ((lv["edv_ml"], "EDV mL"), (lv["esv_ml"], "ESV mL"), (lv["sv_ml"], "SV mL"))
+        )
+        + "</div>",
+        unsafe_allow_html=True,
     )
-
+    chart_col, side_col = st.columns([1.2, 1], gap="large")
     rows = lv["per_slice"]
-    st.markdown("**단면별 좌심실 내강 면적 (mm²)**")
-    st.bar_chart(
-        {
-            "단면": [f"{r['slice']:02d}" for r in rows],
-            "ED": [r["ed_area_mm2"] or 0 for r in rows],
-            "ES": [r["es_area_mm2"] or 0 for r in rows],
-        },
-        x="단면", y=["ED", "ES"], color=["#ff999c", "#d0393e"], stack=False, height=260,
-    )
-    current = next((r for r in rows if r["slice"] == selected_slice), None)
-    if current and current["ed_area_mm2"] and current["es_area_mm2"] is not None:
-        fac = (current["ed_area_mm2"] - current["es_area_mm2"]) / current["ed_area_mm2"] * 100
-        st.caption(f"지금 보는 단면 {selected_slice}: 면적 변화율(FAC) {fac:.1f}% "
-                   f"(ED {current['ed_area_mm2']:.0f} → ES {current['es_area_mm2']:.0f} mm²)")
-    elif current is None:
-        st.caption(f"지금 보는 단면 {selected_slice}에는 ED·ES 윤곽이 없습니다.")
-    st.caption(lv["note"])
+    with chart_col:
+        st.markdown('<div style="font-size:12px;opacity:.5">단면별 좌심실 면적 (mm²)&nbsp;&nbsp;'
+                    '<span style="color:#ff999c">■</span> ED&nbsp; <span style="color:#d0393e">■</span> ES</div>',
+                    unsafe_allow_html=True)
+        st.bar_chart(
+            {
+                "단면": [f"{r['slice']:02d}" for r in rows],
+                "ED": [r["ed_area_mm2"] or 0 for r in rows],
+                "ES": [r["es_area_mm2"] or 0 for r in rows],
+            },
+            x="단면", y=["ED", "ES"], color=["#ff999c", "#d0393e"], stack=False, height=280,
+        )
+    with side_col:
+        st.markdown('<div style="font-size:12px;opacity:.5">ED, ES 위상</div>', unsafe_allow_html=True)
+        if ed_es_images is not None:
+            a, b = st.columns(2)
+            a.image(ed_es_images[0], caption=f"ED 위상 {lv['ed_phase']}", use_container_width=True)
+            b.image(ed_es_images[1], caption=f"ES 위상 {lv['es_phase']}", use_container_width=True)
+        st.latex(r"V = \sum_{i=1}^{N} A_i \, \Delta z")
+        st.latex(r"\mathrm{EF} = \frac{\mathrm{EDV} - \mathrm{ESV}}{\mathrm{EDV}} \times 100\%")
+        st.caption(f"A_i: 단면 i의 좌심실 면적, Δz: 단면 간격 ({lv['spacing_mm']:g} mm), "
+                   f"계산에 쓴 단면 {len(lv['slices_used'])}개")
 
 
 # ── DICOM 정보 ────────────────────────────────────────
@@ -223,7 +235,9 @@ def render_public_toggle(case_id: str, state: dict | None, *, store, user, role:
             help="검토가 끝난 케이스 중 공개한 것만 Guest(로그인 없이 둘러보기)가 봅니다. 기본은 비공개입니다.",
         )
     else:
-        st.caption(f"Guest 공개: {'공개' if public else '비공개'} (담당 검토자가 정합니다)")
+        mine = role == users.REVIEWER and state.get("assignee") == user.uid
+        note = "검토를 시작하면 정할 수 있습니다" if mine else "담당 검토자가 정합니다"
+        st.caption(f"Guest 공개: {'공개' if public else '비공개'} ({note})")
 
 
 def render_case_requests(case_id: str, state: dict | None, *, store, user, role: str,
@@ -236,7 +250,7 @@ def render_case_requests(case_id: str, state: dict | None, *, store, user, role:
         if request:
             who = names.get(request["by"], "검토 담당자")
             st.warning(
-                f"**재검토 요청** · {who} · {case_timeline.format_kst(request['at'])}\n\n"
+                f"**재검토 요청**&nbsp; {who}, {case_timeline.format_kst(request['at'])}\n\n"
                 f"{request['reason']}",
                 icon=":material/assignment_return:",
             )
@@ -263,7 +277,7 @@ def render_case_history(case_id: str, *, store, role: str, names: dict[str, str]
     if not rows:
         st.caption("아직 상태 변경 기록이 없습니다.")
     for row in rows:
-        line = f"`{row['at']}` **{row['action_label']}** · {row['from_label']} → {row['to_label']} · {row['who']}"
+        line = f"`{row['at']}` **{row['action_label']}**&nbsp; {row['from_label']} → {row['to_label']}, {row['who']}"
         if row.get("assignee") and row["action_label"] in ("담당자 배정", "담당자 변경"):
             line += f" → {row['assignee']}"
         st.markdown(line)
@@ -271,7 +285,7 @@ def render_case_history(case_id: str, *, store, role: str, names: dict[str, str]
             st.caption(f"사유: {row['reason']}")
 
 
-def render_case_report(case_id: str, *, store, user, role: str) -> None:
+def render_case_report(case_id: str, *, store, user, role: str, show_memos: bool = True) -> None:
     """리포트 탭: 요약 리포트와 전체 메모. 내가 쓴 메모는 여기서 고칠 수 있다 (검토 관리 메뉴를 대신함)."""
     from src.review import review_page
     from src.review.review_memo import can_write_memo, describe_processing
@@ -295,11 +309,13 @@ def render_case_report(case_id: str, *, store, user, role: str) -> None:
     st.download_button("리포트 내려받기 (.md)", md, file_name=f"report_{case_id}.md", mime="text/markdown",
                        key=f"report_dl_{case_id}", icon=":material/download:", width="stretch")
     st.caption(rep["disclaimer"])
+    if not show_memos:  # 3단계에서는 메모를 가운데에서 따로 보여 준다
+        return
     for m in reversed(memos):
         with st.container(border=True):
             st.write(m["text"])
-            st.caption(f"{name(m['by'])} · {review_page._hhmm(m['at'])} · {describe_processing(m)}"
-                       + (f" · 수정 {len(m['edits'])}회" if m["edits"] else ""))
+            st.caption(f"commented by {name(m['by'])} at {review_page._hhmm(m['at'])}, {describe_processing(m)}"
+                       + (f", 수정 {len(m['edits'])}회" if m["edits"] else ""))
             if m["by"] == user.uid and can_write_memo(case, user.uid, role):
                 with st.expander("수정하기"):
                     st.text_area("새 내용", value=m["text"], key=f"review_edit_{m['memo_id']}")

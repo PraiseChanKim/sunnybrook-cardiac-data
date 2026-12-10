@@ -58,11 +58,23 @@ def test_guest_sees_no_cases_until_review_is_done(store):
     assert any("볼 수 있는 케이스가 없습니다" in i.value for i in at.info)
 
 
+def open_as_guest(case_id, step):
+    """둘러보기에서 카드를 눌러 케이스를 연 것과 같은 상태로 그 단계를 연다."""
+    at = enter_as_guest("케이스")
+    at.session_state["case_pick"] = case_id
+    at.session_state["case_step"] = step
+    at.run()
+    assert not at.exception, at.exception
+    return at
+
+
 def test_guest_reads_completed_case_with_masked_names(store):
     complete(store, CASE_IDS[1], "윤곽 정합 양호")
     store.apply(CASE_IDS[0], "admin1", lambda case: Change("in_review", "rev1"))  # 미완료
     at = enter_as_guest("케이스")
-    assert at.radio(key="work_case").options == [CASE_IDS[1]]
+    keys = [b.key for b in at.button if b.key and b.key.startswith("pick_open_")]
+    assert keys == [f"pick_open_{CASE_IDS[1]}"]  # 공개된 완료 케이스만
+    at = open_as_guest(CASE_IDS[1], 3)  # 3단계 '연습': 공식 메모와 연습 메모
     texts = [m.value for m in at.markdown] + [c.value for c in at.caption]
     assert any("윤곽 정합 양호" in t for t in texts)
     assert any("검토 담당자 A" in t for t in texts)
@@ -72,7 +84,7 @@ def test_guest_reads_completed_case_with_masked_names(store):
 def test_practice_memo_stays_in_session_only(store):
     case_id = CASE_IDS[1]
     complete(store, case_id, "공식 메모")
-    at = enter_as_guest("케이스")
+    at = open_as_guest(case_id, 3)
     at.text_area(key=f"practice_input_{case_id}").set_value("연습입니다").run()
     at.button(key=f"practice_add_{case_id}").click().run()
     assert not at.exception, at.exception
@@ -83,7 +95,10 @@ def test_practice_memo_stays_in_session_only(store):
 
 def test_guest_leaves_with_logout(store):
     at = enter_as_guest()
-    at.button(key="logout_button").click().run()
+    assert at.button(key="guest_exit_button").label == "Guest"
+    at.button(key="guest_exit_button").click().run()  # 한 번 누르면 '로그아웃 →'으로 바뀐다
+    assert at.button(key="guest_exit_button").label == "로그아웃 →"
+    at.button(key="guest_exit_button").click().run()
     assert any(b.key == "guest_button" for b in at.button)  # 다시 로그인 화면
 
 
@@ -93,7 +108,7 @@ def test_ai_verdict_memo_is_hidden_from_guest(store):
     store.memos.append({"memo_id": "m2", "case_id": case_id, "text": "[AI 거절] 경계 차이", "by": "rev1",
                         "at": "2026-12-10T04:00:00+00:00", "edits": [], "processing": None,
                         "ai": {"verdict": "reject"}})
-    at = enter_as_guest("케이스")
+    at = open_as_guest(case_id, 3)
     texts = [m.value for m in at.markdown] + [c.value for c in at.caption]
     assert any("공식 메모" in t for t in texts)
     assert not any("AI 거절" in t for t in texts)  # 판정 메모는 Guest에게 보이지 않는다
