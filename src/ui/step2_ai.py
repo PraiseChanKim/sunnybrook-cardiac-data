@@ -45,8 +45,8 @@ VAL_NOTE = (
 )
 PREVIEW_NOTE = "같은 케이스 안에서 상대적으로 비교한 영상입니다. 임상적 성공이나 실패를 가르는 기준이 아닙니다."
 
-# 화면 틀: 이 탭이 열려 있으면 오른쪽 '위치' 칸(영상처리 옵션)을 감추고, 탭 줄을 가운데로 되돌린다
-# (시안은 이 탭의 오른쪽에 자기 수치 칸이 있다)
+# 화면 틀: 이 탭에는 전체 폭을 쓰고 탭 줄은 가운데에 둔다 (오른쪽 수치 칸은 컴포넌트 안에 있다).
+# 옵션 칸이 따로 있던 예전 틀(stage2)에서도 같은 모양이 되도록 남겨 둔 규칙이다
 _PANE_CSS = """<style>
 .st-key-stage2:has(.st-key-ai_pane) > div:nth-child(2), .st-key-stage2:has(.st-key-val_pane) > div:nth-child(2) { display: none !important; }
 .st-key-stage2:has(.st-key-ai_pane) .st-key-viewer_tabs [role="tablist"],

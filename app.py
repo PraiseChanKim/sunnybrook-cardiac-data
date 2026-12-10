@@ -1197,8 +1197,8 @@ elif page == CASE_PAGE:
                     step2_ai.render_ai_tab(
                         case_id=selected_case.name, selected_file=selected_file, original=original,
                         contour_dir=CONTOUR_DIR, slice_no=selected_slice, slice_count=slice_count,
-                        slices=list(series), slice_key=slice_key, phase=selected_phase, phase_count=phase_count,
-                        markers=markers, contour_phases=contour_phases, get_model=get_ai_model,
+                        slices=list(series), slice_key=f"slice_{selected_case.name}", phase=selected_phase, phase_count=phase_count,
+                        markers=markers, contour_phases=[f.phase for f in slice_frames if load_contours(CONTOUR_DIR, selected_case.name, f.path.stem)], get_model=get_ai_model,
                         user=user, role=role,
                     )
 
@@ -1206,9 +1206,9 @@ elif page == CASE_PAGE:
                 if open_tab == "val":
                     step2_ai.render_val_tab(
                         case_id=selected_case.name, dicom_files=dicom_files, contour_dir=CONTOUR_DIR, series=series,
-                        slice_no=selected_slice, slice_count=slice_count, slices=list(series), slice_key=slice_key,
+                        slice_no=selected_slice, slice_count=slice_count, slices=list(series), slice_key=f"slice_{selected_case.name}",
                         phase=selected_phase, phase_count=phase_count, markers=markers,
-                        contour_phases=contour_phases, positions=positions, get_model=get_ai_model,
+                        contour_phases=[f.phase for f in slice_frames if load_contours(CONTOUR_DIR, selected_case.name, f.path.stem)], positions=positions, get_model=get_ai_model,
                         user=user, role=role,
                     )
 
