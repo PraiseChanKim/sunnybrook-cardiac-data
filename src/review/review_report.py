@@ -12,6 +12,7 @@ from __future__ import annotations
 from collections import Counter
 from datetime import datetime, timedelta, timezone
 
+from .review_ai import ai_summary, describe_ai
 from .review_memo import describe_processing
 from .review_status import ACTION_LABELS, STATUS_LABELS
 
@@ -97,10 +98,12 @@ def build_report(
         "memos": [
             {"at": m["at"], "by": m["by"], "text": m["text"],
              "processing": describe_processing(m), "edits": len(m.get("edits", [])),
+             "ai": describe_ai(m),
              "after_completion": bool(m.get("after_completion")),
              "edited_after_completion": any(e.get("after_completion") for e in m.get("edits", []))}
             for m in memos
         ],
+        "ai": ai_summary(memos),
         "disclaimer": DISCLAIMER,
     }
 
@@ -137,6 +140,19 @@ def report_to_markdown(report: dict) -> str:
             edited += " [완료 후 수정]"
         lines.append(f"- **{_kst(m['at'])} · {m['by']}** — {m['text']}{edited}  ")
         lines.append(f"  기준: {m['processing']}")
+        if m.get("ai"):
+            lines.append(f"  {m['ai']}")
+    ai = report.get("ai") or {}
+    if ai.get("review_count"):
+        lines += ["", "## AI 결과 검토",
+                  f"- 모델: {', '.join(ai['models'])}",
+                  "- 판단: " + ", ".join(f"{k} {v}건" for k, v in ai["counts"].items()),
+                  ]
+        if ai["metric_means"]:
+            lines.append("- 지표 평균: " + ", ".join(
+                f"{k}={v:.3g}" for k, v in ai["metric_means"].items()))
+        for i in ai["issues"]:
+            lines.append(f"- {i['verdict']} · {i['frame'] or '-'} · {i['by']}: {i['text']}")
     if report["reasons"]:
         lines += ["", "## 보완 요청·재검토 사유"]
         lines += [f"- {_kst(r['at'])} · {r['action']} · {r['by']}: {r['reason']}"
