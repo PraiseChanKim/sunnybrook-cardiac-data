@@ -202,7 +202,7 @@ def render_explore(case_ids: list[str], user, *, train_dir, contour_dir) -> None
         return
     done = [s["case_id"] for s in states if _status(s) == "completed"]
     if not done:
-        ui_kit.empty("아직 검토가 끝난 케이스가 없습니다. 담당자의 검토가 끝나면 여기에 보입니다.")
+        ui_kit.empty("아직 공개된 케이스가 없습니다. 검토가 끝난 케이스 중 담당 검토자가 공개한 것만 여기에 보입니다.")
         return
     options = [("all", "전체", len(done), None)] + [
         (k, help_content.CASE_GROUPS[k], sum(_group_key(c) == k for c in done), None) for k in _GROUP_KEYS

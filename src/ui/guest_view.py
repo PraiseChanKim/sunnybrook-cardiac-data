@@ -44,7 +44,7 @@ def render_guest_panel(case_id: str, case_state: dict | None) -> None:
     """완료 케이스의 공식 메모(읽기 전용)와 연습 메모 칸."""
     # 목록에서 걸렀더라도 읽기 직전에 한 번 더 확인한다.
     if not access.can_view_case(case_state, None, access.GUEST):
-        st.info("검토가 끝난 케이스만 볼 수 있습니다.")
+        st.info("검토가 끝나고 공개된 케이스만 볼 수 있습니다.")
         return
 
     st.markdown("**검토 기록** · 읽기 전용")
