@@ -1,0 +1,793 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>역할별 화면 구조 시안 - Sunnybrook Cardiac PACS</title>
+<!--
+  큰 틀 재설계 시안 (2026-12-10)
+  - 메뉴를 "역할별 첫 화면 + 공통 케이스 작업 공간"으로 정리
+  - 상단 바 정렬 통일, 본문 최대 폭 + 좌우 여백
+  - 관리 담당자 배정 화면: 검토 전 / 진행 중을 나눠 여러 건을 골라 한 번에 배정
+  위쪽 회색 띠의 버튼으로 역할을 바꿔 볼 수 있다 (시안 전용, 실제 화면에는 없음)
+-->
+<style>
+  :root {
+    --bg: rgb(23, 22, 20);
+    --panel: rgb(33, 32, 29);
+    --field: rgb(45, 43, 39);
+    --text: rgb(237, 235, 232);
+    --sub: rgba(237, 235, 232, 0.62);
+    --muted: rgba(237, 235, 232, 0.42);
+    --line: rgba(74, 71, 66, 0.75);
+    --hover: rgba(237, 235, 232, 0.05);
+    /* 하트 #ff5a5f 와 명도·채도만 바꾼 값 */
+    --brand: #ff5a5f;
+    --btn: #d0393e;
+    --link: #ff999c;
+    --pale: hsl(358 100% 90%);
+    --deep: hsl(358 58% 40%);
+    --soft: hsl(358 100% 68% / 0.12);
+    --content: 1320px;
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--text); font-size: 15px; line-height: 1.55;
+    font-family: "Source Sans 3", "Source Sans Pro", -apple-system, "Apple SD Gothic Neo", sans-serif; }
+  button, input, select { font: inherit; color: inherit; }
+  .wrap { max-width: var(--content); margin: 0 auto; padding: 0 40px; }
+
+  /* 시안 전용 역할 전환 띠 */
+  .demo { background: #3a3835; font-size: 13px; padding: 6px 0; }
+  .demo .wrap { display: flex; gap: 6px; align-items: center; }
+  .demo button { background: transparent; border: 1px solid rgba(255,255,255,.2); border-radius: 999px;
+    padding: 2px 12px; cursor: pointer; }
+  .demo button.on { background: #fff; color: #111; }
+
+  /* ---------- 상단 바: 한 줄 56px, 세 덩어리(로고 · 메뉴 · 도구)를 같은 높이 가운데 정렬 ---------- */
+  header.top { background: var(--panel); border-bottom: 1px solid var(--line); }
+  header.top .wrap { height: 56px; display: flex; align-items: center; gap: 36px; }
+  .brand { display: flex; align-items: center; gap: 8px; font-weight: 700; font-size: 16px; white-space: nowrap; }
+  nav { position: relative; display: flex; height: 100%; gap: 4px; }
+  nav .nav-ind { position: absolute; bottom: -1px; left: 0; height: 2px; width: 0; background: var(--brand);
+    border-radius: 2px; transition: transform 280ms cubic-bezier(.2,.8,.2,1), width 280ms cubic-bezier(.2,.8,.2,1); }
+  nav a { display: flex; align-items: center; padding: 0 14px; font-size: 15px; font-weight: 600;
+    color: var(--sub); text-decoration: none; border-bottom: 2px solid transparent; margin-bottom: -1px; cursor: pointer; }
+  nav a:hover { color: var(--text); }
+  nav a { transition: color 200ms ease; border-bottom: 0 !important; }
+  nav a.on { color: var(--text); }
+  .tools { margin-left: auto; display: flex; align-items: center; gap: 6px; }
+  .tool { height: 34px; display: flex; align-items: center; gap: 6px; padding: 0 12px; border-radius: 8px;
+    font-size: 14px; color: var(--sub); border: 1px solid transparent; background: transparent; cursor: pointer; }
+  .tool:hover { background: var(--hover); color: var(--text); }
+  .tool.account { border-color: var(--line); color: var(--text); }
+  .tool .role { font-size: 12px; color: var(--link); }
+  svg.i { width: 18px; height: 18px; flex: none; }
+
+  /* ---------- 페이지 머리 ---------- */
+  .page-head { display: flex; align-items: flex-end; justify-content: space-between; gap: 24px; padding: 28px 0 18px; }
+  .page-head h1 { margin: 0; font-size: 24px; font-weight: 700; }
+  .page-head p { margin: 2px 0 0; color: var(--sub); font-size: 14px; }
+
+  /* 역할별 첫 화면 머리: 가운데 큰 제목 + 상태 막대 */
+  .hero { text-align: center; padding: 40px 0 28px; }
+  .hero h1 { margin: 0; font-size: 34px; font-weight: 700; letter-spacing: -0.01em; }
+  .hero p { margin: 6px 0 0; color: var(--sub); font-size: 15px; }
+  .stack { max-width: 880px; margin: 22px auto 0; }
+  .stack .track { display: flex; height: 12px; border-radius: 6px; overflow: hidden; gap: 3px; background: transparent; }
+  .stack .track i { display: block; height: 100%; cursor: pointer; transition: filter 200ms ease, opacity 260ms ease; }
+  .stack .track i:hover { filter: brightness(1.15); }
+  .stack .track.focus i:not(.on) { opacity: .35; }
+  .stack .legend { display: flex; justify-content: center; gap: 26px; margin-top: 12px; font-size: 14px; color: var(--sub); }
+  .stack .legend span { display: inline-flex; align-items: center; gap: 7px; cursor: pointer; transition: color 200ms ease; }
+  .stack .legend span.on { color: var(--text); }
+  .stack .legend b { color: var(--text); font-variant-numeric: tabular-nums; }
+  .stack .legend .sw { width: 10px; height: 10px; border-radius: 3px; }
+  .c-wait { background: rgba(255,255,255,.22); }
+  .c-doing { background: var(--btn); }
+  .c-assigned { background: var(--pale); }
+  .c-rev { background: var(--deep); }
+  .c-done { background: var(--link); }
+
+  /* 상태 요약: 한 줄짜리 작은 숫자 */
+  .summary { display: flex; gap: 22px; font-size: 13px; color: var(--sub); }
+  .summary b { display: block; font-size: 22px; color: var(--text); font-variant-numeric: tabular-nums; line-height: 1.2; }
+
+  .card { background: var(--panel); border: 1px solid var(--line); border-radius: 12px; }
+  .card-head { display: flex; align-items: center; justify-content: space-between; padding: 14px 18px;
+    border-bottom: 1px solid var(--line); }
+  .card-head h2 { margin: 0; font-size: 15px; }
+  .card-head .cap { font-size: 13px; color: var(--sub); }
+
+  .grid-2 { display: grid; grid-template-columns: minmax(0, 1fr) 320px; gap: 20px; align-items: start; }
+
+  /* 세그먼트 탭 */
+  /* 탭 줄: 바탕 없이 글자만, 고른 탭 아래 하트색 밑줄이 미끄러진다 (상단 메뉴와 같은 방식) */
+  .seg { position: relative; display: inline-flex; background: transparent; padding: 0 0 6px; gap: 6px; }
+  .seg .ind { position: absolute; bottom: 0; height: 2px; left: 0; width: 0; border-radius: 2px; background: var(--brand);
+    transition: transform 240ms cubic-bezier(.2,.8,.2,1), width 240ms cubic-bezier(.2,.8,.2,1), background-color 280ms ease; }
+  .seg button { position: relative; z-index: 1; transition: color 160ms ease; }
+  .seg button { border: 0; background: transparent; padding: 5px 14px; border-radius: 7px; font-size: 14px;
+    color: var(--sub); cursor: pointer; }
+  .seg .n { font-variant-numeric: tabular-nums; margin-left: 4px; }
+  .seg button { --tc: var(--sub); color: var(--sub); transition: color 200ms ease; }
+  .seg button::before { content: ""; display: inline-block; width: 8px; height: 8px; border-radius: 2px;
+    background: var(--tc); margin-right: 7px; vertical-align: 1px; }
+  .seg button:hover { color: var(--text); }
+  .seg button.on { color: var(--text); font-weight: 600; }
+  .seg .n { color: var(--muted); }
+  .seg button.on .n { color: var(--text); }
+  .seg button[data-dot="wait"] { --tc: rgba(255,255,255,.3); }  /* 검토 전: 회색 */
+  .seg button[data-dot="doing"] { --tc: var(--btn); }            /* 검토 중: 하트색 (검토자 막대와 같은 값) */
+  .seg button[data-dot="rev"] { --tc: var(--deep); }             /* 재검토 요청: 진한 하트색 */
+  .seg button[data-dot="done"] { --tc: var(--link); }            /* 검토 완료: 연한 하트색 */
+  .seg button[data-dot="none"]::before { display: none; }        /* 상태가 아닌 탭(환자 그룹·역할)은 점 없이 */
+
+  /* 표 */
+  table { width: 100%; border-collapse: collapse; font-size: 14px; table-layout: fixed; }
+  td, th { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  th { text-align: left; font-weight: 600; font-size: 12px; color: var(--muted); padding: 10px 14px;
+    border-bottom: 1px solid var(--line); }
+  td { padding: 10px 14px; border-bottom: 1px solid rgba(74,71,66,.4); }
+  tr.row { cursor: pointer; }
+  tr.row td { transition: background 160ms ease; }
+  .table-area { position: relative; }  /* 높이는 JS가 가장 긴 탭 기준으로 고정 */
+  tbody.enter tr { animation: row-in 260ms cubic-bezier(.2,.8,.2,1) both; animation-delay: calc(var(--i) * 22ms); }
+  @keyframes row-in { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: none; } }
+  .action-bar .text-btn, .action-bar .text-select, .action-bar .arrow { transition: opacity 160ms ease, color 160ms ease; }
+  .hidden-keep { visibility: hidden; opacity: 0; }
+  @media (prefers-reduced-motion: reduce) { * { animation: none !important; transition: none !important; } }
+  tr.row:hover td { background: var(--hover); }
+  tr.row.sel td { background: var(--soft); }
+  td.id { font-weight: 600; }
+  .sub { color: var(--sub); }
+  input[type=checkbox] { appearance: none; -webkit-appearance: none; margin: 0; width: 18px; height: 18px;
+    border-radius: 5px; border: 1.5px solid rgba(237,235,232,.28); background: transparent; vertical-align: middle;
+    cursor: pointer; transition: all 120ms ease; display: inline-grid; place-content: center; }
+  input[type=checkbox]::after { content: ""; width: 10px; height: 6px; border: solid #fff; border-width: 0 0 2.4px 2.4px;
+    transform: rotate(-45deg) translate(1px, -1px) scale(0); transition: transform 120ms ease; }
+  input[type=checkbox]:checked { background: var(--btn); border-color: var(--btn); }
+  input[type=checkbox]:checked::after { transform: rotate(-45deg) translate(1px, -1px) scale(1); }
+  input[type=checkbox]:disabled { opacity: .3; cursor: default; }
+
+  /* 상태: 배경·테두리 없이 글자색만. 하트색의 명도만 바꾼 값 */
+  .badge { font-size: inherit; font-weight: 600; }
+  .b-received { color: var(--muted); }
+  .b-assigned { color: var(--pale); }
+  .b-in_review { color: var(--brand); }
+  .b-revision { color: hsl(358 62% 52%); }
+  .b-completed { color: var(--link); }
+
+  /* 아래 고정 동작 줄 */
+  .action-bar { display: grid; grid-template-columns: 1fr auto 1fr; align-items: center; column-gap: 8px; padding: 16px 18px 18px; }
+  .action-bar .text-select { justify-self: end; }
+  .action-bar .text-btn { justify-self: start; min-width: 96px; text-align: left; }
+  .text-select { appearance: none; -webkit-appearance: none; background: transparent; border: 0; height: auto; min-width: 0;
+    padding: 2px 18px 2px 2px; font-size: 15px; font-weight: 600; color: var(--text); cursor: pointer;
+    background-image: linear-gradient(45deg, transparent 50%, var(--sub) 50%), linear-gradient(135deg, var(--sub) 50%, transparent 50%);
+    background-position: right 6px center, right 2px center; background-size: 4px 4px; background-repeat: no-repeat; }
+  .text-select:hover { color: var(--link); }
+  .text-select option { background: var(--panel); color: var(--text); }
+  .action-bar .arrow { color: var(--sub); font-size: 15px; }
+  .text-btn { background: transparent; border: 0; padding: 2px 4px; font-size: 15px; font-weight: 700; color: var(--link); cursor: pointer; }
+  .text-btn:hover:not(:disabled) { color: var(--brand); text-decoration: underline; text-underline-offset: 4px; }
+  .text-btn:disabled { color: var(--muted); cursor: default; }
+  .action-bar .count { font-size: 14px; }
+  .action-bar .count b { color: var(--link); }
+  select { background: var(--field); border: 1px solid var(--line); border-radius: 8px; height: 36px; padding: 0 10px; min-width: 200px; }
+  .btn { height: 36px; padding: 0 16px; border-radius: 8px; border: 1px solid var(--line); background: transparent; cursor: pointer; font-weight: 600; }
+  .btn.primary { background: var(--btn); border-color: var(--btn); color: #fff; }
+  .btn:disabled { opacity: .4; cursor: default; }
+  .spacer { flex: 1; }
+
+  .card-head.center { justify-content: center; }
+  /* 배정 표: 바탕·테두리 없이 페이지 위에 바로 */
+  .card.plain { background: transparent; border: 0; border-radius: 0; margin-top: 18px; }
+  .card.plain .card-head { border-bottom: 0; padding: 6px 0 14px; }
+
+  /* 검토 담당자: 상태 막대 아래 가로 한 줄 (배경 없음) */
+  .team-label { margin-top: 22px; font-size: 12px; color: var(--muted); letter-spacing: .04em; }
+  .team-label .sw-mini { display: inline-block; width: 8px; height: 8px; border-radius: 2px; margin: 0 4px 0 10px; vertical-align: 0; }
+  .team { display: flex; justify-content: center; gap: 8px; margin-top: 8px; }
+  .team .rv { width: 200px; padding: 8px 12px 10px; border: 0; border-bottom: 0; transition: opacity 240ms ease;
+    background: transparent; text-align: left; border-radius: 0; }
+  .team .rv:hover { background: transparent; }
+  .team .rv b { transition: color 200ms ease; }
+  .team .rv .name { display: block; text-align: center; font-size: 14px; }
+  .team .rv .bar { margin-top: 8px; gap: 2px; }
+  .team .rv .nums { position: relative; height: 15px; margin-top: 3px; font-size: 11px; font-weight: 400;
+    color: var(--muted); font-variant-numeric: tabular-nums; }
+  .team .rv .nums span { position: absolute; top: 0; transform: translateX(-50%); line-height: 15px; }
+  .team .rv.pick { background: transparent; }
+  .team .rv.pick b { color: var(--link); }
+  .team.focus .rv:not(.pick) { opacity: .35; }
+  .team.focus .rv:not(.pick):hover { opacity: .7; }
+
+  /* 검토자를 고르면: 그 사람이 맡은 줄은 강조, 다른 사람이 맡은 줄은 흐리게 (미배정 줄은 그대로) */
+  #rows tr { transition: opacity 240ms ease; }
+  #rows.focus tr.other { opacity: .3; }
+  #rows tr.mine td.who { color: var(--link); font-weight: 600; }
+  #rows tr.mine td:first-child { box-shadow: inset 2px 0 0 var(--brand); }
+
+  /* 검토 담당자 현황 */
+  .rv { padding: 12px 18px; border-bottom: 1px solid rgba(74,71,66,.4); cursor: pointer; }
+  .rv:last-child { border-bottom: 0; }
+  .rv:hover { background: var(--hover); }
+  .rv.pick { background: var(--soft); }
+  .rv .top { display: flex; justify-content: space-between; font-size: 14px; }
+  .rv .top span { color: var(--sub); font-size: 13px; }
+  .bar { height: 6px; background: rgba(255,255,255,.07); border-radius: 3px; margin-top: 8px; overflow: hidden; display: flex; }
+  .bar i { display: block; height: 100%; }
+
+  /* 공통 탭 표 */
+  tr.detail td { padding: 0 14px 12px; border-bottom: 1px solid rgba(74,71,66,.4); white-space: normal; }
+  tr.row.has-detail td { border-bottom: 0; }
+  tr.detail.sel td { background: var(--soft); }
+  tr.detail td { transition: background 160ms ease; }
+  .reason-line { font-size: 13px; color: var(--sub); padding-left: 10px; border-left: 2px solid var(--deep); }
+  .reason-line b { color: var(--text); font-weight: 600; margin-right: 6px; }
+  td.open { text-align: right; color: var(--link); opacity: 0; transition: opacity 160ms ease; }
+  tr.row:hover td.open { opacity: 1; }
+  .center-act { display: flex; justify-content: center; margin-top: 4px; }
+
+  /* 새 케이스 등록: 바탕 없이 펼쳐지는 칸 */
+  .reg { max-width: 760px; margin: 0 auto; overflow: hidden; max-height: 0; opacity: 0;
+    transition: max-height 360ms cubic-bezier(.2,.8,.2,1), opacity 240ms ease, margin 240ms ease; }
+  .reg.open { max-height: 420px; opacity: 1; margin: 18px auto 8px; }
+  .reg .row2 { display: grid; grid-template-columns: 1fr 1fr; gap: 24px; }
+  .reg label { margin: 0 0 4px; font-size: 12px; color: var(--muted); }
+  .uline { width: 100%; background: transparent; border: 0; border-bottom: 1px solid var(--line); padding: 6px 0; font-size: 15px; outline: none; transition: border-color 160ms ease; }
+  .uline:focus { border-bottom-color: var(--brand); }
+  .reg .drop { margin-top: 18px; border: 1px dashed rgba(255,255,255,.2); border-radius: 10px; padding: 20px; text-align: center; color: var(--sub); font-size: 14px; background: transparent; }
+  .reg .drop small { display: block; color: var(--muted); font-size: 12px; margin-top: 2px; }
+
+  /* Guest 둘러보기: 바탕·테두리 없는 카드 */
+  .gal { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 28px 24px; margin-top: 8px; }
+  .gal .gc { cursor: pointer; transition: opacity 240ms ease, transform 240ms ease; }
+  .gal .gc.hide { display: none; }
+  .gal .gc .ph { aspect-ratio: 1 / 1; border-radius: 12px; background:
+    radial-gradient(circle at 52% 48%, #8f8b86 0, #45423e 22%, #141312 55%); transition: transform 240ms ease, box-shadow 240ms ease; }
+  .gal .gc:hover .ph { transform: translateY(-3px); box-shadow: 0 10px 24px rgba(0,0,0,.35); }
+  .gal .gc .t { margin-top: 10px; display: flex; justify-content: space-between; align-items: baseline; }
+  .gal .gc .t b { font-size: 15px; }
+  .gal .gc .t span { font-size: 13px; color: var(--link); font-variant-numeric: tabular-nums; }
+  .gal .gc .m { font-size: 13px; color: var(--sub); }
+  .gal.enter .gc:not(.hide) { animation: row-in 280ms cubic-bezier(.2,.8,.2,1) both; }
+
+  /* 레인(검토 담당자 첫 화면) */
+  .lanes { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 16px; }
+  .lane h3 { margin: 0 0 10px; font-size: 14px; display: flex; gap: 8px; align-items: center; }
+  .lane h3 .n { color: var(--muted); font-weight: 400; }
+  .tile { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 12px 14px; margin-bottom: 10px; cursor: pointer; }
+  .tile:hover { border-color: rgba(255,153,156,.5); }
+  .tile .t { display: flex; justify-content: space-between; align-items: center; font-weight: 600; }
+  .tile .m { font-size: 13px; color: var(--sub); margin-top: 2px; }
+  .tile .reason { font-size: 13px; margin-top: 8px; padding: 8px 10px; border-left: 2px solid var(--brand); background: var(--soft); border-radius: 0 6px 6px 0; }
+
+  /* 폼 */
+  label { display: block; font-size: 13px; color: var(--sub); margin: 12px 0 6px; }
+  .input { width: 100%; height: 38px; background: var(--field); border: 1px solid var(--line); border-radius: 8px; padding: 0 12px; }
+  .drop { border: 1px dashed rgba(255,255,255,.25); border-radius: 10px; padding: 22px; text-align: center; color: var(--sub); font-size: 14px; }
+
+  /* Guest 갤러리 */
+  .gallery { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 16px; }
+  .thumb { height: 140px; border-radius: 10px 10px 0 0; background:
+    radial-gradient(circle at 50% 50%, #8a8784 0, #3c3a37 28%, #111 60%); }
+  .g-card { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; overflow: hidden; cursor: pointer; }
+  .g-card .body { padding: 10px 14px 14px; }
+  .g-card .ef { font-size: 13px; color: var(--link); }
+
+  .view { display: none; padding-bottom: 60px; }
+  .view.on { display: block; animation: view-in 320ms cubic-bezier(.2,.8,.2,1) both; }
+  @keyframes view-in { from { opacity: 0; transform: translateY(10px); } to { opacity: 1; transform: none; } }
+  .note { margin-top: 18px; font-size: 13px; color: var(--muted); }
+
+  /* 케이스 작업 공간(요약 그림) */
+  .ws { display: grid; grid-template-columns: 240px minmax(0,1fr) 340px; gap: 16px; }
+  .ws .box { background: var(--panel); border: 1px solid var(--line); border-radius: 12px; padding: 14px; min-height: 420px; }
+  .ws .box h4 { margin: 0 0 8px; font-size: 14px; }
+  .ws .screen { background: #000; border-radius: 8px; height: 320px; display: flex; align-items: center; justify-content: center; color: var(--muted); }
+  .ws .tabs { display: flex; gap: 14px; font-size: 14px; border-bottom: 1px solid var(--line); margin-bottom: 10px; }
+  .ws .tabs span { padding: 6px 0; color: var(--sub); }
+  .ws .tabs span.on { color: var(--text); border-bottom: 2px solid var(--brand); }
+</style>
+</head>
+<body>
+
+<div class="demo"><div class="wrap">
+  <span style="opacity:.7;margin-right:6px">시안 보기 ·</span>
+  <button data-role="admin" class="on">관리 담당자</button>
+  <button data-role="reviewer">검토 담당자</button>
+  <button data-role="registrar">등록 담당자</button>
+  <button data-role="guest">Guest</button>
+</div></div>
+
+<header class="top"><div class="wrap">
+  <div class="brand">
+    <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="#ff5a5f" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M19.5 12.572 12 20l-7.5-7.428A5 5 0 1 1 12 6.006a5 5 0 1 1 7.5 6.572"/><path d="M5 12h3l2-3 3 6 2-3h4"/></svg>
+    Sunnybrook PACS
+  </div>
+  <nav id="nav"></nav>
+  <div class="tools">
+    <button class="tool"><svg class="i" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="9"/><path d="M9.5 9a2.5 2.5 0 1 1 3.5 2.3c-.6.3-1 .9-1 1.6V14M12 17h.01"/></svg>도움말</button>
+    <button class="tool account"><svg class="i" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="8" r="4"/><path d="M4 21a8 8 0 0 1 16 0"/></svg><span id="who">admin@pacs</span><span class="role" id="roleLabel">관리 담당자</span></button>
+  </div>
+</div></header>
+
+<main class="wrap">
+
+  <!-- ================= 관리 담당자: 배정 ================= -->
+  <section class="view on" id="v-admin-home">
+    <div class="hero">
+      <h1>케이스 배정 관리</h1>
+      <div class="team" id="reviewers" style="margin-top:26px"></div>
+    </div>
+
+    <div>
+      <div class="card plain">
+        <div class="card-head center">
+          <div class="seg" id="seg"><span class="ind"></span>
+            <button class="on" data-tab="todo" data-dot="wait">검토 전<span class="n">9</span></button>
+            <button data-tab="doing" data-dot="doing">검토 중<span class="n">4</span></button>
+            <button data-tab="revision" data-dot="rev">재검토 요청<span class="n">1</span></button>
+            <button data-tab="done" data-dot="done">검토 완료<span class="n">1</span></button>
+          </div>
+        </div>
+        <div class="table-area" id="tableArea"><table>
+          <colgroup><col style="width:56px"><col style="width:17%"><col style="width:20%"><col style="width:19%"><col style="width:13%"><col style="width:14%"><col></colgroup>
+          <thead><tr><th><input type="checkbox" id="all"></th><th>케이스</th><th>환자 그룹</th><th>영상</th><th>상태</th><th>담당</th><th>접수</th></tr></thead>
+          <tbody id="rows"></tbody>
+        </table></div>
+        <div class="action-bar">
+          <select id="target" class="text-select"></select>
+          <span class="arrow">에게</span>
+          <button class="text-btn" id="act" disabled>배정</button>
+        </div>
+      </div>
+
+    </div>
+  </section>
+
+  <!-- ================= 검토 담당자: 내 업무 ================= -->
+  <section class="view" id="v-reviewer-home">
+    <div class="hero"><h1>내 업무</h1></div>
+    <div id="tt-mine"></div>
+  </section>
+
+  <!-- ================= 등록 담당자(관리 담당자도): 케이스 접수 ================= -->
+  <section class="view" id="v-registrar-home">
+    <div class="hero">
+      <h1>케이스 접수</h1>
+      <div class="center-act" style="margin-top:14px"><button class="text-btn" id="regToggle">+ 새 케이스 등록</button></div>
+      <div class="reg" id="regForm">
+        <div class="row2">
+          <div style="text-align:left"><label>케이스 ID</label><input class="uline" placeholder="예: SC-N-41"></div>
+          <div style="text-align:left"><label>검사 구분</label><input class="uline" value="cine MRI"></div>
+        </div>
+        <div class="drop">DICOM 파일을 여기로 끌어다 놓거나 눌러서 고르기<small>파일당 20MB · 한 번에 500장까지 · 하나라도 잘못되면 아무것도 저장하지 않습니다</small></div>
+        <div class="center-act" style="margin-top:14px"><button class="text-btn">등록하기</button></div>
+      </div>
+    </div>
+    <div id="tt-intake"></div>
+  </section>
+
+  <!-- ================= Guest: 둘러보기 ================= -->
+  <section class="view" id="v-guest-home">
+    <div class="hero"><h1>둘러보기</h1></div>
+    <div class="card plain" style="margin-top:0">
+      <div class="card-head center">
+        <div class="seg" id="segGal"><span class="ind"></span>
+          <button class="on" data-tab="all" data-dot="none">전체<span class="n">4</span></button>
+          <button data-tab="N" data-dot="none">정상<span class="n">1</span></button>
+          <button data-tab="HF-I" data-dot="none">심부전(허혈성)<span class="n">1</span></button>
+          <button data-tab="HF-NI" data-dot="none">심부전(비허혈성)<span class="n">1</span></button>
+          <button data-tab="HYP" data-dot="none">좌심실 비대<span class="n">1</span></button>
+        </div>
+      </div>
+      <div class="gal" id="gal">
+        <div class="gc" data-g="N"><div class="ph"></div><div class="t"><b>SC-N-02</b><span>EF 60.4%</span></div><div class="m">정상 · 단면 10 × 위상 20</div></div>
+        <div class="gc" data-g="HF-I"><div class="ph"></div><div class="t"><b>SC-HF-I-01</b><span>EF 25.2%</span></div><div class="m">심부전(허혈성) · 단면 12 × 위상 20</div></div>
+        <div class="gc" data-g="HYP"><div class="ph"></div><div class="t"><b>SC-HYP-38</b><span>EF 79.5%</span></div><div class="m">좌심실 비대 · 단면 11 × 위상 20</div></div>
+        <div class="gc" data-g="HF-NI"><div class="ph"></div><div class="t"><b>SC-HF-NI-03</b><span>EF 16.5%</span></div><div class="m">심부전(비허혈성) · 단면 13 × 위상 20</div></div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ================= 관리 담당자: 사용자 관리 ================= -->
+  <section class="view" id="v-users">
+    <div class="hero"><h1>사용자 관리</h1></div>
+    <div id="tt-users"></div>
+  </section>
+
+  <!-- ================= 공통: 케이스 작업 공간 ================= -->
+  <section class="view" id="v-case">
+    <div class="page-head">
+      <div><h1>SC-HF-I-01 <span class="badge b-in_review" style="vertical-align:middle">검토 중</span></h1>
+        <p>심부전(허혈성) · cine MRI · 단면 12 × 위상 20 · 담당 김검토 · 최근 변경 12-10 14:20</p></div>
+      <div style="display:flex;gap:8px"><button class="btn">← 이전 케이스</button><button class="btn">다음 케이스 →</button></div>
+    </div>
+    <div class="ws">
+      <div class="box"><h4>케이스 목록</h4><div class="sub" style="font-size:13px">역할별 범위 안의 케이스 · 검색 · 상태 필터<br><br>영상 위치(단면·위상)</div></div>
+      <div class="box"><div class="tabs"><span class="on">영상</span><span>좌심실 기능</span><span>AI 분할</span><span>성능 검증</span></div>
+        <div class="screen">cine 재생 / 분석 (영상처리 옵션은 '분석' 안으로)</div></div>
+      <div class="box"><div class="tabs"><span class="on">검토</span><span>이력</span><span>리포트</span></div>
+        <div class="sub" style="font-size:13px">상태 버튼 · 메모 쓰기 · <b style="color:var(--text)">내 메모 수정</b><br>재검토 요청 사유 · 보완 영상 추가(등록)<br>Guest: 공식 메모 읽기 + 연습 메모</div></div>
+    </div>
+    <p class="note">지금의 'MRI 뷰어'와 '검토 관리'를 이 한 화면으로 합칩니다. 오른쪽 칸의 탭이 검토 관리 페이지의 메모·이력·리포트를 대신합니다.</p>
+  </section>
+</main>
+
+<script>
+  const MENUS = {
+    admin:     [["배정", "v-admin-home"], ["케이스", "v-case"], ["접수", "v-registrar-home"], ["사용자", "v-users"]],
+    reviewer:  [["내 업무", "v-reviewer-home"], ["케이스", "v-case"]],
+    registrar: [["접수", "v-registrar-home"], ["케이스", "v-case"]],
+    guest:     [["둘러보기", "v-guest-home"], ["케이스", "v-case"]],
+  };
+  const WHO = { admin: ["admin@pacs", "관리 담당자"], reviewer: ["rev1@pacs", "검토 담당자"],
+                registrar: ["reg1@pacs", "등록 담당자"], guest: ["Guest", ""] };
+
+  function moveNav() {
+    const on = document.querySelector("#nav a.on"), ind = document.querySelector("#nav .nav-ind");
+    if (!on || !ind) return;
+    ind.style.width = (on.offsetWidth - 28) + "px";
+    ind.style.transform = `translateX(${on.offsetLeft + 14}px)`;
+  }
+  function show(id) {
+    document.querySelectorAll(".view").forEach(v => v.classList.toggle("on", v.id === id));
+    if (typeof segPlacers !== "undefined") segPlacers.forEach(f => f());
+  }
+  function setRole(role) {
+    document.querySelectorAll(".demo button").forEach(b => b.classList.toggle("on", b.dataset.role === role));
+    const nav = document.getElementById("nav");
+    nav.innerHTML = "";
+    const ind = document.createElement("span");
+    ind.className = "nav-ind";
+    nav.appendChild(ind);
+    MENUS[role].forEach(([label, view], i) => {
+      const a = document.createElement("a");
+      a.textContent = label;
+      if (i === 0) a.classList.add("on");
+      a.onclick = () => {
+        if (a.classList.contains("on")) return;
+        nav.querySelectorAll("a").forEach(x => x.classList.remove("on"));
+        a.classList.add("on"); moveNav(); show(view);
+      };
+      nav.appendChild(a);
+    });
+    // 역할을 바꿀 때는 밑줄이 미끄러지지 않고 바로 자리 잡게 한다
+    ind.style.transition = "none"; moveNav();
+    requestAnimationFrame(() => requestAnimationFrame(() => ind.style.transition = ""));
+    document.getElementById("who").textContent = WHO[role][0];
+    document.getElementById("roleLabel").textContent = WHO[role][1];
+    show(MENUS[role][0][1]);
+  }
+  document.querySelectorAll(".demo button").forEach(b => b.onclick = () => setRole(b.dataset.role));
+
+  // ---------- 관리 담당자 배정 화면 ----------
+  const G = { "HF-I": "심부전(허혈성)", "HF-NI": "심부전(비허혈성)", "HYP": "좌심실 비대", "N": "정상" };
+  const group = id => G[id.replace(/^SC-/, "").replace(/-\d+$/, "")];
+  const CASES = [
+    ["SC-HF-I-02", 12, "received", null, "12-08"], ["SC-HF-I-04", 10, "received", null, "12-08"],
+    ["SC-HF-I-40", 11, "received", null, "12-08"], ["SC-HF-NI-04", 13, "received", null, "12-09"],
+    ["SC-HF-NI-34", 12, "received", null, "12-09"], ["SC-HF-NI-36", 13, "received", null, "12-09"],
+    ["SC-HYP-03", 10, "received", null, "12-09"], ["SC-HYP-40", 9, "received", null, "12-10"],
+    ["SC-N-40", 11, "received", null, "12-10"],
+    ["SC-HF-I-01", 12, "in_review", "김검토", "12-08"], ["SC-N-03", 10, "assigned", "김검토", "12-08"],
+    ["SC-HYP-38", 11, "assigned", "이검토", "12-09"], ["SC-HF-NI-03", 13, "in_review", "이검토", "12-09"],
+    ["SC-HYP-01", 10, "revision", "김검토", "12-08"],
+    ["SC-N-02", 10, "completed", "이검토", "12-07"],
+  ];
+  const LABEL = { received: "접수", assigned: "배정", in_review: "검토 중", revision: "재검토 요청", completed: "검토 완료" };
+  const TABS = {
+    todo:     { st: ["received"], act: "배정하기", pick: true },
+    doing:    { st: ["assigned", "in_review"], act: "변경하기", pick: true },
+    revision: { st: ["revision"], hint: "등록 담당자의 보완을 기다리는 케이스", act: null },
+    done:     { st: ["completed"], hint: "검토가 끝난 케이스 (Guest에게 공개)", act: "다시 열기", pick: false },
+  };
+  const REVIEWERS = [["박검토", 0, 0, 0, 2], ["이검토", 1, 1, 0, 3], ["김검토", 1, 1, 1, 4]];  // 이름, 배정, 검토 중, 보완 대기, 완료
+  let tab = "todo", selected = new Set(), target = null;  // 처음엔 아무도 고르지 않음
+
+  function renderRows(animate = false) {
+    const t = TABS[tab];
+    const rows = CASES.filter(c => t.st.includes(c[2]));
+    const body = document.getElementById("rows");
+    body.classList.toggle("enter", animate);
+    if (animate) { void body.offsetWidth; setTimeout(() => body.classList.remove("enter"), 600); }
+    body.innerHTML = rows.map(([id, sl, st, who, day], i) => `
+      <tr class="row ${selected.has(id) ? "sel" : ""}" data-id="${id}" style="--i:${i}">
+        <td><input type="checkbox" ${selected.has(id) ? "checked" : ""} ${t.act ? "" : "disabled"}></td>
+        <td class="id">${id}</td><td class="sub">${group(id)}</td><td class="sub">단면 ${sl} × 위상 20</td>
+        <td><span class="badge b-${st}">${LABEL[st]}</span></td><td class="sub who">${who || "—"}</td><td class="sub">${day}</td></tr>`).join("");
+    rows.forEach(([id, , , who]) => body.querySelector(`tr[data-id="${id}"]`).dataset.who = who || "");
+    applyFocus();
+    document.querySelectorAll("#rows tr").forEach(tr => tr.onclick = () => {
+      if (!t.act) return;
+      const id = tr.dataset.id; selected.has(id) ? selected.delete(id) : selected.add(id); renderRows();
+    });
+    const act = document.getElementById("act");
+    act.textContent = t.act || "보기만 가능";
+    act.disabled = !t.act || !selected.size || (t.pick && !target);
+    const sel = document.getElementById("target");
+    // 담당자 고르기가 없는 탭에서도 자리는 남겨 글자가 옮겨 다니지 않게 한다
+    sel.classList.toggle("hidden-keep", !t.pick);
+    document.querySelector("#v-admin-home .action-bar .arrow").classList.toggle("hidden-keep", !t.pick);
+    sel.innerHTML = `<option value="" ${target ? "" : "selected"}>검토 담당자</option>` +
+      REVIEWERS.map(r => `<option ${r[0] === target ? "selected" : ""}>${r[0]}</option>`).join("");
+    document.getElementById("all").checked = rows.length > 0 && rows.every(r => selected.has(r[0]));
+  }
+  // 다시 그리지 않고 클래스만 바꿔 흐려지는 효과가 부드럽게 보이게 한다
+  function applyFocus() {
+    const body = document.getElementById("rows");
+    body.classList.toggle("focus", !!target);
+    body.querySelectorAll("tr").forEach(tr => {
+      tr.classList.toggle("mine", !!target && tr.dataset.who === target);
+      tr.classList.toggle("other", !!target && !!tr.dataset.who && tr.dataset.who !== target);
+    });
+  }
+  function pickReviewer() {
+    document.getElementById("reviewers").classList.toggle("focus", !!target);
+    document.querySelectorAll("#reviewers .rv").forEach(el => el.classList.toggle("pick", el.dataset.n === target));
+    document.getElementById("target").value = target || "";
+    const t = TABS[tab];
+    document.getElementById("act").disabled = !t.act || !selected.size || (t.pick && !target);
+    applyFocus();
+  }
+  function renderReviewers() {
+    const max = 5;
+    // 막대 칸: 검토 중(하트색) → 재검토 요청(진한 하트색) → 검토 완료(연한 하트색). 숫자는 칸 가운데 아래에 옅은 회색으로.
+    const scale = Math.max(...REVIEWERS.map(([, a, r, v, d]) => a + r + v + d), 1);
+    document.getElementById("reviewers").innerHTML = REVIEWERS.map(([n, a, r, v, d]) => {
+      const parts = [[a + r, "var(--btn)", "검토 중"], [v, "var(--deep)", "재검토 요청"], [d, "var(--link)", "검토 완료"]];
+      let at = 0;
+      const segs = [], nums = [];
+      parts.forEach(([count, color, label]) => {
+        if (!count) return;
+        const w = count / scale * 100;
+        segs.push(`<i style="width:${w}%;background:${color}" title="${label} ${count}건"></i>`);
+        nums.push(`<span style="left:${at + w / 2}%" title="${label}">${count}</span>`);  // 칸 가운데
+        at += w;
+      });
+      return `<div class="rv ${n === target ? "pick" : ""}" data-n="${n}">
+        <b class="name">${n}</b>
+        <div class="bar">${segs.join("")}</div>
+        <div class="nums">${nums.join("")}</div>
+      </div>`;
+    }).join("");
+    document.querySelectorAll(".rv").forEach(el => el.onclick = () => {
+      target = target === el.dataset.n ? null : el.dataset.n;  // 다시 누르면 선택 해제
+      pickReviewer();
+    });
+  }
+  document.getElementById("all").onclick = e => {
+    CASES.filter(c => TABS[tab].st.includes(c[2])).forEach(c => e.target.checked ? selected.add(c[0]) : selected.delete(c[0]));
+    renderRows();
+  };
+  document.getElementById("target").onchange = e => { target = e.target.value || null; pickReviewer(); };
+
+  // 상태 막대: [이름, 건수, 색 클래스, (탭 키)]
+  function drawBar(el, items, active, onPick, legend = true) {
+    const total = items.reduce((a, it) => a + it[1], 0) || 1;
+    el.innerHTML =
+      `<div class="track ${active ? "focus" : ""}">` + items.filter(it => it[1]).map(it =>
+        `<i class="${it[2]} ${active === it[3] ? "on" : ""}" style="flex:${it[1] / total}" data-k="${it[3] || ""}" title="${it[0]} ${it[1]}건"></i>`).join("") + "</div>" +
+      (legend ? `<div class="legend">` + items.map(it =>
+        `<span class="${active === it[3] ? "on" : ""}" data-k="${it[3] || ""}"><i class="sw ${it[2]}"></i>${it[0]} <b>${it[1]}</b></span>`).join("") + "</div>" : "");
+    if (onPick) el.querySelectorAll("[data-k]").forEach(x => x.onclick = () => x.dataset.k && onPick(x.dataset.k));
+  }
+  const ADMIN_BAR = [["검토 전", 9, "c-wait", "todo"], ["검토 중", 4, "c-doing", "doing"],
+                     ["재검토 요청", 1, "c-rev", "revision"], ["검토 완료", 1, "c-done", "done"]];
+  function moveInd() {
+    const on = document.querySelector("#seg button.on");
+    const ind = document.querySelector("#seg .ind");
+    ind.style.width = (on.offsetWidth - 28) + "px";  // 글자 폭만큼 (좌우 여백 14px 제외), 밑줄은 하트색 하나
+    ind.style.transform = `translateX(${on.offsetLeft + 14}px)`;
+  }
+  function pickTab(key) {
+    if (key === tab) return;
+    document.querySelectorAll("#seg button").forEach(x => x.classList.toggle("on", x.dataset.tab === key));
+    moveInd();
+    tab = key; selected.clear(); renderRows(true);
+  }
+  document.querySelectorAll("#seg button").forEach(b => b.onclick = () => pickTab(b.dataset.tab));
+
+  // ================= 공통 부품: 탭 + 표 =================
+  // 탭 밑줄을 고른 탭 아래로 옮긴다. 숨은 화면에서는 폭이 0이라 화면을 보일 때 다시 맞춘다.
+  const segPlacers = [];
+  function initSeg(seg, onPick) {
+    const ind = seg.querySelector(".ind");
+    const place = (animate = true) => {
+      const on = seg.querySelector("button.on");
+      if (!on || !on.offsetWidth) return;
+      if (!animate) ind.style.transition = "none";
+      ind.style.width = (on.offsetWidth - 28) + "px";
+      ind.style.transform = `translateX(${on.offsetLeft + 14}px)`;
+      if (!animate) requestAnimationFrame(() => requestAnimationFrame(() => ind.style.transition = ""));
+    };
+    seg.querySelectorAll("button").forEach(b => b.onclick = () => {
+      if (b.classList.contains("on")) return;
+      seg.querySelectorAll("button").forEach(x => x.classList.toggle("on", x === b));
+      place(); onPick(b.dataset.tab);
+    });
+    segPlacers.push(() => place(false));
+    return place;
+  }
+
+  // cfg: tabs [{key,label,dot,filter}], cols [{label,w,html(row),cls}], select(tab)->bool,
+  //      action(tab)->{options,joiner,verb} | {verb} | null, detail(row)->html, open(row)
+  function tabTable(cfg) {
+    const root = document.getElementById(cfg.root);
+    let tab = cfg.start || cfg.tabs[0].key;
+    const picked = new Set();
+    const count = t => cfg.rows.filter(t.filter).length;
+    const hasCheck = !!cfg.select;  // 고를 일이 없는 표(내 업무)는 체크 칸 자체를 두지 않는다
+    root.innerHTML = `<div class="card plain" style="margin-top:0">
+      <div class="card-head center"><div class="seg"><span class="ind"></span>${cfg.tabs.map(t =>
+        `<button data-tab="${t.key}" data-dot="${t.dot || "none"}" class="${t.key === tab ? "on" : ""}">${t.label}<span class="n">${count(t)}</span></button>`).join("")}</div></div>
+      <div class="table-area"><table><colgroup>${hasCheck ? '<col style="width:56px">' : ""}${cfg.cols.map(c => `<col style="width:${c.w || "auto"}">`).join("")}</colgroup>
+        <thead><tr>${hasCheck ? '<th><input type="checkbox" class="all"></th>' : ""}${cfg.cols.map(c => `<th>${c.label}</th>`).join("")}</tr></thead>
+        <tbody></tbody></table></div>
+      <div class="action-bar"><span class="left" style="justify-self:end"></span><span class="arrow"></span><button class="text-btn act" disabled></button></div>
+    </div>`;
+    const body = root.querySelector("tbody"), area = root.querySelector(".table-area");
+    const all = root.querySelector(".all");
+    const current = () => cfg.tabs.find(t => t.key === tab);
+
+    function draw(animate = false) {
+      const rows = cfg.rows.filter(current().filter);
+      const canPick = !!(cfg.select && cfg.select(tab));
+      body.classList.toggle("enter", animate);
+      if (animate) { void body.offsetWidth; setTimeout(() => body.classList.remove("enter"), 600); }
+      body.innerHTML = rows.map((r, i) => {
+        const detail = cfg.detail && cfg.detail(r);
+        return `<tr class="row ${picked.has(r.id) ? "sel" : ""} ${detail ? "has-detail" : ""}" data-id="${r.id}" style="--i:${i}">
+          ${hasCheck ? `<td><input type="checkbox" ${picked.has(r.id) ? "checked" : ""} ${canPick ? "" : "disabled"}></td>` : ""}
+          ${cfg.cols.map(c => `<td class="${c.cls || ""}">${c.html(r)}</td>`).join("")}</tr>` +
+          (detail ? `<tr class="detail ${picked.has(r.id) ? "sel" : ""}" style="--i:${i}">${hasCheck ? "<td></td>" : ""}<td colspan="${cfg.cols.length}">${detail}</td></tr>` : "");
+      }).join("");
+      body.querySelectorAll("tr.row").forEach(tr => tr.onclick = () => {
+        const id = tr.dataset.id;
+        if (canPick) { picked.has(id) ? picked.delete(id) : picked.add(id); draw(); }
+        else if (cfg.open) cfg.open(id);
+      });
+      if (all) {
+        all.disabled = !canPick;
+        all.checked = canPick && rows.length > 0 && rows.every(r => picked.has(r.id));
+      }
+      // 아래 글자 줄: 자리는 늘 남겨 글자가 옮겨 다니지 않게
+      const a = cfg.action ? cfg.action(tab) : null;
+      const left = root.querySelector(".action-bar .left"), mid = root.querySelector(".action-bar .arrow");
+      const btn = root.querySelector(".action-bar .act");
+      left.innerHTML = a && a.options ? `<select class="text-select">${a.options.map(o => `<option>${o}</option>`).join("")}</select>` : (a && a.lead ? `<span class="sub">${a.lead}</span>` : "");
+      left.classList.toggle("hidden-keep", !(a && (a.options || a.lead)));
+      mid.textContent = a && a.joiner ? a.joiner : "";
+      btn.textContent = a ? a.verb : (cfg.openHint || "줄을 누르면 엽니다");
+      btn.disabled = !a || !picked.size;
+    }
+    if (all) all.onclick = e => { cfg.rows.filter(current().filter).forEach(r => e.target.checked ? picked.add(r.id) : picked.delete(r.id)); draw(); };
+    const seg = root.querySelector(".seg");
+    initSeg(seg, key => { tab = key; picked.clear(); draw(true); });
+    // 가장 긴 탭 높이로 표 영역 고정 (보일 때 한 번)
+    segPlacers.push(() => {
+      if (area.style.minHeight || !area.offsetHeight) return;
+      const keep = tab; let max = 0;
+      cfg.tabs.forEach(t => { tab = t.key; draw(); max = Math.max(max, area.offsetHeight); });
+      tab = keep; draw(); area.style.minHeight = max + "px";
+    });
+    draw();
+  }
+
+  // ---------- 검토 담당자: 내 업무 ----------
+  const STATUS = (st) => `<span class="badge b-${st}">${LABEL[st]}</span>`;
+  const openCase = () => document.querySelectorAll("#nav a")[1].click();  // 케이스 메뉴로
+  tabTable({
+    root: "tt-mine",
+    tabs: [
+      { key: "doing", label: "검토 중", dot: "doing", filter: r => ["assigned", "in_review"].includes(r.st) },
+      { key: "revision", label: "재검토 요청", dot: "rev", filter: r => r.st === "revision" },
+      { key: "done", label: "검토 완료", dot: "done", filter: r => r.st === "completed" && r.mine },
+      { key: "shared", label: "다른 담당자 완료", dot: "none", filter: r => r.st === "completed" && !r.mine },
+    ],
+    cols: [
+      { label: "케이스", w: "17%", cls: "id", html: r => r.id },
+      { label: "환자 그룹", w: "18%", cls: "sub", html: r => group(r.id) },
+      { label: "영상", w: "17%", cls: "sub", html: r => `단면 ${r.sl} × 위상 20` },
+      { label: "상태", w: "13%", html: r => STATUS(r.st) },
+      { label: "메모", w: "10%", cls: "sub", html: r => r.memo ? `${r.memo}개` : "—" },
+      { label: "최근 작업", w: "14%", cls: "sub", html: r => r.at },
+      { label: "", cls: "open", html: () => "열기 →" },
+    ],
+    rows: [
+      { id: "SC-HF-I-01", sl: 12, st: "in_review", memo: 2, at: "12-10 14:20", mine: true },
+      { id: "SC-N-03", sl: 10, st: "assigned", memo: 0, at: "12-10 배정", mine: true },
+      { id: "SC-HF-I-02", sl: 12, st: "assigned", memo: 0, at: "12-10 배정", mine: true },
+      { id: "SC-HYP-01", sl: 10, st: "revision", memo: 1, at: "12-10 15:02", mine: true,
+        reason: "기저부 단면 위상 3~6이 흐립니다. 재촬영본을 올려 주세요." },
+      { id: "SC-HF-NI-04", sl: 13, st: "completed", memo: 3, at: "12-09 17:40", mine: true },
+      { id: "SC-HYP-03", sl: 10, st: "completed", memo: 2, at: "12-08 11:05", mine: true },
+      { id: "SC-N-40", sl: 11, st: "completed", memo: 1, at: "12-07 16:30", mine: true },
+      { id: "SC-N-02", sl: 10, st: "completed", memo: 2, at: "12-09 이검토", mine: false },
+      { id: "SC-HF-NI-03", sl: 13, st: "completed", memo: 4, at: "12-08 이검토", mine: false },
+    ],
+    detail: r => r.reason ? `<div class="reason-line"><b>내가 남긴 사유</b>${r.reason}</div>` : "",
+    open: openCase,
+  });
+
+  // ---------- 등록 담당자: 케이스 접수 ----------
+  tabTable({
+    root: "tt-intake",
+    tabs: [
+      { key: "revision", label: "재검토 요청", dot: "rev", filter: r => r.st === "revision" },
+      { key: "todo", label: "검토 전", dot: "wait", filter: r => r.st === "received" },
+      { key: "doing", label: "검토 중", dot: "doing", filter: r => ["assigned", "in_review"].includes(r.st) },
+      { key: "done", label: "검토 완료", dot: "done", filter: r => r.st === "completed" },
+    ],
+    cols: [
+      { label: "케이스", w: "17%", cls: "id", html: r => r.id },
+      { label: "검사 구분", w: "14%", cls: "sub", html: () => "cine MRI" },
+      { label: "영상", w: "12%", cls: "sub", html: r => `${r.n}장` },
+      { label: "상태", w: "14%", html: r => STATUS(r.st) },
+      { label: "담당", w: "13%", cls: "sub", html: r => r.who || "—" },
+      { label: "접수", cls: "sub", html: r => r.day },
+    ],
+    rows: [
+      { id: "SC-HYP-01", n: 200, st: "revision", who: "김검토", day: "12-08",
+        reason: "기저부 단면 위상 3~6이 흐립니다. 재촬영본을 올려 주세요.", by: "김검토 · 12-10 15:02" },
+      ...CASES.filter(c => c[2] !== "revision").map(([id, sl, st, who, day]) => ({ id, n: sl * 20, st, who, day })),
+    ],
+    select: tab => tab === "revision",
+    action: tab => tab === "revision" ? { lead: "고른 케이스를", joiner: "", verb: "재제출하기" } : null,
+    detail: r => r.reason ? `<div class="reason-line"><b>${r.by}</b>${r.reason}<span style="margin-left:12px"><button class="text-btn" style="font-size:13px" onclick="event.stopPropagation()">보완 영상 추가 →</button></span></div>` : "",
+    openHint: "줄을 누르면 케이스를 엽니다",
+    open: openCase,
+  });
+  document.getElementById("regToggle").onclick = e => {
+    const f = document.getElementById("regForm");
+    f.classList.toggle("open");
+    e.target.textContent = f.classList.contains("open") ? "− 등록 닫기" : "+ 새 케이스 등록";
+  };
+
+  // ---------- 관리 담당자: 사용자 관리 ----------
+  tabTable({
+    root: "tt-users",
+    tabs: [
+      { key: "all", label: "전체", filter: () => true },
+      { key: "admin", label: "관리 담당자", filter: r => r.role === "관리 담당자" },
+      { key: "reviewer", label: "검토 담당자", filter: r => r.role === "검토 담당자" },
+      { key: "registrar", label: "등록 담당자", filter: r => r.role === "등록 담당자" },
+      { key: "none", label: "역할 없음", filter: r => r.role === "역할 없음" },
+    ],
+    cols: [
+      { label: "계정", w: "30%", cls: "id", html: r => r.id },
+      { label: "역할", w: "20%", html: r => `<span class="${r.role === "역할 없음" ? "sub" : ""}">${r.role}</span>` },
+      { label: "맡은 케이스", w: "24%", cls: "sub", html: r => r.load },
+      { label: "최근 접속", cls: "sub", html: r => r.seen },
+    ],
+    rows: [
+      { id: "admin@pacs", role: "관리 담당자", load: "—", seen: "12-10 15:20" },
+      { id: "rev1@pacs", role: "검토 담당자", load: "검토 중 2 · 완료 4", seen: "12-10 14:20" },
+      { id: "rev2@pacs", role: "검토 담당자", load: "검토 중 2 · 완료 3", seen: "12-09 18:02" },
+      { id: "rev3@pacs", role: "검토 담당자", load: "완료 2", seen: "12-08 11:40" },
+      { id: "reg1@pacs", role: "등록 담당자", load: "접수 15", seen: "12-10 09:12" },
+      { id: "new@pacs", role: "역할 없음", load: "—", seen: "—" },
+    ],
+    select: () => true,
+    action: () => ({ options: ["검토 담당자", "등록 담당자", "관리 담당자", "역할 없음"], joiner: "로", verb: "바꾸기" }),
+  });
+
+  // ---------- Guest: 둘러보기 ----------
+  initSeg(document.getElementById("segGal"), key => {
+    const gal = document.getElementById("gal");
+    gal.querySelectorAll(".gc").forEach(c => c.classList.toggle("hide", key !== "all" && c.dataset.g !== key));
+    gal.classList.remove("enter"); void gal.offsetWidth; gal.classList.add("enter");
+  });
+  document.querySelectorAll("#gal .gc").forEach(c => c.onclick = openCase);
+
+  setRole("admin"); renderRows(); renderReviewers();
+
+  // 가장 긴 탭(검토 전) 높이로 표 영역을 고정: 탭을 바꿔도 페이지 길이가 줄지 않아 화면이 위로 튀지 않는다
+  document.getElementById("tableArea").style.minHeight = document.getElementById("tableArea").offsetHeight + "px";
+  requestAnimationFrame(() => { document.querySelector("#seg .ind").style.transition = "none"; moveInd();
+    requestAnimationFrame(() => document.querySelector("#seg .ind").style.transition = ""); });
+</script>
+</body>
+</html>
