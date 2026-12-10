@@ -59,8 +59,8 @@ def official_items():
 def test_guest_sees_no_cases_until_review_is_done(store):
     at = enter_as_guest()
     assert list(at.radio(key="nav_page").options) == ["둘러보기", "케이스"]
-    texts = [m.value for m in at.markdown]
-    assert any("아직 공개된 케이스가 없습니다" in t for t in texts)  # 둘러보기
+    explore = MOUNTS["ui_explore"]["data"]  # 둘러보기
+    assert explore["cards"] == [] and "아직 공개된 케이스가 없습니다" in explore["empty"]
     at.radio(key="nav_page").set_value("케이스").run()
     assert any("볼 수 있는 케이스가 없습니다" in i.value for i in at.info)
 

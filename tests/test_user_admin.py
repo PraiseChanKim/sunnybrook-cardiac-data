@@ -16,6 +16,7 @@ import src.review.review_page as review_page  # noqa: E402
 import src.ui.auth_view as auth_view  # noqa: E402
 from src.backend.review_store import MemoryReviewStore  # noqa: E402
 from src.backend import user_directory, users  # noqa: E402
+from tests.component_helpers import MOUNTS, install, send  # noqa: E402
 
 ROOT = Path(__file__).resolve().parents[1]
 
@@ -70,6 +71,7 @@ ACCOUNTS = [
 
 @pytest.fixture
 def env(monkeypatch):
+    install(monkeypatch)  # 사용자 화면 컴포넌트는 AppTest가 그리지 못하므로 값을 기록하고 이벤트는 직접 넣는다
     state = {"uid": "me", "role": "admin", "server_role": "admin", "saved": []}
     monkeypatch.setattr(auth_view, "require_login",
                         lambda: (FakeUser(state["uid"], "x@test"), state["role"]))
@@ -101,27 +103,38 @@ def open_page(env):
     return at
 
 
+def rows():
+    return {r["id"]: r for r in MOUNTS["ui_users"]["data"]["rows"]["all"]}
+
+
 def test_admin_assigns_reviewer_role(env):
     at = open_page(env)
-    assert at.checkbox(key="users_pick_me").disabled  # 나는 바꿀 수 없다
-    at.checkbox(key="users_pick_yc").check().run()
-    at.selectbox(key="admin_role").set_value("reviewer").run()
-    at.button(key="users_act_btn").click().run()
+    assert rows()["me"]["pick"] is False  # 나는 바꿀 수 없다
+    assert [t["count"] for t in MOUNTS["ui_users"]["data"]["tabs"]] == [3, 1, 0, 1, 1]
+    send(at, "ui_users", "act", {"action": "set_role", "ids": ["yc"], "role": "reviewer"})
     assert env["saved"] == [("me", "yc", "reviewer")]
-    assert any("검토 담당자" in s.value for s in at.success)
+    assert "검토 담당자" in at.session_state["pages_msg"][1]
+
+
+def test_cannot_change_own_role(env):
+    at = open_page(env)
+    send(at, "ui_users", "act", {"action": "set_role", "ids": ["me"], "role": "reviewer"})
+    assert env["saved"] == [] and at.session_state["pages_msg"][0] == "error"
 
 
 def test_granting_admin_needs_confirmation(env):
     at = open_page(env)
-    at.checkbox(key="users_pick_hw").check().run()
-    at.selectbox(key="admin_role").set_value("admin").run()
-    at.button(key="users_act_btn").click().run()
-    assert env["saved"] == [] and any("확인란" in e.value for e in at.error)
-    at.checkbox(key="users_pick_hw").check().run()
-    at.selectbox(key="admin_role").set_value("admin").run()
-    at.checkbox(key="admin_confirm").check().run()
-    at.button(key="users_act_btn").click().run()
+    send(at, "ui_users", "act", {"action": "set_role", "ids": ["hw"], "role": "admin"})
+    assert env["saved"] == [] and at.session_state["pages_msg"][0] == "error"
+    assert MOUNTS["ui_users"]["data"]["actions"]["all"]["confirmRole"] == "admin"  # 화면은 한 번 더 누르게 한다
+    send(at, "ui_users", "act", {"action": "set_role", "ids": ["hw"], "role": "admin", "confirm": True})
     assert env["saved"] == [("me", "hw", "admin")]
+
+
+def test_role_must_be_a_known_role(env):
+    at = open_page(env)
+    send(at, "ui_users", "act", {"action": "set_role", "ids": ["yc"], "role": "owner"})
+    assert env["saved"] == []
 
 
 def test_page_blocked_when_server_role_is_not_admin(env):
@@ -129,4 +142,4 @@ def test_page_blocked_when_server_role_is_not_admin(env):
     env["server_role"] = "reviewer"  # 서버에서 역할이 바뀐 상황 (화면 역할 캐시는 아직 관리자)
     at = open_page(env)
     assert any("관리 담당자만" in e.value for e in at.error)
-    assert "admin_role" not in [s.key for s in at.selectbox]
+    assert "ui_users" not in MOUNTS  # 목록은 그리지도 않는다
