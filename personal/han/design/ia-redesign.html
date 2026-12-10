@@ -254,7 +254,7 @@
   /* Guest 둘러보기: 바탕·테두리 없는 카드 */
   .gal { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 28px 24px; margin-top: 8px; }
   .gal .gc { cursor: pointer; transition: opacity 240ms ease, transform 240ms ease; }
-  .gal .gc.hide { display: none; }
+  .gal .gc.hide, .gal .gc.priv { display: none; }
   .gal .gc .ph { aspect-ratio: 1 / 1; border-radius: 12px; background:
     radial-gradient(circle at 52% 48%, #8f8b86 0, #45423e 22%, #141312 55%); transition: transform 240ms ease, box-shadow 240ms ease; }
   .gal .gc:hover .ph { transform: translateY(-3px); box-shadow: 0 10px 24px rgba(0,0,0,.35); }
@@ -506,6 +506,17 @@
   .snap .cap { font-size: 13px; color: var(--text); margin-top: 8px; line-height: 1.6; }
   .snap .cap small { display: block; color: var(--muted); font-size: 12px; }
   .snap .text-btn { font-size: 13px; padding-left: 0; margin-top: 6px; }
+  /* Guest 공개 토글 */
+  .pub { margin-top: 30px; }
+  .pub .work-title { margin-bottom: 8px; }
+  .switch { display: inline-flex; align-items: center; gap: 10px; cursor: pointer; font-size: 14px; margin: 0; color: var(--text); }
+  .switch input { display: none; }
+  .switch i { width: 38px; height: 22px; border-radius: 11px; background: rgba(255,255,255,.16); position: relative; transition: background 200ms ease; }
+  .switch i::after { content: ""; position: absolute; left: 3px; top: 3px; width: 16px; height: 16px; border-radius: 50%; background: #fff; transition: transform 200ms ease; }
+  .switch input:checked + i { background: var(--btn); }
+  .switch input:checked + i::after { transform: translateX(16px); }
+  .pub-state { font-size: 14px; }
+  .pub-note { font-size: 12px; color: var(--muted); line-height: 1.6; margin-top: 6px; }
   .work { max-width: 640px; }
   .work-title { font-size: 12px; color: var(--muted); letter-spacing: .04em; margin-bottom: 10px; }
   .work .memo-in { min-height: 110px; }
@@ -524,7 +535,7 @@
   .llm .llm-head .work-title { margin: 0; }
   .llm .disc { font-size: 12px; color: var(--muted); }
   .llm .sub { font-size: 13px; }
-  .llm .lr { display: grid; grid-template-columns: 100px 190px 110px minmax(0, 1fr); gap: 16px; align-items: baseline; padding: 9px 0; border-bottom: 1px solid rgba(74,71,66,.4); font-size: 13px; }
+  .llm .lr { display: grid; grid-template-columns: 100px 240px 100px minmax(0, 1fr); gap: 16px; align-items: baseline; padding: 9px 0; border-bottom: 1px solid rgba(74,71,66,.4); font-size: 13px; }
   .llm .lr-h { font-size: 12px; color: var(--muted); padding-top: 0; }
   .llm .lr b { font-weight: 600; }
   .llm .lr .num { font-variant-numeric: tabular-nums; }
@@ -535,6 +546,10 @@
   .llm .foot { font-size: 12px; color: var(--muted); margin-top: 8px; }
   .llm .llm-foot { display: flex; justify-content: space-between; align-items: flex-end; gap: 24px; margin-top: 14px; font-size: 12px; color: var(--muted); line-height: 1.7; }
   .llm .llm-foot .text-btn { font-size: 14px; white-space: nowrap; }
+  .llm .llm-foot span .text-btn { font-size: 12px; padding: 0 0 0 6px; }
+  .llm .cp small { display: block; color: var(--muted); font-size: 12px; padding-left: 14px; }
+  .llm .llm-json { display: none; margin: 10px 0 0; padding: 12px 14px; border: 1px solid var(--line); border-radius: 8px; font-size: 12px; line-height: 1.5; color: var(--sub); max-height: 320px; overflow: auto; }
+  .llm .llm-json.open { display: block; }
   /* 2단계 아래: 보면서 바로 적는 메모 */
   .memo-strip { margin-top: 40px; padding-bottom: 20px; }
   .memo-strip .ms-head { display: flex; align-items: baseline; gap: 16px; margin-bottom: 8px; }
@@ -726,7 +741,7 @@
           <div style="text-align:left"><label>케이스 ID</label><input class="uline" placeholder="예: SC-N-41"></div>
           <div style="text-align:left"><label>검사 구분</label><input class="uline" value="cine MRI"></div>
         </div>
-        <div class="drop">DICOM 파일을 여기로 끌어다 놓거나 눌러서 고르기<small>파일당 20MB · 한 번에 500장까지 · 하나라도 잘못되면 아무것도 저장하지 않습니다</small></div>
+        <div class="drop">DICOM 파일을 여기로 끌어다 놓거나 눌러서 고르기<small>파일당 20MB, 한 번에 500장까지, 하나라도 잘못되면 아무것도 저장하지 않습니다</small></div>
         <div class="center-act" style="margin-top:14px"><button class="text-btn">등록하기</button></div>
       </div>
     </div>
@@ -747,10 +762,10 @@
         </div>
       </div>
       <div class="gal" id="gal">
-        <div class="gc" data-g="N"><div class="ph"></div><div class="t"><b>SC-N-02</b><span>EF 60.4%</span></div><div class="m">정상 · 단면 10 × 위상 20</div></div>
-        <div class="gc" data-g="HF-I"><div class="ph"></div><div class="t"><b>SC-HF-I-01</b><span>EF 25.2%</span></div><div class="m">심부전(허혈성) · 단면 12 × 위상 20</div></div>
-        <div class="gc" data-g="HYP"><div class="ph"></div><div class="t"><b>SC-HYP-38</b><span>EF 79.5%</span></div><div class="m">좌심실 비대 · 단면 11 × 위상 20</div></div>
-        <div class="gc" data-g="HF-NI"><div class="ph"></div><div class="t"><b>SC-HF-NI-03</b><span>EF 16.5%</span></div><div class="m">심부전(비허혈성) · 단면 13 × 위상 20</div></div>
+        <div class="gc" data-g="N"><div class="ph"></div><div class="t"><b>SC-N-02</b><span>EF 60.4%</span></div><div class="m">정상, 단면 10 × 위상 20</div></div>
+        <div class="gc" data-g="HF-I"><div class="ph"></div><div class="t"><b>SC-HF-I-01</b><span>EF 25.2%</span></div><div class="m">심부전(허혈성), 단면 12 × 위상 20</div></div>
+        <div class="gc" data-g="HYP"><div class="ph"></div><div class="t"><b>SC-HYP-38</b><span>EF 79.5%</span></div><div class="m">좌심실 비대, 단면 11 × 위상 20</div></div>
+        <div class="gc" data-g="HF-NI"><div class="ph"></div><div class="t"><b>SC-HF-NI-03</b><span>EF 16.5%</span></div><div class="m">심부전(비허혈성), 단면 13 × 위상 20</div></div>
       </div>
     </div>
   </section>
@@ -880,6 +895,7 @@
           <img id="snapImg" alt="마지막으로 본 프레임">
           <div class="cap" id="snapCap"></div>
           <button class="text-btn" id="snapBack">← 영상 분석에서 다시 보기</button>
+          <div class="pub" id="pubBox"></div>
         </aside>
         <div class="work">
           <div class="work-title" id="workTitle"></div>
@@ -1213,7 +1229,7 @@
     ],
     rows: [
       { id: "SC-HYP-01", n: 200, st: "revision", who: "김검토", day: "12-08",
-        reason: "기저부 단면 위상 3~6이 흐립니다. 재촬영본을 올려 주세요.", by: "김검토 · 12-10 15:02" },
+        reason: "기저부 단면 위상 3~6이 흐립니다. 재촬영본을 올려 주세요.", by: "김검토, 12-10 15:02" },
       ...CASES.filter(c => c[2] !== "revision").map(([id, sl, st, who, day]) => ({ id, n: sl * 20, st, who, day })),
     ],
     select: tab => tab === "revision",
@@ -1246,8 +1262,8 @@
     ],
     rows: [
       { id: "admin@pacs", role: "관리 담당자", load: "—", seen: "12-10 15:20" },
-      { id: "rev1@pacs", role: "검토 담당자", load: "검토 중 2 · 완료 4", seen: "12-10 14:20" },
-      { id: "rev2@pacs", role: "검토 담당자", load: "검토 중 2 · 완료 3", seen: "12-09 18:02" },
+      { id: "rev1@pacs", role: "검토 담당자", load: "검토 중 2, 완료 4", seen: "12-10 14:20" },
+      { id: "rev2@pacs", role: "검토 담당자", load: "검토 중 2, 완료 3", seen: "12-09 18:02" },
       { id: "rev3@pacs", role: "검토 담당자", load: "완료 2", seen: "12-08 11:40" },
       { id: "reg1@pacs", role: "등록 담당자", load: "접수 15", seen: "12-10 09:12" },
       { id: "new@pacs", role: "역할 없음", load: "—", seen: "—" },
@@ -1277,6 +1293,8 @@
   const REASON = { "SC-HYP-01": { by: "김검토", at: "12-10 15:02", text: "기저부 단면 위상 3~6이 흐립니다. 재촬영본을 올려 주세요." } };
   const DOTC = { wait: "rgba(255,255,255,.3)", doing: "var(--btn)", rev: "var(--deep)", done: "var(--link)" };
   const byId = id => CASES.find(c => c[0] === id);
+  // Guest 공개 여부: 담당 검토자가 3단계에서 토글로 정한다. 기본은 비공개
+  const PUBLIC = new Set(["SC-N-02"]), PUBHIST = {};
   let role = "admin", cwTab = null, cwCase = null, step = 1, sideTab = "hist", cwQuery = "";
   const PRACTICE = {};   // Guest 연습 메모: 이 접속 동안만
   const STEP3 = { reviewer: "검토", registrar: "보완", admin: "기록", guest: "연습" };
@@ -1298,7 +1316,8 @@
       ["doing", "검토 중", "doing", CASES.filter(c => c[3] === ME.reviewer && st("assigned", "in_review")(c))],
       ["rev", "재검토 요청", "rev", CASES.filter(c => c[3] === ME.reviewer && c[2] === "revision")],
       ["done", "검토 완료", "done", CASES.filter(st("completed"))]];
-    if (role === "guest") return [["done", "검토 완료", "done", CASES.filter(st("completed"))]];
+    // Guest: 검토가 끝났고 담당 검토자가 공개로 정한 케이스만 (2026-12-10)
+    if (role === "guest") return [["done", "공개된 케이스", "done", CASES.filter(c => c[2] === "completed" && PUBLIC.has(c[0]))]];
     const all = [["todo", "검토 전", "wait", CASES.filter(st("received"))], ["doing", "검토 중", "doing", CASES.filter(st("assigned", "in_review"))],
                  ["rev", "재검토 요청", "rev", CASES.filter(st("revision"))], ["done", "검토 완료", "done", CASES.filter(st("completed"))]];
     if (role === "registrar") return [all[2], all[0], all[1], all[3]];  // 재검토 요청이 먼저
@@ -1323,7 +1342,15 @@
     const a = document.querySelectorAll("#nav a")[1];
     if (!a.classList.contains("on")) a.click();
   }
-  function roleChanged(r) { role = r; cwTab = null; cwCase = null; cwQuery = ""; sideTab = "hist"; pickBuiltFor = null; resetView(); cwGo(1); }
+  function roleChanged(r) { role = r; cwTab = null; cwCase = null; cwQuery = ""; sideTab = "hist"; pickBuiltFor = null; resetView(); cwGo(1); syncGallery(); }
+  // 둘러보기: 검토 완료 + 공개된 케이스만 카드로 (탭 숫자도 다시 센다)
+  function syncGallery() {
+    const ok = id => PUBLIC.has(id) && (byId(id) || [])[2] === "completed";
+    document.querySelectorAll("#gal .gc").forEach(c => c.classList.toggle("priv", !ok(c.querySelector("b").textContent)));
+    document.querySelectorAll("#segGal button").forEach(b => {
+      b.querySelector(".n").textContent = [...document.querySelectorAll("#gal .gc:not(.priv)")].filter(c => b.dataset.tab === "all" || c.dataset.g === b.dataset.tab).length;
+    });
+  }
 
   // ---------- 단계 이동 ----------
   function cwGo(n) {
@@ -1585,53 +1612,73 @@
     renderLlm(c);
   }
   // ---------- LLM 참고 코멘트 (실제 앱: ai_comment_view.py → analysis.py → llm.py) ----------
-  // 1. 앱이 AI 분할과 전문가 윤곽을 비교해 수치를 계산한다 (comparison.compare_masks: Dice, 면적)
-  // 2. 담당 검토자가 버튼을 누르면 원본 + 부위별 윤곽 겹친 PNG + 수치를 Gemini에 보낸다 (환자 정보 없음)
-  // 3. LLM은 수치를 해석한 설명만 쓴다. 질병·정상 여부는 판단하지 않는다 (요청 문구로 금지)
-  // 시안에서 바꾼 점: 겹침 구분(큼·보통·작음)은 LLM이 고르지 않고 코드가 Dice 기준값으로 정한다
+  // 실제 병원 영상은 외부로 보낼 수 없으므로 영상은 보내지 않는다. 앱이 계산한 수치만 보낸다.
+  // 1. 앱이 계산: 부위별 Dice·IoU·면적·면적 오차·한쪽에만 있는 면적(ai_evaluation.compare_masks), 겹침 구분(Dice 기준값)
+  // 2. 함께 보냄: 프레임 위치(단면·위상, ED/ES), 케이스 성능 검증 요약(돌려 본 경우)
+  // 3. LLM은 수치 설명 + "이 수치라면 ~일 수 있습니다"까지. 판정하는 말이 있으면 앱이 거절하고 다시 요청
   const LLMC = {};
   const OVERLAP = d => d == null ? ["비교 기준 없음", "var(--muted)"] : d >= 0.85 ? ["겹침 큼", "var(--link)"] : d >= 0.70 ? ["겹침 보통", "var(--brand)"] : ["겹침 작음", "var(--deep)"];
   function frameMetrics() {
-    const d = diceOf(view.sl, view.ph, 0), a = Math.round(lvR(view.ph) ** 2 * 11.2);
-    return [["좌심실 내강", d, a, Math.round(a * 0.95 ** 2)],
-            ["좌심실 심근", Math.max(0.5, d - 0.13), Math.round(a * 0.9), Math.round(a * 0.97)],
-            ["우심실 내강", null, null, Math.round(a * 0.85)]];   // Sunnybrook에는 우심실 전문가 윤곽이 없다
+    const d = diceOf(view.sl, view.ph, 0), ex = Math.round(lvR(view.ph) ** 2 * 11.2), ai = Math.round(ex * 0.9);
+    const md = Math.max(0.5, d - 0.13), mex = Math.round(ex * 0.9), mai = Math.round(mex * 1.07);
+    const row = (nm, key, dd, e, a) => ({ nm, key, d: dd, iou: dd / (2 - dd), ex: e, ai: a, err: Math.abs(a - e) / e * 100,
+      fp: Math.round(a * (1 - dd * 0.98) * 0.5 + Math.max(0, a - e) * 0.5), fn: Math.round(e * (1 - dd * 0.98) * 0.5 + Math.max(0, e - a) * 0.5) });
+    return [row("좌심실 내강", "lv_cavity", d, ex, ai), row("좌심실 심근", "lv_myocardium", md, mex, mai),
+            { nm: "우심실 내강", key: "rv_cavity", d: null, ai: Math.round(ex * 0.85) }];  // Sunnybrook에는 우심실 전문가 윤곽이 없다
+  }
+  function sentJson(c, m) {   // LLM에 실제로 보내는 모양 (영상 없음)
+    const st = {};
+    m.forEach(r => st[r.key] = r.d == null ? { expert_available: false, overlap: "none", ai_area_mm2: r.ai }
+      : { expert_available: true, dice: +r.d.toFixed(4), iou: +r.iou.toFixed(4), overlap: r.d >= 0.85 ? "high" : r.d >= 0.7 ? "medium" : "low",
+          area_error_percent: +r.err.toFixed(2), ai_area_mm2: r.ai, expert_area_mm2: r.ex, area_difference_mm2: r.ai - r.ex,
+          false_positive_mm2: r.fp, false_negative_mm2: r.fn });
+    return { structures: st, frame: { slice: view.sl, slice_count: c[1], phase: view.ph, phase_count: 20, phase_label: view.ph === 1 ? "ED" : view.ph === 8 ? "ES" : null },
+             case_validation: { region: "lv_cavity", evaluated_frames: c[1] * 2, mean_dice: 0.87, min_dice: 0.66, frames_below_low: 1 } };
   }
   function renderLlm(c) {
     const box = document.getElementById("llmBox"), [id, , , assignee] = c;
     const key = `${id}_${view.sl}_${view.ph}`, hist = LLMC[key] || [], op = hist[hist.length - 1];
-    const canSee = role === "admin" || (role === "reviewer" && assignee === ME.reviewer);
     const canAsk = role === "reviewer" && assignee === ME.reviewer;
-    const head = `<div class="llm-head"><span class="work-title">LLM 참고 코멘트</span><span class="disc">교육용 참고 설명입니다. 진단이 아니며, 판단은 검토자가 영상을 보고 합니다.</span></div>`;
-    if (role === "guest" || role === "registrar") { box.innerHTML = head + `<div class="sub">LLM 코멘트는 담당 검토자와 관리 담당자만 볼 수 있습니다.</div>`; return; }
-    if (!assignee) { box.innerHTML = head + `<div class="sub">아직 배정되지 않은 케이스입니다. 담당 검토자를 배정한 뒤 사용할 수 있습니다.</div>`; return; }
+    const head = `<div class="llm-head"><span class="work-title">LLM 참고 코멘트</span><span class="disc">교육용 참고 설명입니다. LLM은 영상을 보지 않고 아래 수치만 받습니다. 진단이나 판정이 아니며, 판단은 검토자가 영상을 보고 합니다.</span></div>`;
+    if (role === "guest") { box.innerHTML = head + `<div class="sub">LLM 코멘트는 담당 검토자와 관리 담당자만 볼 수 있습니다.</div>`; return; }
     const m = frameMetrics(), text = op && op !== "loading" ? op : null;
-    // 표: 왼쪽은 앱이 계산한 수치, 오른쪽은 LLM 설명 (받기 전에는 비어 있음)
-    const rows = m.map(([nm, d, ex, ai], k) => { const [lab, col] = OVERLAP(d);
-      return `<div class="lr"><b>${nm}</b>
-        <span class="num">${d == null ? `AI ${ai.toLocaleString()} mm²` : `Dice ${d.toFixed(2)}<small>전문가 ${ex.toLocaleString()} / AI ${ai.toLocaleString()} mm²</small>`}</span>
+    const fmt = n => Math.round(n).toLocaleString();
+    const rows = m.map((r, k) => { const [lab, col] = OVERLAP(r.d);
+      return `<div class="lr"><b>${r.nm}</b>
+        <span class="num">${r.d == null ? `AI 면적 ${fmt(r.ai)} mm²` : `Dice ${r.d.toFixed(2)}, IoU ${r.iou.toFixed(2)}<small>전문가 ${fmt(r.ex)} / AI ${fmt(r.ai)} mm², 면적 오차 ${r.err.toFixed(1)}%<br>AI에만 ${fmt(r.fp)}, 전문가에만 ${fmt(r.fn)} mm²</small>`}</span>
         <span style="color:${col}">${lab}</span>
         <span class="txt">${text ? text.structures[k] : '<i class="sub">—</i>'}</span></div>`; }).join("");
     let after = "";
-    if (op === "loading") after = `<div class="sub" style="margin-top:12px">LLM 설명을 받는 중입니다…</div>`;
+    if (role === "registrar") after = `<div class="sub" style="margin-top:12px">이 케이스의 코멘트는 담당 검토자와 관리 담당자만 볼 수 있습니다.</div>`;
+    else if (!assignee) after = `<div class="sub" style="margin-top:12px">아직 배정되지 않은 케이스입니다. 담당 검토자를 배정한 뒤 사용할 수 있습니다.</div>`;
+    else if (op === "loading") after = `<div class="sub" style="margin-top:12px">LLM 설명을 받는 중입니다…</div>`;
     else if (text) after = `<div class="sum"><b>요약</b>${text.summary}</div>
-        <div class="cp"><b>영상에서 다시 볼 곳</b>${text.points.map(t => `<div>+ ${t}</div>`).join("")}</div>
+        <div class="cp"><b>이 수치로 생각할 수 있는 것</b>${text.poss.map(([t, b]) => `<div>+ ${t}<small>근거: ${b}</small></div>`).join("")}</div>
+        <div class="cp"><b>영상에서 확인해 볼 것</b>${text.points.map(t => `<div>+ ${t}</div>`).join("")}</div>
         <div class="foot">한계: ${text.limit}</div>`;
-    const btn = canAsk ? `<button class="text-btn" id="llmAsk">${text ? "다시 받기" : "LLM 설명 받기"}</button>` : (!text && role === "admin" ? `<span class="sub">설명 받기는 담당 검토자만 할 수 있습니다.</span>` : "");
+    const showBtn = assignee && role !== "registrar";
+    const btn = !showBtn ? "" : canAsk ? `<button class="text-btn" id="llmAsk">${text ? "다시 받기" : "LLM 설명 받기"}</button>` : (!text ? `<span class="sub">설명 받기는 담당 검토자만 할 수 있습니다.</span>` : "");
     box.innerHTML = head + `<div class="lr lr-h"><span>부위</span><span>앱이 계산한 수치</span><span>겹침</span><span>LLM 설명</span></div>${rows}${after}
-      <div class="llm-foot"><span>겹침 구분은 Dice 기준값으로 앱이 정합니다 (0.85 이상 큼, 0.70 미만 작음). 보낸 것: 원본과 윤곽 겹친 영상, 위 수치. 환자 정보는 보내지 않습니다.${text ? `<br>Gemini, ${text.at} (한국 시각)${hist.length > 1 ? `, 이전 설명 ${hist.length - 1}개 보관` : ""}` : ""}</span>${btn}</div>`;
+      <div class="llm-foot"><span>겹침 구분은 Dice 기준값으로 앱이 정합니다 (0.85 이상 큼, 0.70 미만 작음).<br>
+        LLM에 보내는 것: 위 수치, 프레임 위치, 케이스 검증 요약뿐 (영상, 환자 정보 없음) <button class="text-btn" id="llmJson">보내는 수치 보기 ▾</button>
+        ${text ? `<br>Gemini, ${text.at} (한국 시각)${hist.length > 1 ? `, 이전 설명 ${hist.length - 1}개 보관` : ""}` : ""}</span>${btn}</div>
+      <pre class="llm-json" id="llmJsonBox">${JSON.stringify(sentJson(c, m), null, 2)}</pre>`;
+    box.querySelector("#llmJson").onclick = e => { const o = box.querySelector("#llmJsonBox").classList.toggle("open"); e.target.textContent = o ? "보내는 수치 접기 ▴" : "보내는 수치 보기 ▾"; };
     const ask = box.querySelector("#llmAsk");
     if (ask) ask.onclick = () => {
       const keep = hist.slice(); LLMC[key] = [...keep, "loading"]; renderLlm(c);
       setTimeout(() => {
-        const ph = view.ph === 1 ? "ED" : "ES";
+        const [lv, my] = m, ph = view.ph === 1 ? "ED" : "ES";
         LLMC[key] = [...keep, { at: now(),
-          summary: `단면 ${view.sl} ${ph}에서 AI가 칠한 좌심실 내강은 전문가 윤곽보다 조금 좁고, 차이는 유두근 쪽에 모여 있습니다. 심근은 바깥 경계에서 차이가 더 큽니다.`,
-          structures: ["AI 윤곽이 전문가 윤곽 안쪽에 있으며 유두근 부근에서 차이가 납니다.",
-                       "하측벽 바깥 경계에서 AI 윤곽이 전문가 윤곽보다 바깥에 그려졌습니다.",
-                       "비교할 전문가 윤곽이 없어 AI가 칠한 위치만 설명합니다. 우측 전방에 초승달 모양으로 칠했습니다."],
-          points: ["유두근 부근 내강 경계", "하측벽 심근 바깥 경계"],
-          limit: "한 프레임의 영상과 수치만 보고 쓴 설명입니다. 수치를 새로 계산하지 않았습니다." }];
+          summary: `단면 ${view.sl} ${ph}에서 좌심실 내강의 Dice는 ${lv.d.toFixed(2)}이고 AI 면적이 전문가보다 ${lv.err.toFixed(1)}% 작습니다. 심근은 Dice ${my.d.toFixed(2)}로 내강보다 겹침이 작습니다.`,
+          structures: [`겹친 면적이 대부분이며, 전문가에만 있는 면적(${fmt(lv.fn)} mm²)이 AI에만 있는 면적(${fmt(lv.fp)} mm²)보다 큽니다.`,
+                       `AI 면적이 전문가보다 ${my.err.toFixed(1)}% 크고, AI에만 있는 면적이 ${fmt(my.fp)} mm²입니다.`,
+                       "전문가 윤곽이 없어 비교할 수 없고, AI 면적만 주어졌습니다."],
+          poss: [[`이 정도 수치라면 AI가 좌심실 내강을 전문가보다 조금 좁게 칠했을 수 있습니다.`, `area_difference_mm2=${lv.ai - lv.ex}, false_negative_mm2=${lv.fn}`],
+                 [`심근은 얇은 띠 모양이라 경계가 조금만 달라도 Dice가 크게 낮아질 수 있습니다.`, `lv_myocardium.dice=${my.d.toFixed(2)}`],
+                 [`케이스 전체에서 겹침이 작은 프레임이 1장 있어, 특정 단면에서 경계 판단이 갈렸을 수 있습니다.`, `frames_below_low=1, min_dice=0.66`]],
+          points: ["좌심실 내강 경계가 전문가 윤곽보다 안쪽에 있는 곳", "심근 바깥 경계"],
+          limit: "한 프레임의 수치만 받았고 영상은 보지 않았습니다. 수치를 새로 계산하지 않았습니다." }];
         if (byId(cwCase) === c && anaTab === "ai") renderLlm(c);
       }, 900);
     };
@@ -1748,6 +1795,7 @@
     snap.style.filter = processed() ? filterOf(view.algo, algoVal()) : "";
     document.getElementById("snapCap").innerHTML = `단면 ${view.sl}, ${phLabel(view.ph)}<small>${procText()}</small>`;
     document.getElementById("snapBack").onclick = () => cwGo(2);
+    renderPublic(c);
 
     const memoHidden = role === "registrar" && st !== "completed";  // 등록 담당자는 검토 완료 케이스의 메모만 (2026-12-10 결정)
     const attach = `<div class="attach">메모에 함께 남는 시점: <b>단면 ${view.sl}, 위상 ${view.ph}, ${procText()}</b></div>`;
@@ -1835,6 +1883,26 @@
     };
     if (role === "admin") renderAdminSide(c); else renderSide(c);
   }
+  // ---------- Guest 공개 토글 (해당 영상 아래) ----------
+  // 실제 앱: access.can_set_public (담당 검토자만, 검토 중·완료일 때) → ReviewStore.set_public
+  function renderPublic(c) {
+    const box = document.getElementById("pubBox"), [id, , st, assignee] = c, on = PUBLIC.has(id);
+    const can = role === "reviewer" && assignee === ME.reviewer && ["in_review", "completed"].includes(st);
+    if (role === "guest") { box.innerHTML = ""; return; }
+    box.innerHTML = `<div class="work-title">Guest 공개</div>` + (can
+      ? `<label class="switch"><input type="checkbox" id="pubToggle" ${on ? "checked" : ""}><i></i><b>${on ? "공개" : "비공개"}</b></label>
+         <div class="pub-note">${st === "completed" ? (on ? "로그인 없이 둘러보는 사람도 이 케이스를 봅니다." : "검토는 끝났지만 Guest에게는 보이지 않습니다.")
+           : "검토 완료 뒤에 공개됩니다. 미리 정해 둘 수 있습니다."}<br>담당자 이름은 가려서 보여 줍니다.</div>`
+      : `<div class="pub-state">${on ? "공개" : "비공개"}</div><div class="pub-note">담당 검토자가 정합니다.</div>`);
+    const t = box.querySelector("#pubToggle");
+    if (t) t.onchange = e => {
+      e.target.checked ? PUBLIC.add(id) : PUBLIC.delete(id);
+      (PUBHIST[id] = PUBHIST[id] || []).push([now(), e.target.checked ? "Guest 공개" : "공개 해제", assignee]);
+      toast(e.target.checked ? `${id} Guest 공개` : `${id} 공개 해제`);
+      renderPublic(c); renderSide(c);
+    };
+  }
+
   // ---------- 관리 담당자 3단계 '기록' ----------
   // 진행 흐름: 단계마다 날짜, 단계 사이 걸린 시간, 가장 오래 걸린 구간은 하트색
   const toMin = t => { const [d, hm] = t.split(" "), [mo, da] = d.split("-").map(Number), [h, mi] = hm.split(":").map(Number); return ((mo * 31 + da) * 24 + h) * 60 + mi; };
@@ -1918,6 +1986,7 @@
       if (["in_review", "revision", "completed"].includes(st)) rows.push(["12-10 13:05", "검토 시작", "배정 → 검토 중 (자동)", assignee, ""]);
       if (st !== "received") rows.push([`${c[4]} 10:20`, "담당자 배정", "검토 전 → 배정", "관리 담당자", ""]);
       rows.push([`${c[4]} 09:12`, "케이스 등록", `영상 ${c[1] * 20}장`, "등록 담당자", ""]);
+      (PUBHIST[id] || []).forEach(([at, what, by]) => rows.unshift([at, what, "상태 그대로", by, ""]));
     let html = `<div class="work-title">이력</div>` + rows.map(r => `<div class="hist"><span class="t">${r[0]}</span><b>${r[1]}</b><span>${r[2]}, ${who(r[3])}</span>${r[4] && role !== "guest" ? `<div class="r">사유: ${r[4]}</div>` : ""}</div>`).join("");
     if (role !== "guest") html += `<div class="work-title" style="margin-top:30px">리포트</div>` + (memoHidden ? `<div class="notice">요약 리포트는 검토가 끝나면 볼 수 있습니다.</div>` :
         `<div class="rep-nums"><div><b>${memos.length}</b>메모</div><div><b>${efOf(id)}%</b>EF</div><div><b>${st === "completed" ? "1시간 12분" : "-"}</b>검토 소요</div></div>
