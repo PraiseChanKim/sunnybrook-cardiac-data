@@ -85,3 +85,15 @@ def test_guest_leaves_with_logout(store):
     at = enter_as_guest()
     at.button(key="logout_button").click().run()
     assert any(b.key == "guest_button" for b in at.button)  # 다시 로그인 화면
+
+
+def test_ai_verdict_memo_is_hidden_from_guest(store):
+    case_id = CASE_IDS[1]
+    complete(store, case_id, "공식 메모")
+    store.memos.append({"memo_id": "m2", "case_id": case_id, "text": "[AI 거절] 경계 차이", "by": "rev1",
+                        "at": "2026-12-10T04:00:00+00:00", "edits": [], "processing": None,
+                        "ai": {"verdict": "reject"}})
+    at = enter_as_guest("케이스")
+    texts = [m.value for m in at.markdown] + [c.value for c in at.caption]
+    assert any("공식 메모" in t for t in texts)
+    assert not any("AI 거절" in t for t in texts)  # 판정 메모는 Guest에게 보이지 않는다
