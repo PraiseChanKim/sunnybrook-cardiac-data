@@ -212,6 +212,11 @@ def handle(event: dict | None, ctx: dict, state) -> bool:
     kind, payload = event.get("type"), event.get("payload") or {}
     role, uid, case_id = ctx.get("role"), ctx.get("uid"), ctx.get("case_id")
 
+    if kind == "nav":  # 상단 메뉴 (허용된 메뉴만)
+        if payload.get("page") not in ctx.get("pages", ()):
+            return False
+        state[NAV_KEY] = payload["page"]
+        return True
     if kind == "step":
         step = payload.get("step")
         if step not in (1, 2, 3) or (step > 1 and not (case_id or _get(state, PICK_KEY))):

@@ -53,34 +53,25 @@ html, body, [data-testid="stAppViewContainer"], p, li, label, input, textarea, b
 .top-brand { display: flex; align-items: center; gap: 8px; height: 42px; white-space: nowrap; }
 .top-brand b { font-size: 16px; font-weight: 700; }
 
-/* 메뉴: 라디오 버튼을 탭처럼 보이게 (동그라미 숨김). 고른 메뉴 밑줄이 가운데서 펼쳐진다 */
-.st-key-nav_page [role="radiogroup"] { gap: 2px; flex-wrap: nowrap; }
-.st-key-nav_page [role="radiogroup"] label { position: relative; padding: 9px 14px 9px; margin: 0; cursor: pointer; }
-.st-key-nav_page [role="radiogroup"] label > div > div:first-child:not([data-testid]) { display: none; }  /* 동그라미 */
-.st-key-nav_page [role="radiogroup"] label p { font-size: 15px; font-weight: 600; opacity: 0.6; transition: opacity 200ms ease; }
-.st-key-nav_page [role="radiogroup"] label:hover p { opacity: 1; }
-.st-key-nav_page [role="radiogroup"] label:has(input:checked) p { opacity: 1; }
-.st-key-nav_page [role="radiogroup"] label::after { content: ""; position: absolute; left: 14px; right: 14px; bottom: -3px;
-  height: 2px; border-radius: 2px; background: #ff5a5f; transform: scaleX(0); transition: transform 280ms cubic-bezier(.2,.8,.2,1); }
-.st-key-nav_page [role="radiogroup"] label:has(input:checked)::after { transform: scaleX(1); }
-/* 메뉴 앞 작은 네모 점 (케이스 탭 줄과 같은 모양) */
-.st-key-nav_page [role="radiogroup"] label p { display: flex; align-items: center; gap: 7px; }
-.st-key-nav_page [role="radiogroup"] label p::before { content: ""; width: 8px; height: 8px; border-radius: 2px; flex: none; background: var(--tc, #888); }
-.st-key-nav_page [role="radiogroup"] label:nth-child(1) { --tc: rgba(255,255,255,.3); }
-.st-key-nav_page [role="radiogroup"] label:nth-child(2) { --tc: #d0393e; }
-.st-key-nav_page [role="radiogroup"] label:nth-child(3) { --tc: hsl(358 58% 40%); }
-.st-key-nav_page [role="radiogroup"] label:nth-child(4) { --tc: #ff999c; }
-/* Guest: 메뉴 없이 로고 가운데 */
+/* 로고와 메뉴 탭은 컴포넌트(case_ui.js, kind topbar)가 그린다. 메뉴 선택값을 담는 라디오는 보이지 않게 둔다 */
 .st-key-nav_hidden { display: none; }
-.top-brand.center { justify-content: center; }
+.st-key-top_bar { position: relative; gap: 0; }
+.st-key-top_bar > div > .stElementContainer:has(iframe), .st-key-top_bar .stElementContainer:has([data-testid="stCustomComponentV2"]) { margin: 0; }
 .st-key-guest_exit button { border-color: rgba(74,71,66,.75); }
 .st-key-guest_exit.armed button, .st-key-guest_exit_armed button { border-color: #d0393e; color: #ff999c; }
 
-/* 도움말·계정: 오른쪽 끝에 한 덩어리, 같은 높이·글자 크기 */
-.st-key-top_tools { justify-content: flex-end; }
-.st-key-top_tools button { min-height: 34px; padding: 0 12px; }
-.st-key-top_tools button p { white-space: nowrap; font-size: 14px; }
-.st-key-help_menu button { border-color: transparent; }
+/* 도움말, 계정: 오른쪽 끝에 한 덩어리 (시안 .tool: 높이 34, 안쪽 여백 12, 글자 14, 아이콘 18) */
+.st-key-top_tools { position: absolute; right: 0; top: 11px; justify-content: flex-end; width: auto !important; z-index: 3; gap: 6px !important; }
+.st-key-top_tools button { height: 34px; min-height: 34px; padding: 0 12px; gap: 6px; border-radius: 8px; font-size: 14px; }
+.st-key-top_tools button p { white-space: nowrap; font-size: 14px; font-weight: 400; }
+.st-key-top_tools button [data-testid="stIconMaterial"] { font-size: 18px; width: 18px; height: 18px; }
+/* 시안 버튼에는 아래 화살표가 없다 */
+.st-key-top_tools [data-testid="stPopoverButton"] > div > div[aria-hidden="true"] { display: none; }
+.st-key-top_tools [data-testid="stPopoverButton"] > div > div:first-child span { gap: 6px; }
+.st-key-help_menu button { border-color: transparent; background: transparent; color: rgba(237,235,232,.62); }
+.st-key-help_menu button:hover { background: rgba(237,235,232,.05); color: rgb(237,235,232); }
+.st-key-account_menu button { border: 1px solid rgba(74,71,66,.75); background: transparent; color: rgb(237,235,232); }
+.st-key-account_menu button p::after { content: var(--role); margin-left: 6px; font-size: 12px; color: #ff999c; }
 
 /* 글 입력 칸: 회색 바탕 상자 대신 밑줄만 (시안의 입력 칸 모양) */
 [data-testid="stTextInputRootElement"], [data-testid="stTextAreaRootElement"],
@@ -119,29 +110,27 @@ def _guest_exit() -> None:
 def render_top_bar(user: AuthUser, role: str) -> str:
     """로고 · 역할별 메뉴 · 계정 메뉴를 그리고, 선택한 페이지 이름을 돌려준다.
 
+    로고와 메뉴 탭은 컴포넌트가 그리고 눌린 메뉴만 Python으로 알린다 (case_events의 nav 이벤트).
+    메뉴 값은 라디오(보이지 않음)가 그대로 들고 있어, 다른 화면이 NAV_KEY를 바꾸는 방식은 그대로다.
     Guest는 메뉴 없이 로고를 가운데에 둔다 (둘러보기에서 카드를 눌러 케이스로 들어간다).
     """
-    st.markdown(_SHELL_CSS, unsafe_allow_html=True)
+    from src.ui.components import case_ui
+
     pages = pages_for(role)
     guest = role == access.GUEST
+    current = st.session_state.get(NAV_KEY)
+    if current not in pages:
+        current = pages[0]  # 역할별 첫 화면
+    # 스타일 한 덩어리로 (스타일만 든 칸을 숨기는 규칙이 style 태그가 하나일 때만 맞는다)
+    role_css = "" if guest else f'.st-key-account_menu {{ --role: "{ROLE_LABELS[role]}"; }}\n'
+    st.markdown(_SHELL_CSS.replace("</style>", role_css + "</style>"), unsafe_allow_html=True)
     with st.container(key="top_bar"):
-        brand, nav, tools = st.columns([3.5, 5, 3.5] if guest else [2.2, 6.3, 3.5], vertical_alignment="center")
-        (nav if guest else brand).markdown(
-            f'<div class="top-brand{" center" if guest else ""}">{HEART_SVG}<b>Sunnybrook PACS</b></div>',
-            unsafe_allow_html=True,
-        )
-        # Guest도 페이지 이동은 같은 라디오로 한다 (보이지 않게 둠)
-        with (st.container(key="nav_hidden") if guest else nav):
-            page = st.radio(
-                "메뉴",
-                pages,
-                index=0,  # 역할별 첫 화면
-                horizontal=True,
-                key=NAV_KEY,
-                label_visibility="collapsed",
-            )
-        with tools.container(key="top_tools", horizontal=True, horizontal_alignment="right",
-                             vertical_alignment="center", gap="small"):
+        case_ui.mount("topbar", {"pages": pages, "current": current, "guest": guest}, key="ui_topbar",
+                      ctx={"pages": pages, "role": role})
+        with st.container(key="nav_hidden"):
+            page = st.radio("메뉴", pages, index=0, horizontal=True, key=NAV_KEY, label_visibility="collapsed")
+        with st.container(key="top_tools", horizontal=True, horizontal_alignment="right",
+                          vertical_alignment="center", gap="small", width="content"):
             with st.container(key="help_menu", width="content"):
                 with st.popover("도움말", icon=":material/help:"):
                     render_help(role)
@@ -152,7 +141,7 @@ def render_top_bar(user: AuthUser, role: str) -> str:
                               icon=None if armed else ":material/account_circle:", on_click=_guest_exit)
             else:
                 with st.container(key="account_menu", width="content"):
-                    with st.popover(ROLE_LABELS[role], icon=":material/account_circle:"):
+                    with st.popover(user.email or ROLE_LABELS[role], icon=":material/account_circle:"):
                         render_account(user, role, where=st)
     return page
 

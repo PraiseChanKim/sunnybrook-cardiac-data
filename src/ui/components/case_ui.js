@@ -19,7 +19,7 @@ export default function (component) {
   if (!root) { root = document.createElement("div"); root.className = "cu"; host.appendChild(root); }
   root.classList.toggle("narrow", !!data.narrow);
 
-  const view = { steps, head, pick, memos, pager, rv_left, rv_center, rv_side }[data.kind];
+  const view = { steps, head, pick, memos, pager, rv_left, rv_center, rv_side, topbar }[data.kind];
   if (view) view(root, data, ui, emit);
   return () => {};
 }
@@ -230,4 +230,24 @@ function pager(root, d, ui, emit) {
   const next = root.querySelector("#next"); if (next && d.step < 3) next.onclick = () => go(d.step + 1);
   const done = root.querySelector("#done"); if (done) done.onclick = () => emit("decide", { action: "complete" });
   const rev = root.querySelector("#rev"); if (rev) rev.onclick = () => emit("decide", { action: "revision_toggle" });
+}
+
+// ── 상단 바: 로고와 메뉴 탭 (도움말, 계정은 Streamlit 쪽). 메뉴를 바꾸면 밑줄이 미끄러진다 ──
+const HEART = '<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="#ff5a5f" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M19.5 12.572 12 20l-7.5-7.428A5 5 0 1 1 12 6.006a5 5 0 1 1 7.5 6.572"/><path d="M5 12h3l2-3 3 6 2-3h4"/></svg>';
+function topbar(root, d, ui, emit) {
+  const sig = d.pages.join("|") + (d.guest ? "|g" : "");
+  let bar = root.querySelector(".tb");
+  if (!bar || bar.dataset.sig !== sig) {
+    root.innerHTML = `<div class="tb ${d.guest ? "guest" : ""}" data-sig="${esc(sig)}"><div class="brand">${HEART}Sunnybrook PACS</div>
+      <nav><span class="nav-ind"></span>${d.pages.map((p, i) => `<a data-p="${esc(p)}" style="--tc:${["rgba(255,255,255,.3)", "var(--btn)", "var(--deep)", "var(--link)"][i % 4]}">${esc(p)}</a>`).join("")}</nav></div>`;
+    bar = root.querySelector(".tb");
+    bar.querySelector(".nav-ind").style.transition = "none";
+    bar.querySelectorAll("nav a").forEach((a) => (a.onclick = () => { if (!a.classList.contains("on")) emit("nav", { page: a.dataset.p }); }));
+    bar.querySelector(".brand").onclick = () => { if (d.guest) emit("nav", { page: d.pages[0] }); };
+    requestAnimationFrame(() => requestAnimationFrame(() => { const i = bar.querySelector(".nav-ind"); if (i) i.style.transition = ""; }));
+  }
+  const links = [...bar.querySelectorAll("nav a")];
+  links.forEach((a) => a.classList.toggle("on", a.dataset.p === d.current));
+  const on = links.find((a) => a.classList.contains("on")), ind = bar.querySelector(".nav-ind");
+  if (on) { ind.style.width = (on.offsetWidth - 28) + "px"; ind.style.transform = `translateX(${on.offsetLeft + 14}px)`; }
 }

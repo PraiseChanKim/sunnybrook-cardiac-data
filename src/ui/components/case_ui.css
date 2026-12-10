@@ -200,3 +200,18 @@ tbody.enter tr { animation: row-in 260ms cubic-bezier(.2,.8,.2,1) both; animatio
 .work .mrow, .side .mrow, .cmp2 .mrow { display: flex; flex-wrap: wrap; column-gap: 12px; row-gap: 4px; }
 .work .mrow .mt, .side .mrow .mt, .cmp2 .mrow .mt { flex-basis: 100%; }
 .work .mrow .mm.act, .side .mrow .mm.act, .cmp2 .mrow .mm.act { min-width: 0; margin-left: auto; }
+
+/* 상단 바: 로고와 메뉴 탭 (시안 header.top) */
+.tb { height: 56px; display: flex; align-items: center; gap: 36px; position: relative; }
+.tb .brand { display: flex; align-items: center; gap: 8px; font-weight: 700; font-size: 16px; white-space: nowrap; }
+.tb.guest nav { display: none; }
+.tb.guest .brand { position: absolute; left: 50%; transform: translateX(-50%); cursor: pointer; }
+.tb nav { position: relative; display: flex; height: 100%; gap: 4px; }
+.tb nav .nav-ind { position: absolute; bottom: -1px; left: 0; height: 2px; width: 0; background: var(--brand); border-radius: 2px;
+  transition: transform 280ms cubic-bezier(.2,.8,.2,1), width 280ms cubic-bezier(.2,.8,.2,1); }
+.tb nav a { display: flex; align-items: center; gap: 7px; padding: 0 14px; font-size: 15px; font-weight: 500; color: var(--sub);
+  text-decoration: none; cursor: pointer; transition: color 200ms ease; }
+.tb nav a:hover { color: var(--text); }
+.tb nav a.on { color: var(--text); font-weight: 600; }
+.tb nav a::before { content: ""; width: 8px; height: 8px; border-radius: 2px; flex: none; background: var(--tc); opacity: .55; transition: opacity 200ms ease; }
+.tb nav a.on::before, .tb nav a:hover::before { opacity: 1; }

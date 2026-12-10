@@ -126,3 +126,12 @@ def test_admin_and_registrar_actions_are_checked_on_the_server(env):
     assert env.cases["c1"]["status"] == "revision"
     case_events.handle(ev("7", "resubmit"), ctx("reg1", "registrar"), state)
     assert env.cases["c1"]["status"] == "in_review"
+
+
+def test_nav_event_only_moves_to_allowed_pages(env):
+    state = {}
+    allowed = {"pages": ["내 업무", "케이스"], "role": "reviewer"}
+    assert case_events.handle(ev("1", "nav", page="케이스"), allowed, state)
+    assert state["nav_page"] == "케이스"
+    assert not case_events.handle(ev("2", "nav", page="사용자"), allowed, state)  # 이 역할에 없는 메뉴
+    assert state["nav_page"] == "케이스"
