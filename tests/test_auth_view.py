@@ -65,12 +65,9 @@ def test_visitor_sees_only_login_form(stored_role):
 @pytest.mark.parametrize(
     "role,menu",
     [
-        (users.REGISTRAR, ["대시보드", "MRI 뷰어", "케이스 관리"]),
-        (users.REVIEWER, ["대시보드", "MRI 뷰어", "검토 관리"]),
-        (
-            users.ADMIN,
-            ["대시보드", "MRI 뷰어", "케이스 관리", "검토 관리", "사용자 관리"],
-        ),
+        (users.REGISTRAR, ["접수", "케이스"]),
+        (users.REVIEWER, ["내 업무", "케이스"]),
+        (users.ADMIN, ["배정", "케이스", "접수", "사용자"]),
     ],
 )
 def test_menu_depends_on_role(stored_role, role, menu):
@@ -177,14 +174,14 @@ def test_main_app_requires_login():
 
 
 @pytest.mark.parametrize("role", sorted(users.ROLES))
-def test_main_app_opens_viewer_for_each_role(stored_role, role):
+def test_main_app_opens_role_home_for_each_role(stored_role, role):
     stored_role["role"] = role
     page = AppTest.from_file(str(APP_PATH), default_timeout=60)
     page.session_state[auth.SESSION_KEY] = USER
     page.run()
     assert not page.exception
     nav = page.radio(key="nav_page")  # 상단 메뉴
-    assert nav.value == "MRI 뷰어"
+    assert nav.value == auth_view.pages_for(role)[0]  # 역할별 첫 화면
     assert list(nav.options) == auth_view.pages_for(role)
     assert len(page.sidebar.radio) == 0  # 사이드바 메뉴는 없다
 

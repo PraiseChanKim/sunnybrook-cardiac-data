@@ -17,7 +17,7 @@ from src.ui.help_content import DATA_SOURCE
 from src.ui.help_view import render_help
 
 NAV_KEY = "nav_page"
-DEFAULT_PAGE = "MRI 뷰어"
+CASE_PAGE = "케이스"  # 모든 역할이 같이 쓰는 케이스 작업 공간. 첫 화면은 역할별 메뉴 첫 칸
 
 HEART_SVG = (
     '<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="#ff5a5f" '
@@ -29,38 +29,40 @@ HEART_SVG = (
 # 상단 바와 메뉴 모양. Streamlit 위젯의 data-testid와 st-key-<key> 클래스를 쓴다.
 _SHELL_CSS = """
 <style>
-/* 기본 머리글(Deploy·⋮) 아래 여백을 줄여 내용이 바로 시작하게 한다 */
-[data-testid="stMainBlockContainer"] { padding-top: 3.2rem; padding-left: 2rem; padding-right: 2rem; }
+/* 본문은 최대 1320px로 가운데, 좌우 여백 40px. 상단 바도 같은 폭이라 로고와 본문 왼쪽 끝이 맞는다 */
+[data-testid="stMainBlockContainer"] { padding-top: 3.2rem; padding-left: 40px; padding-right: 40px;
+  max-width: 1320px; margin: 0 auto; }
 
 /* 상단 바 */
 .st-key-top_bar { border-bottom: 1px solid rgba(74, 71, 66, 0.7); padding-bottom: 2px; margin-bottom: 8px; }
 .top-brand { display: flex; align-items: center; gap: 8px; height: 42px; white-space: nowrap; }
 .top-brand b { font-size: 17px; font-weight: 700; }
 
-/* 메뉴: 라디오 버튼을 탭처럼 보이게 (동그라미 숨김, 선택한 메뉴에 하트색 밑줄) */
+/* 메뉴: 라디오 버튼을 탭처럼 보이게 (동그라미 숨김). 고른 메뉴 밑줄이 가운데서 펼쳐진다 */
 .st-key-nav_page [role="radiogroup"] { gap: 2px; flex-wrap: nowrap; }
-.st-key-nav_page [role="radiogroup"] label {
-  padding: 9px 14px 7px; margin: 0; border-bottom: 2px solid transparent; border-radius: 0;
-  transition: border-color 150ms ease, color 150ms ease; cursor: pointer;
-}
+.st-key-nav_page [role="radiogroup"] label { position: relative; padding: 9px 14px 9px; margin: 0; cursor: pointer; }
 .st-key-nav_page [role="radiogroup"] label > div > div:first-child:not([data-testid]) { display: none; }  /* 동그라미 */
-.st-key-nav_page [role="radiogroup"] label p { font-size: 15px; font-weight: 600; opacity: 0.6; }
+.st-key-nav_page [role="radiogroup"] label p { font-size: 15px; font-weight: 600; opacity: 0.6; transition: opacity 200ms ease; }
 .st-key-nav_page [role="radiogroup"] label:hover p { opacity: 1; }
-.st-key-nav_page [role="radiogroup"] label:has(input:checked) { border-bottom-color: #ff5a5f; }
 .st-key-nav_page [role="radiogroup"] label:has(input:checked) p { opacity: 1; }
+.st-key-nav_page [role="radiogroup"] label::after { content: ""; position: absolute; left: 14px; right: 14px; bottom: -3px;
+  height: 2px; border-radius: 2px; background: #ff5a5f; transform: scaleX(0); transition: transform 280ms cubic-bezier(.2,.8,.2,1); }
+.st-key-nav_page [role="radiogroup"] label:has(input:checked)::after { transform: scaleX(1); }
 
-/* 도움말·계정 메뉴 버튼은 오른쪽 끝에 */
-.st-key-account_menu, .st-key-help_menu { display: flex; justify-content: flex-end; }
-.st-key-account_menu button p, .st-key-help_menu button p { white-space: nowrap; }
+/* 도움말·계정: 오른쪽 끝에 한 덩어리, 같은 높이·글자 크기 */
+.st-key-top_tools { justify-content: flex-end; }
+.st-key-top_tools button { min-height: 34px; padding: 0 12px; }
+.st-key-top_tools button p { white-space: nowrap; font-size: 14px; }
+.st-key-help_menu button { border-color: transparent; }
 
 /* 페이지 제목 */
 .page-title { font-size: 26px; font-weight: 700; margin: 6px 0 2px; }
 .page-sub { opacity: 0.6; font-size: 14px; margin-bottom: 12px; }
 .page-notice { opacity: 0.45; font-size: 12px; margin-top: 32px; }
 
-/* 페이지가 바뀔 때 짧게 나타나는 효과 */
-[data-testid="stMainBlockContainer"] > div { animation: page-enter 200ms ease-out; }
-@keyframes page-enter { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: none; } }
+/* 메뉴를 바꿀 때 새 화면이 살짝 올라오며 나타난다 (화면마다 key가 달라 새로 그려질 때만) */
+[class*="st-key-page_"] { animation: page-enter 320ms cubic-bezier(.2,.8,.2,1) both; }
+@keyframes page-enter { from { opacity: 0; transform: translateY(10px); } to { opacity: 1; transform: none; } }
 @media (prefers-reduced-motion: reduce) { * { animation: none !important; transition: none !important; } }
 </style>
 """
@@ -71,7 +73,7 @@ def render_top_bar(user: AuthUser, role: str) -> str:
     st.markdown(_SHELL_CSS, unsafe_allow_html=True)
     pages = pages_for(role)
     with st.container(key="top_bar"):
-        brand, nav, help_col, account = st.columns([2.2, 5.8, 1.5, 2], vertical_alignment="center")
+        brand, nav, tools = st.columns([2.2, 6.3, 3.5], vertical_alignment="center")
         brand.markdown(
             f'<div class="top-brand">{HEART_SVG}<b>Sunnybrook PACS</b></div>',
             unsafe_allow_html=True,
@@ -80,17 +82,19 @@ def render_top_bar(user: AuthUser, role: str) -> str:
             page = st.radio(
                 "메뉴",
                 pages,
-                index=pages.index(DEFAULT_PAGE) if DEFAULT_PAGE in pages else 0,
+                index=0,  # 역할별 첫 화면
                 horizontal=True,
                 key=NAV_KEY,
                 label_visibility="collapsed",
             )
-        with help_col.container(key="help_menu"):
-            with st.popover("도움말", icon=":material/help:"):
-                render_help(role)
-        with account.container(key="account_menu"):
-            with st.popover(ROLE_LABELS[role], icon=":material/account_circle:"):
-                render_account(user, role, where=st)
+        with tools.container(key="top_tools", horizontal=True, horizontal_alignment="right",
+                             vertical_alignment="center", gap="small"):
+            with st.container(key="help_menu", width="content"):
+                with st.popover("도움말", icon=":material/help:"):
+                    render_help(role)
+            with st.container(key="account_menu", width="content"):
+                with st.popover(ROLE_LABELS[role], icon=":material/account_circle:"):
+                    render_account(user, role, where=st)
     return page
 
 
@@ -131,3 +135,8 @@ def badge_html(text: str, tone: str = "muted") -> str:
         '<span style="display:inline-block; padding: 1px 9px; border-radius: 999px; '
         f'font-size: 12px; font-weight: 600; line-height: 18px; {style}">{html.escape(str(text))}</span>'
     )
+
+
+def page_key(page: str) -> str:
+    """화면마다 다른 container key. 메뉴를 바꾸면 새로 그려져 나타나는 효과가 보인다."""
+    return "page_" + "".join(ch if ch.isalnum() else "_" for ch in page.encode("unicode_escape").decode())

@@ -26,11 +26,12 @@ ROLE_LABELS = {
 }
 
 PAGES_BY_ROLE = {
-    users.REGISTRAR: ("대시보드", "MRI 뷰어", "케이스 관리"),
-    users.REVIEWER: ("대시보드", "MRI 뷰어", "검토 관리"),
-    users.ADMIN: ("대시보드", "MRI 뷰어", "케이스 관리", "검토 관리", "사용자 관리"),
+    # 첫 칸은 역할별 첫 화면, "케이스"는 모두가 같이 쓰는 케이스 작업 공간 (시안 ia-redesign.html)
+    users.REGISTRAR: ("접수", "케이스"),
+    users.REVIEWER: ("내 업무", "케이스"),
+    users.ADMIN: ("배정", "케이스", "접수", "사용자"),
     # 로그인 없이 둘러보기: 검토가 끝난 케이스만 읽는다 (docs/access-policy.md)
-    access.GUEST: ("대시보드", "MRI 뷰어"),
+    access.GUEST: ("둘러보기", "케이스"),
 }
 
 GUEST_KEY = "guest_mode"

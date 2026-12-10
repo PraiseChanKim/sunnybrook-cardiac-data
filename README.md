@@ -63,11 +63,12 @@ cp .streamlit/secrets.toml.example .streamlit/secrets.toml
 
 | `role` 값 | 담당 | 메뉴 |
 |---|---|---|
-| `registrar` | 등록 담당자 | 대시보드, MRI 뷰어, 케이스 관리 |
-| `reviewer` | 검토 담당자 | 대시보드, MRI 뷰어, 검토 관리 |
-| `admin` | 관리 담당자 | 전체 메뉴 (사용자 관리 포함) |
+| `registrar` | 등록 담당자 | 접수, 케이스 |
+| `reviewer` | 검토 담당자 | 내 업무, 케이스 |
+| `admin` | 관리 담당자 | 배정, 케이스, 접수, 사용자 |
+| (Guest) | 로그인 없이 둘러보기 | 둘러보기, 케이스 |
 
-역할별로 볼 수 있는 케이스의 범위와 Guest(로그인 없이 둘러보기) 기준은 [docs/access-policy.md](docs/access-policy.md)를 따릅니다. 역할이 없는 계정은 로그인해도 화면을 사용할 수 없습니다. 케이스 관리와 사용자 관리 화면은 아직 안내 문구만 있습니다. 검토 상태·메모·이력은 Firestore에 저장됩니다. 케이스는 `cases`, 메모와 이력은 그 아래 `memos`, `history`, 화면 표시 이름은 `profiles`를 사용합니다.
+역할별로 볼 수 있는 케이스의 범위와 Guest(로그인 없이 둘러보기) 기준은 [docs/access-policy.md](docs/access-policy.md)를 따릅니다. 역할이 없는 계정은 로그인해도 화면을 사용할 수 없습니다. 첫 메뉴는 역할별 첫 화면이고, `케이스`는 모든 역할이 같이 쓰는 작업 공간(영상 · 검토 · 이력 · 리포트)입니다. 화면 시안은 `personal/han/design/ia-redesign.html`에 있습니다. 검토 상태·메모·이력은 Firestore에 저장됩니다. 케이스는 `cases`, 메모와 이력은 그 아래 `memos`, `history`, 화면 표시 이름은 `profiles`를 사용합니다.
 
 ## LLM 참고 의견 설정
 AI 분할 결과에 대한 참고 코멘트는 Google AI Studio API를 사용합니다. AI Studio에서 키를 발급받아 `secrets.toml`의 `[gemini]`에 **따옴표로 감싸** 넣습니다.
@@ -78,7 +79,7 @@ api_key = "발급받은 키"
 model = "gemini-3.5-flash-lite"
 ```
 
-MRI 뷰어의 **AI Cardiac Segmentation**에서 AI 분석을 실행하면 아래에 **LLM 참고 코멘트**가 나옵니다. 담당 검토자가 버튼을 누르면 비교 수치와 코멘트를 저장하고, 저장된 코멘트가 있으면 다시 호출하지 않고 보여줍니다.
+케이스 작업 공간의 **AI 분할** 탭에서 AI 분석을 실행하면 아래에 **LLM 참고 코멘트**가 나옵니다. 담당 검토자가 버튼을 누르면 비교 수치와 코멘트를 저장하고, 저장된 코멘트가 있으면 다시 호출하지 않고 보여줍니다.
 
 - 전문가 윤곽이 있는 부위: AI와 전문가 윤곽의 차이를 설명
 - 전문가 윤곽이 없는 부위: AI 결과의 위치와 모양만 설명 (일치도는 '비교 기준 없음')
