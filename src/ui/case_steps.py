@@ -22,12 +22,13 @@ from src.backend.worklist import masked_names
 from src.review import review_page
 from src.review.review_memo import describe_processing
 from src.ui import help_content, ui_kit
+from src.ui.review_data import DICE_NAMES
 from src.ui.components import case_events, case_ui
 
 STEP_KEY = case_events.STEP_KEY
 PICK_KEY = case_events.PICK_KEY
 CTX_KEY = case_events.CTX_KEY          # {"case", "slice", "phase", "algorithm"}
-CHECKED_KEY = "llm_checked"   # LLM 참고 모음에서 '확인함' 표시한 항목 (이 접속 동안만)
+CHECKED_KEY = case_events.CHECKED_KEY
 REVISION_OPEN_KEY = case_events.REVISION_OPEN_KEY
 UI_CTX_KEY = "case_ui_ctx"    # 컴포넌트 이벤트를 처리할 때 쓰는 값 (역할, 케이스 목록 ...)
 
@@ -57,23 +58,31 @@ _CSS = """
 .st-key-viewer_tabs [data-baseweb="tab-panel"] { padding-top: 26px; }
 /* 판정 이유 입력 줄 */
 .st-key-revision_box button { background: transparent; border: 0; color: #ff999c; font-weight: 700; }
-/* 관리 담당자 기록: 진행 흐름 */
-.flow { display: flex; align-items: flex-start; margin: 8px 0 4px; }
-.flow .node { display: flex; flex-direction: column; align-items: center; min-width: 76px; text-align: center; }
-.flow .node i { width: 12px; height: 12px; border-radius: 50%; background: #ff999c; }
-.flow .node.wait i { background: transparent; border: 2px solid rgba(237,235,232,.42); }
-.flow .node b { font-size: 13px; margin-top: 6px; } .flow .node.wait b { opacity: .45; font-weight: 500; }
-.flow .node small { font-size: 11px; opacity: .45; }
-.flow .gap { flex: 1; position: relative; height: 12px; margin: 0 -22px; }
-.flow .gap::before { content: ""; position: absolute; left: 22px; right: 22px; top: 5px; height: 2px; background: rgba(255,153,156,.45); }
-.flow .gap.slow::before { background: #ff5a5f; }
-.flow .gap.wait::before { background: repeating-linear-gradient(90deg, rgba(237,235,232,.42) 0 4px, transparent 4px 8px); }
-.flow .gap span { position: absolute; left: 0; right: 0; top: -16px; text-align: center; font-size: 11px; opacity: .62; }
-.flow .gap.slow span { color: #ff5a5f; opacity: 1; font-weight: 600; }
-.flag { padding: 8px 0 8px 12px; border-left: 2px solid hsl(358 58% 40%); margin-bottom: 8px; font-size: 14px; }
-.flag span { opacity: .62; font-size: 13px; margin-left: 10px; }
 </style>
 """
+
+# 3단계 세 칸 (시안 .rv3: 230px, 가운데, 340px, 칸 사이 44px). 칸 안은 컴포넌트가 그린다
+_CSS3 = """
+<style>
+.st-key-rv3 { gap: 44px !important; align-items: flex-start; }
+/* 시안 .rv3는 본문 좌우 여백 40px 바깥까지 쓴다 (1320px) */
+.st-key-rv3 { justify-content: flex-start !important; margin: 0 -40px; width: calc(100% + 80px) !important; max-width: none !important; }
+.st-key-rv3 > div { min-width: 0; }
+.st-key-rv3 > div:nth-child(1) { flex: 0 0 230px !important; width: 230px !important; }
+.st-key-rv3 > div:nth-child(2) { flex: 1 1 0 !important; width: auto !important; }
+/* 보완 영상 올리는 칸은 시안의 점선 칸처럼 */
+.st-key-rv3 [data-testid="stExpander"] { border: 1px dashed rgba(255,255,255,.2); border-radius: 10px; background: transparent; margin-top: 8px; }
+.st-key-rv3 [data-testid="stFileUploaderDropzone"] { background: transparent; }
+.st-key-rv3 > div:nth-child(3) { flex: 0 0 340px !important; width: 340px !important; }
+</style>
+"""
+
+
+def show_msg() -> None:
+    """저장·삭제 같은 결과는 시안처럼 작은 알림(toast)으로 잠깐 보여 준다."""
+    msg = st.session_state.pop("review_msg", None)
+    if msg:
+        st.toast(msg[1], icon=None if msg[0] == "success" else ":material/error:")
 
 
 # ── 상태 ────────────────────────────────────────────
@@ -235,14 +244,19 @@ def memo_items(memos: list[dict], *, positions: dict, names: dict[str, str], uid
             if p.get("algorithm") not in (None, "original"):
                 where += f", {describe_processing(m).split(' · ')[0]}"
         ai = m.get("ai")
+        text = m.get("text", "")
+        if ai and text.startswith("[AI "):  # 저장된 글의 "[AI 승인] " 머리말은 판정 표시로 따로 보인다
+            text = text.split("] ", 1)[-1]
         items.append({
-            "id": m.get("memo_id", ""), "text": m.get("text", ""), "edited": bool(m.get("edits")),
+            "id": m.get("memo_id", ""), "text": text, "edited": bool(m.get("edits")),
             "by": masked.get(m.get("by"), "검토 담당자") if role == access.GUEST
             else names.get(m.get("by"), (m.get("by") or "")[:8]),
             "at": _when(m.get("at")), "where": where,
             "own": bool(can_edit and uid and m.get("by") == uid),
             "ai": {"label": review_page.AI_VERDICTS.get(ai.get("verdict"), ""),
-                   "color": VERDICT_COLORS.get(ai.get("verdict"), "#ff999c")} if ai else None,
+                   "color": VERDICT_COLORS.get(ai.get("verdict"), "#ff999c"),
+                   "dice": ", ".join(f"{DICE_NAMES.get(k, k)} Dice {v:.2f}" for k, v in (ai.get("metrics") or {}).items())}
+            if ai else None,
         })
     return items
 
@@ -279,7 +293,7 @@ def render_memo_strip(case_id: str, *, store, user, role: str, positions: dict, 
     if role == users.REGISTRAR and case.get("status") != "completed":
         return  # 등록 담당자는 검토 완료 케이스의 메모만 본다
     write = role == users.REVIEWER and review_page._can_write(case, user.uid, role)
-    review_page._show_msg()
+    show_msg()
     _mount("memos", {
         "title": "메모", "note": "" if write else "(읽기 전용)", "writable": write, "quick": QUICK,
         "placeholder": "보면서 소견을 적고 Enter", "saveLabel": "저장하기",
@@ -298,157 +312,115 @@ def decide_buttons(case_id: str, case: dict, memos: list[dict], user, role: str)
             "hint": "" if memos else "메모를 하나 이상 남긴 뒤 검토를 끝냅니다."}
 
 
-def _span(minutes: float) -> str:
-    m = int(minutes)
-    return f"{round(m / 1440)}일" if m >= 1440 else (f"{m // 60}시간" + (f" {m % 60}분" if m % 60 else "") if m >= 60 else f"{m}분")
+def _data_url(image) -> str | None:
+    """영상 한 장(numpy)을 화면에 바로 쓸 수 있는 JPEG 주소로."""
+    import base64
+    import io
 
+    import numpy as np
+    from PIL import Image
 
-def _admin_record(case: dict, history: list[dict], memos: list[dict]) -> None:
-    """관리 담당자 '기록': 진행 흐름(단계마다 시각, 사이 걸린 시간, 가장 오래 걸린 구간 강조)과 확인할 점."""
-    from datetime import datetime
-
-    from src.backend import case_timeline
-
-    steps = sorted((h for h in history if h.get("action") not in ("publish", "unpublish")),
-                   key=lambda h: h.get("at") or "")
-    rows = list(reversed(case_timeline.timeline(steps, {}, mask=False)))  # 오래된 것부터
-    nodes = []
-    for h, row in zip(steps, rows):
-        try:
-            nodes.append((row["action_label"], row["at"][5:], datetime.fromisoformat(h.get("at"))))
-        except (TypeError, ValueError):
-            continue
-    nxt = {"received": "배정", "assigned": "검토 시작", "in_review": "검토 완료", "revision": "재제출"}.get(case.get("status"))
-    gaps = [(b[2] - a[2]).total_seconds() / 60 for a, b in zip(nodes, nodes[1:])]
-    slow = gaps.index(max(gaps)) if len(gaps) > 1 else -1
-    html_parts = []
-    for k, (label, when, _) in enumerate(nodes):
-        if k:
-            html_parts.append(f'<div class="gap {"slow" if k - 1 == slow else ""}"><span>{_span(gaps[k - 1])}</span></div>')
-        html_parts.append(f'<div class="node"><i></i><b>{html.escape(label)}</b><small>{when}</small></div>')
-    if nxt:
-        if nodes:
-            html_parts.append('<div class="gap wait"><span>진행 중</span></div>')
-        html_parts.append(f'<div class="node wait"><i></i><b>{nxt}</b><small>대기</small></div>')
-    st.markdown('<div class="work-title">진행 흐름</div><div class="flow">' + "".join(html_parts) + "</div>",
-                unsafe_allow_html=True)
-    flags = []
-    request = case_timeline.latest_revision_request(history)
-    if request:
-        flags.append(("재검토 요청이 있었습니다", request.get("reason", "")))
-    if case.get("status") in ("in_review", "completed") and not memos:
-        flags.append(("검토 메모가 없습니다", ""))
-    st.markdown('<div class="work-title">확인할 점</div>', unsafe_allow_html=True)
-    if flags:
-        st.markdown("".join(f'<div class="flag"><b>{html.escape(t)}</b><span>{html.escape(d)}</span></div>'
-                            for t, d in flags), unsafe_allow_html=True)
-    else:
-        st.caption("눈에 띄는 문제가 없습니다.")
-
-
-def _llm_digest(case_id: str, uid: str | None, role: str) -> None:
-    """LLM 참고 모음: 받은 LLM 설명의 '확인해 볼 것'을 모아 체크 (종합은 LLM이 아니라 앱이 한다)."""
     try:
-        from src.ui.llm_tab_view import case_check_points
-    except ImportError:
-        return
-    points = case_check_points(uid, case_id) if uid else []
-    st.markdown('<div class="work-title">LLM 참고 모음</div>', unsafe_allow_html=True)
-    if not points:
-        st.caption("받은 LLM 설명이 없습니다. 2단계의 영상, AI 분할, 성능 검증 탭에서 받을 수 있습니다.")
-        return
-    checked = st.session_state.setdefault(CHECKED_KEY, {})
-    done = 0
-    for i, p in enumerate(points):
-        key = f"{case_id}|{p['text']}"
-        value = st.checkbox(f"{p['text']}  ({p['kind']}, {p['where']})", value=checked.get(key, False),
-                            key=f"llm_pt_{i}_{ui_kit.safe_key(case_id)}", disabled=role != users.REVIEWER)
-        checked[key] = value
-        done += value
-    st.caption(f"설명에서 모은 확인해 볼 것 {len(points)}개 중 {done}개 확인 (판정이 아니라 놓친 곳이 없는지 보는 표시)")
+        arr = np.asarray(image, dtype=np.float32)
+        if arr.size and arr.max() <= 1.0:
+            arr = arr * 255
+        buf = io.BytesIO()
+        Image.fromarray(np.clip(arr, 0, 255).astype(np.uint8)).convert("L").save(buf, "JPEG", quality=88)
+        return "data:image/jpeg;base64," + base64.b64encode(buf.getvalue()).decode()
+    except Exception:
+        return None
+
+
+def _ai_view(case_id: str, role: str, user) -> tuple[dict | None, dict | None]:
+    """2단계에서 마지막으로 돌린 AI 분할 결과 (판정 칸에 쓴다). 없으면 (None, None)."""
+    last = st.session_state.get("last_ai")
+    if role != users.REVIEWER or not last or last.get("case_id") != case_id:
+        return None, None
+    from src.review.review_ai import ai_result_from_comparison
+
+    ai = ai_result_from_comparison(case_id, last["frame"], last["model"], last["metrics"])
+    st.session_state[case_events.AI_RESULT_KEY] = ai  # 판정 저장 이벤트가 이 값을 쓴다
+    ctx = st.session_state.get(CTX_KEY) or {}
+    where = f"단면 {ctx['slice']}, 위상 {ctx['phase']}" if ctx.get("case") == case_id and ctx.get("slice") else "마지막으로 본 프레임"
+    return ai, {"where": where}
 
 
 def render_review_step(case_id: str, state: dict, *, store, user, role: str, positions: dict,
                        names: dict[str, str], snapshot, snapshot_caption: str, back_label: str,
-                       render_side, render_left_extra) -> None:
-    """3단계 화면. render_side(): 오른쪽 이력·리포트, render_left_extra(): 왼쪽 공개 토글·보완."""
-    left, center, right = st.columns([2.3, 5.2, 3], gap="large")
-    with left:
-        st.markdown('<div class="work-title">해당 영상</div>', unsafe_allow_html=True)
-        if snapshot is not None:
-            st.image(snapshot, use_container_width=True)
-        st.caption(snapshot_caption)
-        st.button(f"← {back_label}", key="snap_back", type="tertiary", on_click=go, args=(2,))
-        render_left_extra()
-    with right:
-        render_side()
-    with center:
-        st.markdown(f'<div class="step3-title">{STEP3_NAMES.get(role, "검토")}</div>', unsafe_allow_html=True)
-        if role == access.GUEST:
-            _render_guest_step(case_id, state, store=store, positions=positions)
-            return
-        try:
-            case = store.get_case(case_id)
-            memos = store.list_memos(case_id)
-        except Exception as error:
-            st.error(str(error))
-            return
-        review_page._load_names(user)
-        review_page._show_msg()
-        if role == users.ADMIN:
-            try:
-                _admin_record(case, store.list_history(case_id), memos)
-            except Exception as error:  # 기록을 못 읽어도 나머지는 보여 준다
-                st.caption(str(error))
-        if role in (users.REVIEWER, users.ADMIN):
-            _llm_digest(case_id, user.uid, role)
-        if role == users.REGISTRAR and case.get("status") != "completed":
-            st.caption("검토 중인 케이스의 메모는 검토가 끝나면 볼 수 있습니다. 등록 담당자는 영상 확인과 보완만 합니다.")
-        else:
-            render_memos(case_id, memos, positions=positions, names=names, uid=user.uid, role=role,
-                         can_edit=role == users.REVIEWER, title="메모" if role == users.REVIEWER else "검토 메모 (읽기 전용)",
-                         key="ui_memos_review")
-        if role == users.REVIEWER:
-            last = st.session_state.get("last_ai")
-            if last and last.get("case_id") == case_id:
-                review_page.render_ai_verdict(case_id, last["frame"], last["model"], last["metrics"], user, role)
-            else:
-                st.markdown('<div class="work-title">AI 분할 결과 판정</div>', unsafe_allow_html=True)
-                st.caption("2단계 AI 분할 탭에서 AI 분석을 실행하면 여기서 그 프레임의 결과를 판정할 수 있습니다.")
-            if st.session_state.get(REVISION_OPEN_KEY):
-                with st.container(key="revision_box"):
-                    st.text_input("재검토 요청 사유", key="review_reason",
-                                  placeholder="등록 담당자에게 보낼 사유 (예: 기저부 위상 3~6이 흐립니다)")
-                    st.button("재검토 요청 보내기", key="revision_send", type="tertiary",
-                              on_click=review_page._on_action, args=(case_id, "request_revision", user.uid, role))
-        if role in (users.ADMIN, users.REGISTRAR):
-            # 관리: 배정 · 담당자 변경 · 다시 열기 / 등록 담당자: 재제출 (상태에 맞는 것만)
-            st.markdown(f'<div class="work-title">{"관리" if role == users.ADMIN else "보완"}</div>',
-                        unsafe_allow_html=True)
-            review_page._action_buttons(case, user.uid, role, key="step3")
+                       case_states: dict, ef: str, train_dir) -> None:
+    """3단계 화면 (시안 .rv3): 왼쪽 해당 영상과 Guest 공개, 가운데 역할별 검토 내용, 오른쪽 이력과 리포트."""
+    from src.ui import review_data, viewer_tools
 
-
-def _render_guest_step(case_id: str, state: dict, *, store, positions: dict) -> None:
-    """Guest 3단계 연습: 왼쪽 공식 메모(읽기 전용, 이름은 가림), 오른쪽 내 연습 메모."""
-    if not access.can_view_case(state, None, access.GUEST):
-        st.info("검토가 끝나고 공개된 케이스만 볼 수 있습니다.")
-        return
     try:
+        case = store.get_case(case_id)
         memos = store.list_memos(case_id)
+        history = store.list_history(case_id)
     except Exception as error:
         st.error(str(error))
-        memos = []
-    memos = [m for m in memos if not m.get("ai")]  # AI 분할 결과 판정은 담당자끼리의 기록 (Guest에게는 숨김)
-    left, right = st.columns(2, gap="large")
+        return
+    if role != access.GUEST:
+        review_page._load_names(user)
+    names = {} if role == access.GUEST else st.session_state.get("review_names", names)
+    uid = user.uid
+
+    # 가운데에 보낼 메모 (Guest는 AI 판정 메모를 못 본다)
+    hide_ai = role == access.GUEST
+    can_edit = role == users.REVIEWER and case.get("assignee") == uid and case.get("status") in ("assigned", "in_review")
+    items = memo_items(memos, positions=positions, names=names, uid=uid, role=role, can_edit=can_edit, hide_ai=hide_ai)
+    llm_points = []
+    if role in (users.REVIEWER, users.ADMIN):
+        try:
+            from src.ui.llm_tab_view import case_check_points
+            llm_points = case_check_points(uid, case_id) if uid else []
+        except ImportError:
+            llm_points = []
+    ai, view = _ai_view(case_id, role, user)
+    writable = can_edit and review_page._can_write(case, uid, role)
+    practice = [{"id": f"practice_{i}", "text": m["text"], "edited": False, "by": "연습 메모", "at": _when(m["at"]),
+                 "where": None, "own": False, "ai": None, "practice": True}
+                for i, m in enumerate(reversed(st.session_state.get(case_events.PRACTICE_PREFIX + case_id, [])))]
+    if role == access.GUEST and not access.can_view_case(state, None, access.GUEST):
+        st.info("검토가 끝나고 공개된 케이스만 볼 수 있습니다.")
+        return
+    center = review_data.center_data(
+        case=case, memos_items=items, role=role, uid=uid, history=history, names=names, llm_points=llm_points,
+        checked=st.session_state.get(case_events.CHECKED_KEY, {}), case_id=case_id, memos=memos,
+        verdict=review_data.verdict_block(ai, view, writable) if role == users.REVIEWER else None,
+        revision_open=bool(st.session_state.get(REVISION_OPEN_KEY)),
+        practice_items=practice, official_items=items)
+
+    side = {"hist": review_data.history_rows(history, names, role)}
+    if role != access.GUEST:
+        hidden = role == users.REGISTRAR and case.get("status") != "completed"
+        side["report"] = ({"hidden": True} if hidden else review_data.report_data(
+            case, memos, history, ef=ef, generated_by=review_page._name(uid)))
+    if role == users.ADMIN:
+        try:
+            reviewers = [(r, review_page._name(r)) for r in review_page.list_reviewers()]
+        except Exception:
+            reviewers = []
+        side["admin"] = review_data.admin_data(
+            case, reviewers=reviewers, loads=review_data.reviewer_loads(case_states), names=names)
+
+    st.markdown(_CSS3, unsafe_allow_html=True)
+    with st.container(key="rv3", horizontal=True):
+        left, mid, right = st.container(key="rv3_l"), st.container(key="rv3_m"), st.container(key="rv3_r")
     with left:
-        render_memos(case_id, memos, positions=positions, names={}, uid=None, role=access.GUEST,
-                     can_edit=False, title="공식 메모", note="(담당자 이름은 가립니다)", key="ui_memos_official")
+        _mount("rv_left", review_data.left_data(_data_url(snapshot) if snapshot is not None else None,
+                                                 snapshot_caption, case, uid=uid, role=role, back_label=back_label),
+               "ui_rv_left", case_id=case_id)
+    with mid:
+        show_msg()
+        blocks = center["blocks"]
+        cut = next((i for i, b in enumerate(blocks) if b["t"] == "slot"), None)
+        first = blocks if cut is None else blocks[:cut]
+        _mount("rv_center", {**center, "blocks": first, "narrow": True}, "ui_rv_center", case_id=case_id)
+        if cut is not None or role == users.ADMIN:
+            # 보완 영상 올리는 칸 (파일 올리기는 Streamlit 위젯): 시안의 점선 칸 자리
+            viewer_tools.render_case_requests(case_id, case, store=store, user=user, role=role, names=names,
+                                              train_dir=train_dir, show_request=False)
+        if cut is not None and blocks[cut + 1:]:
+            _mount("rv_center", {"title": "", "blocks": blocks[cut + 1:], "narrow": True}, "ui_rv_center_b",
+                   case_id=case_id)
     with right:
-        practice = [{"memo_id": f"practice_{i}", "text": m["text"], "at": m["at"], "by": "guest"}
-                    for i, m in enumerate(st.session_state.get(case_events.PRACTICE_PREFIX + case_id, []))]
-        _mount("memos", {
-            "title": "내 연습 메모", "note": "", "writable": False, "narrow": True, "plain": True,
-            "emptyText": "아직 없습니다. 영상 분석에서 보면서 적어 보세요.",
-            "items": [{"id": m["memo_id"], "text": m["text"], "edited": False, "by": "연습 메모",
-                       "at": _when(m["at"]), "where": None, "own": False, "ai": None} for m in reversed(practice)],
-        }, "ui_memos_practice", case_id=case_id)
+        _mount("rv_side", {**side, "narrow": True}, "ui_rv_side", case_id=case_id)

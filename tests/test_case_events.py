@@ -16,7 +16,7 @@ def env(monkeypatch):
     store.apply("c1", "rev1", lambda c: Change("in_review", "rev1", memos=[
         {"memo_id": "m1", "case_id": "c1", "text": "a", "by": "rev1", "at": "2026-12-10T03:00:00+00:00", "edits": [], "processing": None}]))
     monkeypatch.setattr(review_page, "get_store", lambda: store)
-    roles = {"rev1": "reviewer", "rev2": "reviewer"}
+    roles = {"rev1": "reviewer", "rev2": "reviewer", "admin1": "admin", "reg1": "registrar"}
 
     def check(uid, *allowed):
         if roles.get(uid) not in allowed:
@@ -71,3 +71,58 @@ def test_open_case_only_from_allowed_list_and_complete_moves_next(env):
     assert state["case_pick"] == "c2" and state["case_step"] == 2
     case_events.handle(ev("3", "decide", action="complete"), ctx(), state)
     assert env.cases["c1"]["status"] == "completed" and state["case_pick"] == "c2"
+
+
+# ── 3단계 검토 화면의 동작 ───────────────────────────────
+def test_llm_check_is_kept_per_session_and_only_for_reviewer(env):
+    state = {}
+    case_events.handle(ev("1", "llm_check", key="c1|확인", on=True), ctx(), state)
+    assert state[case_events.CHECKED_KEY] == {"c1|확인": True}
+    case_events.handle(ev("2", "llm_check", key="c1|다른", on=True), ctx("admin1", "admin"), state)
+    assert "c1|다른" not in state[case_events.CHECKED_KEY]
+
+
+def test_public_toggle_only_by_assigned_reviewer(env):
+    state = {}
+    case_events.handle(ev("1", "public", on=True), ctx("rev2"), state)
+    assert env.cases["c1"].get("public") is not True and state["review_msg"][0] == "error"
+    case_events.handle(ev("2", "public", on=True), ctx("rev1"), state)
+    assert env.cases["c1"]["public"] is True
+
+
+def test_ai_verdict_saves_memo_with_dice_and_needs_reason(env):
+    ai = {"result_id": "ai_c1_f", "case_id": "c1", "frame": "f", "model": "m", "task": "segmentation",
+          "metrics": {"dice_lv_cavity": 0.9}}
+    state = {case_events.AI_RESULT_KEY: ai}
+    case_events.handle(ev("1", "ai_verdict", verdict="needs_fix", reason=""), ctx(), state)
+    assert len(env.memos) == 1 and state["review_msg"][0] == "error"
+    case_events.handle(ev("2", "ai_verdict", verdict="needs_fix", reason="경계가 안쪽"), ctx(), state)
+    assert len(env.memos) == 2 and env.memos[-1]["ai"]["verdict"] == "needs_fix"
+    # AI 결과가 다른 케이스 것이면 저장하지 않는다
+    other = {case_events.AI_RESULT_KEY: {**ai, "case_id": "c9"}}
+    case_events.handle(ev("3", "ai_verdict", verdict="approve", reason=""), ctx(), other)
+    assert len(env.memos) == 2
+
+
+def test_revision_send_needs_reason_and_closes_box(env):
+    state = {case_events.REVISION_OPEN_KEY: True}
+    case_events.handle(ev("1", "revision_send", reason=""), ctx(), state)
+    assert env.cases["c1"]["status"] == "in_review" and state[case_events.REVISION_OPEN_KEY]
+    case_events.handle(ev("2", "revision_send", reason="위상 3~6 흐림"), ctx(), state)
+    assert env.cases["c1"]["status"] == "revision" and not state[case_events.REVISION_OPEN_KEY]
+
+
+def test_admin_and_registrar_actions_are_checked_on_the_server(env):
+    state = {}
+    case_events.handle(ev("1", "admin", action="reassign", to="rev2"), ctx("rev1"), state)  # 검토 담당자는 못 한다
+    assert env.cases["c1"]["assignee"] == "rev1"
+    case_events.handle(ev("2", "admin", action="reassign", to="rev2"), ctx("admin1", "admin"), state)
+    assert env.cases["c1"]["assignee"] == "rev2"
+    assert not case_events.handle(ev("3", "admin", action="delete_everything"), ctx("admin1", "admin"), state)
+    case_events.handle(ev("4", "memo_save", text="시작"), ctx("rev2"), state)  # 첫 메모로 검토 시작
+    case_events.handle(ev("5", "revision_send", reason="x"), ctx("rev2"), state)
+    assert env.cases["c1"]["status"] == "revision"
+    case_events.handle(ev("6", "resubmit"), ctx("rev2"), state)  # 검토 담당자는 재제출을 못 한다
+    assert env.cases["c1"]["status"] == "revision"
+    case_events.handle(ev("7", "resubmit"), ctx("reg1", "registrar"), state)
+    assert env.cases["c1"]["status"] == "in_review"

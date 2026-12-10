@@ -527,24 +527,11 @@ elif page == CASE_PAGE:
         snap_caption = (f"단면 {snap_slice}, 위상 {snap_phase} / {len(snap_frames)}"
                         + (f" ({label})" if label else "") + f"\n{'원본' if snap_algo == 'Original' else snap_algo}")
 
-        def side():
-            st.markdown('<div class="work-title">이력</div>', unsafe_allow_html=True)
-            viewer_tools.render_case_history(selected_case.name, store=store, role=role, names=display_names)
-            if role != GUEST:
-                st.markdown('<div class="work-title" style="margin-top:26px">리포트</div>', unsafe_allow_html=True)
-                viewer_tools.render_case_report(selected_case.name, store=store, user=user, role=role,
-                                                show_memos=False)
-
-        def left_extra():
-            st.markdown('<div class="work-title" style="margin-top:26px">Guest 공개</div>', unsafe_allow_html=True)
-            viewer_tools.render_public_toggle(selected_case.name, case_state, store=store, user=user, role=role)
-            viewer_tools.render_case_requests(selected_case.name, case_state, store=store, user=user, role=role,
-                                              names=display_names, train_dir=TRAIN_DIR)
-
+        ef_text = f'{lv_result["ef_pct"]:.1f}%' if "error" not in lv_result else "-"
         case_steps.render_review_step(
             selected_case.name, case_state, store=store, user=user, role=role, positions=positions,
             names=display_names, snapshot=snap_image, snapshot_caption=snap_caption,
-            back_label="영상 분석에서 다시 보기", render_side=side, render_left_extra=left_extra,
+            back_label="영상 분석에서 다시 보기", case_states=case_states, ef=ef_text, train_dir=TRAIN_DIR,
         )
         try:
             memos_now = store.list_memos(selected_case.name)

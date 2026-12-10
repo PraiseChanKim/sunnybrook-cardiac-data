@@ -51,6 +51,11 @@ def enter_as_guest(page=None):
     return at
 
 
+def official_items():
+    """Guest 3단계 왼쪽 공식 메모 (가운데 칸의 cmp2 블록)."""
+    return next(b for b in MOUNTS["ui_rv_center"]["data"]["blocks"] if b["t"] == "cmp2")["left"]["items"]
+
+
 def test_guest_sees_no_cases_until_review_is_done(store):
     at = enter_as_guest()
     assert list(at.radio(key="nav_page").options) == ["둘러보기", "케이스"]
@@ -76,7 +81,7 @@ def test_guest_reads_completed_case_with_masked_names(store):
     at = enter_as_guest("케이스")
     assert [r["id"] for r in MOUNTS["ui_pick"]["data"]["rows"]] == [CASE_IDS[1]]  # 공개된 완료 케이스만
     at = open_as_guest(CASE_IDS[1], 3)  # 3단계 '연습': 공식 메모와 연습 메모
-    items = MOUNTS["ui_memos_official"]["data"]["items"]
+    items = official_items()
     assert [i["text"] for i in items] == ["윤곽 정합 양호"]
     assert items[0]["by"] == "검토 담당자 A" and not items[0]["own"]
     assert "rev1" not in str(MOUNTS)  # 실제 계정이 드러나지 않는다
@@ -109,6 +114,6 @@ def test_ai_verdict_memo_is_hidden_from_guest(store):
                         "at": "2026-12-10T04:00:00+00:00", "edits": [], "processing": None,
                         "ai": {"verdict": "reject"}})
     at = open_as_guest(case_id, 3)
-    texts = [i["text"] for i in MOUNTS["ui_memos_official"]["data"]["items"]]
+    texts = [i["text"] for i in official_items()]
     assert texts == ["공식 메모"]  # 판정 메모는 Guest에게 보이지 않는다
     assert not any("AI 거절" in t for t in texts)  # 판정 메모는 Guest에게 보이지 않는다

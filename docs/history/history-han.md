@@ -232,3 +232,4 @@
 - 이벤트는 Python(`src/ui/components/case_events.py`)에서만 처리하고 같은 id는 한 번만 처리
 - 메모 삭제를 백엔드에 추가(작성자만), 상단 바 높이와 위쪽 여백을 시안에 맞춤
 
+- 3단계 검토 화면을 역할별(검토, 관리, 등록, Guest)로 시안 배치 그대로 component로 교체: 왼쪽 해당 영상과 Guest 공개, 가운데 LLM 참고 모음, 메모, AI 분할 결과 판정, 재검토 사유, 진행 흐름, 오른쪽 이력, 관리, 리포트 (`src/ui/review_data.py`, `case_ui.js`). 판정 저장, 배정, 공개, 재제출은 Python 이벤트에서 처리

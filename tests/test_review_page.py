@@ -86,8 +86,8 @@ def first_case():
 def assign(env, cid, to="rev1"):
     """관리 담당자: 3단계 '기록'의 관리 칸에서 배정한다."""
     at = open_step(run_as(env, "admin1"), cid, 3)
-    at.selectbox(key="review_assign_to").set_value(to).run()
-    at.button(key="step3_act_assign").click().run()
+    assert MOUNTS["ui_rv_side"]["data"]["admin"]["mode"] == "assign"  # 배정 전에는 '배정하기'
+    assert send(at, "ui_rv_side", "admin", {"action": "assign", "to": to})  # 오른쪽 관리 칸
     assert not at.exception, at.exception
     return at
 
@@ -134,10 +134,9 @@ def test_admin_reassigns_case_to_another_reviewer(env):
     cid = all_cases()[0]
     at = assign(env, cid)
     # 배정된 케이스에는 '담당자 변경'이 보이고, 지금 담당자(rev1)는 고를 수 없다.
-    box = at.selectbox(key="review_assign_to")
-    assert "rev1" not in box.options
-    box.set_value("rev2").run()
-    at.button(key="step3_act_reassign").click().run()
+    admin = MOUNTS["ui_rv_side"]["data"]["admin"]
+    assert admin["mode"] == "change" and "rev1" not in [u for u, _ in admin["options"]]
+    send(at, "ui_rv_side", "admin", {"action": "reassign", "to": "rev2"})
     assert not at.exception, at.exception
     assert store().cases[cid]["assignee"] == "rev2"
     assert store().cases[cid]["status"] == "assigned"
@@ -179,7 +178,7 @@ def test_server_role_recheck_blocks_stale_role(env):
     env["server_roles"]["rev1"] = "registrar"  # 서버에서 역할이 바뀐 상황
     send(at, "ui_strip", "memo_save", {"text": "저장되면 안 됨"})
     assert store().memos == []
-    assert any("권한" in e.value for e in at.error)
+    assert any("권한" in t.value for t in at.toast)  # 결과는 작은 알림(toast)으로 보인다
 
 
 def test_assign_page_then_review_memo_edit_and_report_in_workspace(env):
@@ -202,14 +201,14 @@ def test_assign_page_then_review_memo_edit_and_report_in_workspace(env):
 
     # 3단계 검토하기: 내 메모를 고친다
     at = open_step(at, cid, 3)
-    items = MOUNTS["ui_memos_review"]["data"]["items"]
+    items = next(b for b in MOUNTS["ui_rv_center"]["data"]["blocks"] if b["t"] == "memos")["items"]
     assert items[0]["own"] and items[0]["by"]  # 내 메모만 수정, 삭제 가능
-    send(at, "ui_memos_review", "memo_edit", {"memo_id": memo["memo_id"], "text": "윤곽 정합 확인"})
+    send(at, "ui_rv_center", "memo_edit", {"memo_id": memo["memo_id"], "text": "윤곽 정합 확인"})
     assert store().memos[-1]["text"] == "윤곽 정합 확인"
-    send(at, "ui_memos_review", "memo_delete", {"memo_id": memo["memo_id"]})
+    send(at, "ui_rv_center", "memo_delete", {"memo_id": memo["memo_id"]})
     assert store().memos == []
-    assert [m.label for m in at.metric][-2:] == ["메모", "검토 소요"]
-    assert any(d.proto.label == "리포트 내려받기 (.md)" for d in at.get("download_button"))
+    report = MOUNTS["ui_rv_side"]["data"]["report"]  # 오른쪽 리포트 (내려받기는 화면이 이 글로 만든다)
+    assert [n[1] for n in report["nums"]] == ["메모", "EF", "검토 소요"] and report["md"]
 
 
 def test_revision_and_registrar_resubmit_in_viewer(env):
@@ -220,15 +219,16 @@ def test_revision_and_registrar_resubmit_in_viewer(env):
     write_memo(at, "영상 흐림")
     at = open_step(at, cid, 3)
     send(at, "ui_pager", "decide", {"action": "revision_toggle"})
-    at.text_input(key="review_reason").set_value("재촬영 필요").run()
-    at.button(key="revision_send").click().run()
+    assert MOUNTS["ui_rv_center"]["data"]["blocks"][-1] == {"t": "reason", "open": True}
+    send(at, "ui_rv_center", "revision_send", {"reason": "재촬영 필요"})
     assert store().cases[cid]["status"] == "revision"
 
     # 등록 담당자: 3단계 '보완'에서 사유를 보고 재제출
     at = open_step(run_as(env, "reg1"), cid, 3)
-    assert any("재촬영 필요" in w.value for w in at.warning)
+    notice = next(b for b in MOUNTS["ui_rv_center"]["data"]["blocks"] if b.get("cls") == "rev")
+    assert "재촬영 필요" in str(notice)
     assert "영상 추가" in [b.label for b in at.button]
-    at.button(key="step3_act_resubmit").click().run()
+    send(at, "ui_rv_center", "resubmit")
     assert store().cases[cid]["status"] == "in_review"
     assert [h["action"] for h in store().history] == [
         "assign", "start", "request_revision", "resubmit"]

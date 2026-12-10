@@ -241,10 +241,11 @@ def render_public_toggle(case_id: str, state: dict | None, *, store, user, role:
 
 
 def render_case_requests(case_id: str, state: dict | None, *, store, user, role: str,
-                         names: dict[str, str], train_dir) -> None:
+                         names: dict[str, str], train_dir, show_request: bool = True) -> None:
     """검토 탭 아래: 재검토 요청 사유(있으면)와 보완 영상 추가(등록·관리 담당자)."""
     state = state or {"case_id": case_id, "status": "received", "assignee": None}
-    if state.get("status") == REVISION and role != access.GUEST:
+    # [han 수정 2026-12-10] show_request=False이면 요청 사유는 3단계 화면(컴포넌트)이 이미 보여 준다
+    if show_request and state.get("status") == REVISION and role != access.GUEST:
         history = _history(store, case_id)
         request = case_timeline.latest_revision_request(history or [])
         if request:

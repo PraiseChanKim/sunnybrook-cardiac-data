@@ -19,7 +19,7 @@ export default function (component) {
   if (!root) { root = document.createElement("div"); root.className = "cu"; host.appendChild(root); }
   root.classList.toggle("narrow", !!data.narrow);
 
-  const view = { steps, head, pick, memos, pager }[data.kind];
+  const view = { steps, head, pick, memos, pager, rv_left, rv_center, rv_side }[data.kind];
   if (view) view(root, data, ui, emit);
   return () => {};
 }
@@ -66,18 +66,46 @@ function pick(root, d, ui, emit) {
   root.querySelector("#q").oninput = (e) => { ui.query = e.target.value; draw(); };
 }
 
-function memos(root, d, ui, emit) {
-  const own = (m) => m.own;
-  const list = d.items.map((m) => `<div class="mrow" data-id="${esc(m.id)}">
-      <div class="mt">${m.ai ? `<span class="v-badge" style="color:${esc(m.ai.color)}">AI ${esc(m.ai.label)}</span>` : ""}${esc(m.text)}${m.edited ? " <small>(수정됨)</small>" : ""}</div>
-      <div class="mm by">commented by <b>${esc(m.by)}</b> at ${esc(m.at)}</div>
+// 메모 목록 (2단계 아래 메모 칸, 3단계 가운데 공통)
+function mlistHtml(items, emptyText) {
+  return `<div class="mlist">` + (items.map((m) => `<div class="mrow" data-id="${esc(m.id)}">
+      <div class="mt">${m.ai ? `<span class="v-badge" style="color:${esc(m.ai.color)}">AI ${esc(m.ai.label)}</span>` : ""}${esc(m.text)}${m.edited ? " <small>(수정됨)</small>" : ""}${m.ai && m.ai.dice ? `<small class="v-dice">${esc(m.ai.dice)}</small>` : ""}</div>
+      <div class="mm by">${m.practice ? "연습 메모" : `commented by <b>${esc(m.by)}</b>`} at ${esc(m.at)}</div>
       <div class="mm">${m.where ? `<button class="where" title="이 메모를 쓸 때의 화면으로">${esc(m.where)} ↗</button>` : ""}</div>
-      <div class="mm act">${own(m) ? '<button class="ed">수정</button><button class="del">삭제</button>' : ""}</div></div>`).join("")
-    || `<div class="sub" style="font-size:13px;padding:10px 0">${esc(d.emptyText || "아직 메모가 없습니다.")}</div>`;
+      <div class="mm act">${m.own ? '<button class="ed">수정</button><button class="del">삭제</button>' : ""}</div></div>`).join("")
+    || `<div class="sub" style="font-size:13px;padding:10px 0">${esc(emptyText || "아직 메모가 없습니다.")}</div>`) + `</div>`;
+}
+
+function bindRows(scope, items, emit, rerender, editType = "memo_edit", delType = "memo_delete") {
+  scope.querySelectorAll(".mrow").forEach((row) => {
+    const id = row.dataset.id, m = items.find((x) => x.id === id);
+    if (!m) return;
+    const where = row.querySelector(".where");
+    if (where) where.onclick = () => emit("memo_jump", { memo_id: id });
+    const ed = row.querySelector(".ed"), del = row.querySelector(".del");
+    if (ed) ed.onclick = () => {
+      const mt = row.querySelector(".mt");
+      mt.innerHTML = `<input class="uline" value="${esc(m.text)}">`;
+      const inp = mt.querySelector("input"); inp.focus(); inp.select();
+      inp.onkeydown = (e) => {
+        if (e.key === "Enter" && !e.isComposing) { const v = inp.value.trim(); if (v && v !== m.text) emit(editType, { memo_id: id, text: v }); else rerender(); }
+        if (e.key === "Escape") rerender();
+      };
+    };
+    if (del) del.onclick = () => {
+      const act = row.querySelector(".mm.act");
+      act.innerHTML = `<span>이 메모를 지울까요?</span><button class="del">지우기</button><button class="ed">취소</button>`;
+      act.querySelector(".del").onclick = () => emit(delType, { memo_id: id });
+      act.querySelector(".ed").onclick = rerender;
+    };
+  });
+}
+
+function memos(root, d, ui, emit) {
   root.innerHTML = `<div class="memo-strip ${d.plain ? "plain" : ""}"><div class="ms-head"><span class="work-title">${esc(d.title)}${d.items.length ? " " + d.items.length + "개" : ""}${d.note ? " " + esc(d.note) : ""}</span></div>`
     + (d.writable ? `<div class="quick">${d.quick.map((t) => `<button>+ ${esc(t)}</button>`).join("")}</div>
        <div class="ms-in"><input class="uline" id="in" placeholder="${esc(d.placeholder)}" value="${esc(ui.draft)}"><button class="text-btn" id="save">${esc(d.saveLabel)}</button></div>` : "")
-    + `<div class="mlist">${list}</div></div>`;
+    + mlistHtml(d.items, d.emptyText) + `</div>`;
   const input = root.querySelector("#in");
   if (input) {
     input.oninput = () => (ui.draft = input.value);
@@ -89,27 +117,104 @@ function memos(root, d, ui, emit) {
     root.querySelector("#save").onclick = save;
     input.onkeydown = (e) => { if (e.key === "Enter" && !e.isComposing) save(); };
   }
-  root.querySelectorAll(".mrow").forEach((row) => {
-    const id = row.dataset.id, m = d.items.find((x) => x.id === id);
-    const where = row.querySelector(".where");
-    if (where) where.onclick = () => emit("memo_jump", { memo_id: id });
-    const ed = row.querySelector(".ed"), del = row.querySelector(".del");
-    if (ed) ed.onclick = () => {
-      const mt = row.querySelector(".mt");
-      mt.innerHTML = `<input class="uline" value="${esc(m.text)}">`;
-      const inp = mt.querySelector("input"); inp.focus(); inp.select();
-      inp.onkeydown = (e) => {
-        if (e.key === "Enter" && !e.isComposing) { const v = inp.value.trim(); if (v && v !== m.text) emit("memo_edit", { memo_id: id, text: v }); else memos(root, d, ui, emit); }
-        if (e.key === "Escape") memos(root, d, ui, emit);
-      };
-    };
-    if (del) del.onclick = () => {
-      const act = row.querySelector(".mm.act");
-      act.innerHTML = `<span>이 메모를 지울까요?</span><button class="del">지우기</button><button class="ed">취소</button>`;
-      act.querySelector(".del").onclick = () => emit("memo_delete", { memo_id: id });
-      act.querySelector(".ed").onclick = () => memos(root, d, ui, emit);
-    };
-  });
+  bindRows(root, d.items, emit, () => memos(root, d, ui, emit));
+}
+
+// ── 3단계: 왼쪽(해당 영상, Guest 공개), 가운데, 오른쪽(이력, 리포트) ──
+function rv_left(root, d, ui, emit) {
+  const p = d.pub;
+  const pub = !p ? "" : `<div class="pub"><div class="work-title">Guest 공개</div>` + (p.can
+    ? `<label class="switch"><input type="checkbox" id="pubToggle" ${p.on ? "checked" : ""}><i></i><b>${p.on ? "공개" : "비공개"}</b></label>
+       <div class="pub-note">${esc(p.note)}<br>${esc(p.note2)}</div>`
+    : `<div class="pub-state">${p.on ? "공개" : "비공개"}</div><div class="pub-note">${esc(p.note)}</div>`) + `</div>`;
+  root.innerHTML = `<aside class="snap"><div class="work-title">해당 영상</div>${d.img ? `<img src="${esc(d.img)}" alt="마지막으로 본 프레임">` : ""}
+    <div class="cap">${esc(d.cap)}<small>${esc(d.proc)}</small></div><button class="text-btn" id="back">${esc(d.back)}</button>${pub}</aside>`;
+  root.querySelector("#back").onclick = () => emit("step", { step: 2 });
+  const t = root.querySelector("#pubToggle");
+  if (t) t.onchange = () => emit("public", { on: t.checked });
+}
+
+const gapStyle = (b) => (b.gap ? ` style="margin-top:${b.gap}px"` : "");
+function noticeHtml(b) {
+  return `<div class="notice ${b.cls || ""}">${b.small ? `<small>${esc(b.small)}</small>` : ""}${(b.parts || []).map(([k, t]) => (k === "link" ? `<a class="lnk">${esc(t)}</a>` : esc(t))).join("")}</div>`;
+}
+
+function rv_center(root, d, ui, emit) {
+  const html = d.blocks.map((b, i) => {
+    switch (b.t) {
+      case "notice": return noticeHtml(b);
+      case "wt": return `<div class="work-title"${gapStyle(b)}>${esc(b.text)}</div>`;
+      case "memos": return mlistHtml(b.items);
+      case "synth":
+        if (b.empty) return `<div class="synth"${gapStyle(b)}><div class="work-title">LLM 참고 모음</div><div class="sub" style="font-size:13px">받은 LLM 설명이 없습니다. 2단계의 영상, AI 분할, 성능 검증 탭에서 받을 수 있습니다.</div></div>`;
+        return `<div class="synth"${gapStyle(b)}><div class="work-title">LLM 참고 모음<span class="cnt">${esc(b.count)}</span></div>`
+          + b.items.map((it, k) => `<div class="sp-row ${it.checked ? "done" : ""}"><label class="chk"><input type="checkbox" data-pt="${k}" ${it.checked ? "checked" : ""} ${b.readOnly ? "disabled" : ""}> ${esc(it.text)}</label><span class="src">${esc(it.src)}</span></div>`).join("")
+          + (b.raw.length ? `<details class="raw"><summary>받은 설명 원문 보기</summary>${b.raw.map((r) => `<div class="raw-one"><b>${esc(r.kind)}</b> <small>${esc(r.where)}</small><div>${esc(r.summary)}</div></div>`).join("")}</details>` : "") + `</div>`;
+      case "verdict":
+        if (b.locked) return "";
+        if (b.empty) return `<div class="verdict"><div class="work-title">AI 분할 결과 판정</div><div class="v-ctx" style="margin:0">2단계 AI 분할 탭에서 AI 분석을 실행하면 여기서 그 프레임의 결과를 판정할 수 있습니다.</div></div>`;
+        return `<div class="verdict"><div class="work-title">AI 분할 결과 판정</div><div class="v-ctx">${esc(b.ctx)}</div>
+          <div class="v-opts">${b.options.map(([k, l]) => `<label class="v-opt ${ui.verdict === k ? "on" : ""}" data-v="${esc(k)}"><i></i>${esc(l)}</label>`).join("")}</div>
+          <div class="v-in"><input class="uline" id="vReason" placeholder="이유 (수정 필요, 거절은 꼭 적어 주세요)" value="${esc(ui.vreason || "")}"><button class="text-btn" id="vSave">판정 저장</button></div></div>`;
+      case "reason": return `<div class="reason-box ${b.open ? "open" : ""}" id="reasonBox"><textarea class="memo-in" id="reasonIn" placeholder="등록 담당자에게 보낼 사유 (예: 기저부 위상 3~6이 흐립니다)">${esc(ui.reason || "")}</textarea><div class="acts"><button id="aRevSend">재검토 요청 보내기</button></div></div>`;
+      case "flow": return `<div class="flow">` + b.parts.map((p) => p.gap !== undefined
+        ? `<div class="gap ${p.cls}"><span>${esc(p.gap)}</span></div>`
+        : `<div class="node ${p.done ? "done" : ""}"><i></i><b>${esc(p.node)}</b><small>${esc(p.when)}</small></div>`).join("") + `</div>`;
+      case "flags": return b.items.length ? b.items.map((f) => `<div class="flag"><b>${esc(f.title)}</b><span>${esc(f.text)}</span></div>`).join("")
+        : `<div class="sub" style="font-size:13px;padding:8px 0">눈에 띄는 문제가 없습니다.</div>`;
+      case "acts": return `<div class="acts">${b.buttons.map((x) => `<button data-act="${esc(x.id)}" class="${x.minor ? "minor" : ""}">${esc(x.label)}</button>`).join("")}</div>`;
+      case "cmp2": return `<div class="cmp2"><div><div class="work-title">${esc(b.left.title)}</div>${mlistHtml(b.left.items)}</div>
+        <div><div class="work-title">${esc(b.right.title)}</div>${b.right.items.length ? mlistHtml(b.right.items) : `<div class="sub" style="font-size:13px;padding:10px 0">${esc(b.right.empty)}<a class="lnk">${esc(b.right.link)}</a>${esc(b.right.after)}</div>`}</div></div>`;
+      default: return "";
+    }
+  }).join("");
+  root.innerHTML = `<div class="work"><div class="work-title wt3">${esc(d.title)}</div><div class="pane-in">${html}</div></div>`;
+  const redraw = () => rv_center(root, d, ui, emit);
+  root.querySelectorAll(".lnk").forEach((a) => (a.onclick = () => emit("step", { step: 2 })));
+  d.blocks.forEach((b) => { if (b.t === "memos") bindRows(root, b.items, emit, redraw); if (b.t === "cmp2") bindRows(root, b.left.items.concat(b.right.items), emit, redraw); });
+  const synth = d.blocks.find((x) => x.t === "synth" && x.items);
+  root.querySelectorAll("[data-pt]").forEach((cb) => (cb.onchange = () => emit("llm_check", { key: synth.items[+cb.dataset.pt].key, on: cb.checked })));
+  root.querySelectorAll(".v-opt").forEach((o) => (o.onclick = () => { ui.verdict = o.dataset.v; root.querySelectorAll(".v-opt").forEach((x) => x.classList.toggle("on", x === o)); }));
+  const vr = root.querySelector("#vReason"); if (vr) vr.oninput = () => (ui.vreason = vr.value);
+  const vs = root.querySelector("#vSave");
+  if (vs) vs.onclick = () => { const verdict = ui.verdict, reason = vr.value.trim(); ui.verdict = null; ui.vreason = ""; emit("ai_verdict", { verdict, reason }); };
+  const ri = root.querySelector("#reasonIn"); if (ri) ri.oninput = () => (ui.reason = ri.value);
+  const rs = root.querySelector("#aRevSend"); if (rs) rs.onclick = () => { const reason = ri.value.trim(); ui.reason = ""; emit("revision_send", { reason }); };
+  root.querySelectorAll("[data-act]").forEach((b) => (b.onclick = () => emit(b.dataset.act, {})));
+}
+
+function rv_side(root, d, ui, emit) {
+  const dl = d.report ? `<div class="acts" style="justify-content:flex-start"><button id="dl">리포트 내려받기 (.md)</button></div>` : "";
+  const rep = d.report ? `<div class="work-title" style="margin-top:${d.admin ? 34 : 30}px">리포트</div>` + (d.report.hidden ? `<div class="notice">요약 리포트는 검토가 끝나면 볼 수 있습니다.</div>`
+    : `<div class="rep-nums">${d.report.nums.map(([v, l]) => `<div><b>${esc(v)}</b>${esc(l)}</div>`).join("")}</div>`
+      + (d.report.vsum ? `<div class="v-sum"><b>AI 분할 결과 판정</b>${d.report.vsum.split("|").map(esc).join("<br>")}</div>` : "") + dl) : "";
+  let top = "";
+  const a = d.admin;
+  if (a) {
+    const opts = (a.options || []).map(([u, n]) => `<option value="${esc(u)}">${esc(n)}</option>`).join("");
+    const now = a.now ? `<div class="who-now">${esc(a.label || "지금 담당")}<b>${esc(a.now.who)}</b><small>${esc(a.note || a.now.load)}</small></div>` : "";
+    let act = "";
+    if (a.mode === "assign") act = `<div class="act-line"><select class="text-select" id="admWho">${opts}</select><span class="sub">에게</span><button class="text-btn" id="admGo">배정하기</button></div><div class="load" id="admLoad"></div>`;
+    else if (a.mode === "change") act = `${now}<div class="act-line"><select class="text-select" id="admWho">${opts}</select><span class="sub">로</span><button class="text-btn" id="admGo">변경하기</button></div><div class="load" id="admLoad"></div>`;
+    else if (a.mode === "reopen") act = `${now}<div class="act-line"><button class="text-btn" id="admOpen">다시 열기…</button></div>
+      <div class="reason-box ${ui.reopen ? "open" : ""}" id="admReason"><textarea class="memo-in" id="admReasonIn" placeholder="다시 여는 사유 (검토 담당자에게 보입니다)"></textarea><div class="act-line"><button class="text-btn" id="admReopen">다시 열기</button></div></div>`;
+    else act = now;
+    top = `<div class="work-title">관리</div>${act}`;
+  } else {
+    top = `<div class="work-title">이력</div>` + d.hist.map((r) => `<div class="hist"><span class="t">${esc(r.t)}</span><b>${esc(r.label)}</b><span>${esc(r.text)}</span>${r.reason ? `<div class="r">사유: ${esc(r.reason)}</div>` : ""}</div>`).join("")
+      || `<div class="sub" style="font-size:13px;padding:8px 0">아직 상태 변경 기록이 없습니다.</div>`;
+  }
+  root.innerHTML = `<div class="side"><div class="pane-in">${top}${rep}</div></div>`;
+  const $ = (id) => root.querySelector("#" + id);
+  const showLoad = () => { if ($("admLoad")) $("admLoad").textContent = (a.loads || {})[$("admWho").value] || ""; };
+  if ($("admWho")) { $("admWho").onchange = showLoad; showLoad(); }
+  if ($("admGo")) $("admGo").onclick = () => emit("admin", { action: a.mode === "assign" ? "assign" : "reassign", to: $("admWho").value });
+  if ($("admOpen")) $("admOpen").onclick = () => { ui.reopen = !ui.reopen; $("admReason").classList.toggle("open"); };
+  if ($("admReopen")) $("admReopen").onclick = () => { const reason = $("admReasonIn").value.trim(); if (!reason) return $("admReasonIn").focus(); ui.reopen = false; emit("admin", { action: "reopen", reason }); };
+  if ($("dl")) $("dl").onclick = () => {
+    const url = URL.createObjectURL(new Blob([d.report.md], { type: "text/markdown" }));
+    const link = document.createElement("a"); link.href = url; link.download = d.report.file; link.click(); URL.revokeObjectURL(url);
+  };
 }
 
 function pager(root, d, ui, emit) {

@@ -15,6 +15,7 @@ from src.backend import access, users
 from src.backend.review_store import Change, ReviewStoreError
 from src.review import review_page
 from src.review.review_memo import MemoError, check_delete_memo, edit_memo
+from src.review.review_ai import save_ai_review
 from src.review.review_quick import quick_save
 from src.review.review_status import TransitionError, apply_action
 
@@ -23,6 +24,8 @@ PICK_KEY = "case_pick"
 CTX_KEY = "view_ctx"          # {"case", "slice", "phase", "algorithm"}
 REVISION_OPEN_KEY = "revision_open"
 SEEN_KEY = "case_ui_seen"
+CHECKED_KEY = "llm_checked"   # LLM 참고 모음에서 '확인함'으로 표시한 항목 (이 접속 동안만)
+AI_RESULT_KEY = "review_ai_result"
 PRACTICE_PREFIX = "practice_memos_"
 NAV_KEY = "nav_page"
 EXPLORE_PAGE = "둘러보기"
@@ -149,6 +152,55 @@ def decide(state, case_id: str, action: str, uid: str, role: str, next_case: str
         say(state, "error", str(error))
 
 
+# ── 3단계: 검토 화면의 동작 ───────────────────────────
+def set_llm_checked(state, key: str, on: bool) -> None:
+    checked = dict(_get(state, CHECKED_KEY, {}))
+    checked[key] = bool(on)
+    state[CHECKED_KEY] = checked
+
+
+def set_public(state, case_id: str, uid: str, role: str, on: bool) -> None:
+    try:
+        review_page.get_store().set_public(case_id, uid, role, bool(on))
+        say(state, "success", "Guest에게 공개했습니다." if on else "Guest 공개를 해제했습니다.")
+    except (users.PermissionDenied, ReviewStoreError, ValueError) as error:
+        say(state, "error", str(error))
+
+
+def run_action(state, case_id: str, action: str, uid: str, role: str, *, assignee=None, reason="") -> bool:
+    """상태를 바꾸는 동작 하나 (배정, 담당자 변경, 다시 열기, 재검토 요청, 재제출). 권한은 여기서 확인한다."""
+    def change(case):
+        r = apply_action(case, action, uid, role, assignee=assignee, reason=reason)
+        return Change(r.new_status, r.assignee, history=[r.history_entry])
+
+    try:
+        review_page.check_role(uid, *review_page.ACTION_ROLES[action])
+        review_page.get_store().apply(case_id, uid, change)
+        say(state, "success", f"{review_page.ACTION_LABELS[action]} 완료")
+        return True
+    except (TransitionError, review_page.AccessDenied, ReviewStoreError) as error:
+        say(state, "error", str(error))
+        return False
+
+
+def save_ai_verdict(state, case_id: str, uid: str, role: str, verdict: str, comment: str) -> None:
+    ai = _get(state, AI_RESULT_KEY)
+    try:
+        review_page.check_role(uid, users.REVIEWER)
+        if not ai or ai.get("case_id") != case_id:
+            raise MemoError("이 케이스의 AI 결과가 없습니다. AI 분석을 먼저 실행하세요.")
+        viewing = review_page._viewing_record(case_id, state)
+
+        def change(case):
+            r = save_ai_review(case, uid, role, verdict, comment, ai, viewing=viewing)
+            return Change(r.case["status"], r.case["assignee"], memos=[r.memo], history=r.history)
+
+        review_page.get_store().apply(case_id, uid, change)
+        say(state, "success", f"AI 분할 결과 {review_page.AI_VERDICTS.get(verdict, verdict)} 저장")
+    except (MemoError, TransitionError, review_page.AccessDenied, ReviewStoreError) as error:
+        say(state, "error", str(error))
+
+
 # ── 이벤트 하나 처리 ─────────────────────────────────
 def handle(event: dict | None, ctx: dict, state) -> bool:
     """ctx: role, uid, case_id(없을 수 있음), case_ids(고를 수 있는 케이스), positions, next_case.
@@ -191,6 +243,29 @@ def handle(event: dict | None, ctx: dict, state) -> bool:
         return True
     if kind == "memo_jump":
         _jump_memo(state, case_id, str(payload.get("memo_id")), ctx.get("positions", {}))
+        return True
+    if kind == "llm_check":
+        if role == users.REVIEWER:
+            set_llm_checked(state, str(payload.get("key")), bool(payload.get("on")))
+        return True
+    if kind == "public":
+        set_public(state, case_id, uid, role, bool(payload.get("on")))
+        return True
+    if kind == "ai_verdict":
+        save_ai_verdict(state, case_id, uid, role, str(payload.get("verdict")), payload.get("reason", ""))
+        return True
+    if kind == "revision_send":
+        if run_action(state, case_id, "request_revision", uid, role, reason=payload.get("reason", "")):
+            state[REVISION_OPEN_KEY] = False
+        return True
+    if kind == "admin":
+        action = payload.get("action")
+        if action not in ("assign", "reassign", "reopen"):
+            return False
+        run_action(state, case_id, action, uid, role, assignee=payload.get("to"), reason=payload.get("reason", ""))
+        return True
+    if kind == "resubmit":
+        run_action(state, case_id, "resubmit", uid, role)
         return True
     if kind == "decide":
         decide(state, case_id, str(payload.get("action")), uid, role, ctx.get("next_case"))
