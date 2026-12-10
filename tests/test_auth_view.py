@@ -108,6 +108,30 @@ def test_wrong_password_shows_message(monkeypatch, stored_role):
     submit_login(page, "a@test.com", "bad")
     assert "올바르지 않습니다" in page.error[0].value
     assert PROTECTED not in headers(page)
+    # 이메일은 남고 비밀번호만 지워진다
+    assert page.text_input[0].value == "a@test.com"
+    assert page.text_input[1].value == ""
+    # 다시 화면을 그려도 오류 문구가 사라지지 않는다 (입력칸 위치 고정)
+    page.run()
+    assert "올바르지 않습니다" in page.error[0].value
+
+
+def test_successful_login_clears_error_and_password(monkeypatch, stored_role):
+    answers = iter([AuthError("이메일 또는 비밀번호가 올바르지 않습니다."), USER])
+
+    def sign_in(email, password, **kwargs):
+        answer = next(answers)
+        if isinstance(answer, Exception):
+            raise answer
+        return answer
+
+    monkeypatch.setattr(auth, "sign_in", sign_in)
+    page = new_page().run()
+    submit_login(page, "a@test.com", "bad")
+    submit_login(page, "a@test.com", "pw")
+    assert PROTECTED in headers(page)
+    assert auth_view.LOGIN_ERROR_KEY not in page.session_state
+    assert page.session_state["login_password"] == ""
 
 
 def test_successful_login_opens_page(monkeypatch, stored_role):

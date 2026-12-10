@@ -43,21 +43,74 @@ def _sign_out() -> None:
     st.session_state.clear()
 
 
+LOGIN_ERROR_KEY = "login_error"
+
+# 하트 아이콘 (심전도 선이 들어간 하트). 색은 퍼스널 컬러 #ff5a5f
+_HEART_SVG = (
+    '<svg viewBox="0 0 24 24" width="30" height="30" fill="none" stroke="#ff5a5f" '
+    'stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">'
+    '<path d="M19.5 12.572 12 20l-7.5-7.428A5 5 0 1 1 12 6.006a5 5 0 1 1 7.5 6.572"/>'
+    '<path d="M5 12h3l2-3 3 6 2-3h4"/></svg>'
+)
+
+# 로그인 화면에만 넣는 스타일 (personal/han/design/login-mockup.html 기준)
+# - 가운데 380px 폭, 위에서 18% 지점부터 시작해 오류가 생겨도 위쪽 위치가 변하지 않는다.
+# - 오류는 버튼 아래에 붉은 테두리 띠로만 보인다 (배경색 없음).
+_LOGIN_CSS = """
+<style>
+[data-testid="stMainBlockContainer"] { max-width: 412px; padding: 18vh 16px 48px; }
+.login-brand { display: flex; align-items: center; justify-content: center; gap: 10px;
+  animation: login-rise 420ms cubic-bezier(0.2, 0.8, 0.2, 1) both; }
+.login-brand h1 { margin: 0; padding: 0; font-size: 26px; font-weight: 700; }
+.login-tagline { text-align: center; opacity: 0.6; font-size: 15px; margin: 4px 0 28px;
+  animation: login-rise 420ms 60ms cubic-bezier(0.2, 0.8, 0.2, 1) both; }
+.login-heading { text-align: center; font-size: 18px; font-weight: 600; margin: 20px 0 4px; }
+[data-testid="InputInstructions"] { display: none; }  /* "Press Enter to submit form" 안내 숨김 */
+[data-testid="stForm"] { border: none; padding: 0;
+  animation: login-rise 420ms 120ms cubic-bezier(0.2, 0.8, 0.2, 1) both; }
+[data-testid="stFormSubmitButton"] button { height: 44px; font-weight: 600; }
+[data-testid="stAlertContainer"] { background: transparent; border: 1px solid hsl(358 100% 68% / 0.6);
+  animation: login-drop 200ms ease-out; }
+[data-testid="stAlertContainer"] p, [data-testid="stAlertContainer"] svg { color: hsl(358 100% 80%); }
+@keyframes login-rise { from { opacity: 0; transform: translateY(10px); } to { opacity: 1; transform: none; } }
+@keyframes login-drop { from { opacity: 0; transform: translateY(-6px); } to { opacity: 1; transform: none; } }
+@media (prefers-reduced-motion: reduce) { * { animation: none !important; } }
+</style>
+"""
+
+
+def _on_login() -> None:
+    """로그인 버튼을 누르면 화면을 다시 그리기 전에 실행된다."""
+    email = st.session_state.get("login_email", "")
+    password = st.session_state.get("login_password", "")
+    try:
+        auth.login(email, password)
+    except (AuthError, FirebaseConfigError) as error:
+        # 오류는 다시 성공할 때까지 남겨 두어 입력칸 위치가 흔들리지 않게 한다.
+        st.session_state[LOGIN_ERROR_KEY] = str(error)
+        st.session_state["login_password"] = ""  # 이메일은 남기고 비밀번호만 지운다
+    else:
+        st.session_state.pop(LOGIN_ERROR_KEY, None)
+        st.session_state["login_password"] = ""  # 로그인 뒤 세션에 비밀번호를 남기지 않는다
+
+
 def _login_form() -> None:
-    st.title("Sunnybrook Cardiac PACS")
+    st.markdown(_LOGIN_CSS, unsafe_allow_html=True)
+    st.markdown(
+        f'<div class="login-brand">{_HEART_SVG}<h1>Sunnybrook Cardiac PACS</h1></div>'
+        '<p class="login-tagline">심장 MRI 영상 관리 시스템</p>',
+        unsafe_allow_html=True,
+    )
 
-    with st.form("login_form"):
-        email = st.text_input("이메일")
-        password = st.text_input("비밀번호", type="password")
-        submitted = st.form_submit_button("로그인")
+    with st.form("login_form", border=False):
+        st.markdown('<p class="login-heading">담당자 로그인</p>', unsafe_allow_html=True)
+        st.text_input("이메일", key="login_email", placeholder="name@example.com")
+        st.text_input("비밀번호", type="password", key="login_password")
+        st.form_submit_button("로그인", type="primary", on_click=_on_login, width="stretch")
 
-    if submitted:
-        try:
-            auth.login(email, password)
-        except (AuthError, FirebaseConfigError) as error:
-            st.error(str(error))
-        else:
-            st.rerun()
+    error = st.session_state.get(LOGIN_ERROR_KEY)
+    if error:
+        st.error(error, icon=":material/error:")
 
 
 def _current_role(uid: str) -> str | None:
