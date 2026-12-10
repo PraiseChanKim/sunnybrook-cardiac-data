@@ -37,6 +37,7 @@ def complete(store, case_id, memo_text):
         memos=[{"memo_id": "m1", "case_id": case_id, "text": memo_text, "by": "rev1", "at": "2026-12-10T03:00:00+00:00",
                 "edits": [], "processing": None}],
     ))
+    store.set_public(case_id, "rev1", "reviewer", True)  # Guest는 공개된 케이스만 본다
 
 
 def enter_as_guest(page=None):

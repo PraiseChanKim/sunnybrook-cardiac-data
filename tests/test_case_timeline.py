@@ -92,3 +92,9 @@ def test_format_kst():
     assert format_kst("2026-12-31T15:30:00") == "2027-01-01 00:30"  # 시간대 없으면 UTC
     assert format_kst(None) == ""
     assert format_kst("어제") == "어제"
+
+
+def test_public_toggle_has_label():
+    from src.backend import case_timeline
+    rows = case_timeline.timeline([{"action": "publish", "by": "u", "at": "2026-12-10T00:00:00+00:00"}], {})
+    assert rows[0]["action_label"] == "Guest 공개"

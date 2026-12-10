@@ -14,7 +14,7 @@ CASES = [
     case("C", cases.IN_REVIEW, "me"),
     case("D", cases.REVISION, "me"),
     case("E", cases.COMPLETED, "me"),
-    case("F", cases.COMPLETED, "other"),
+    {**case("F", cases.COMPLETED, "other"), "public": True},  # 담당 검토자가 공개함
     case("G", cases.IN_REVIEW, "other"),
     case("H", cases.ASSIGNED, "other"),
     {"case_id": "I"},  # Firestore에 아직 없는 케이스 (접수로 본다)
@@ -59,7 +59,8 @@ def test_registrar_worklist_puts_revision_first():
 
 
 def test_guest_worklist_has_only_completed_cases():
-    assert groups(worklist.build_worklist(CASES, None, access.GUEST)) == {"done": ["E", "F"]}
+    # Guest: 완료이면서 공개된 케이스만 (E는 완료지만 비공개)
+    assert groups(worklist.build_worklist(CASES, None, access.GUEST)) == {"done": ["F"]}
 
 
 @pytest.mark.parametrize("role", [None, "", "superuser"])
@@ -77,8 +78,8 @@ def test_status_counts_follow_access_scope():
         cases.RECEIVED: 0, cases.ASSIGNED: 1, cases.IN_REVIEW: 1,
         cases.REVISION: 1, cases.COMPLETED: 2,
     }
-    assert worklist.status_counts(CASES, None, access.GUEST)[cases.COMPLETED] == 2
-    assert sum(worklist.status_counts(CASES, None, access.GUEST).values()) == 2
+    assert worklist.status_counts(CASES, None, access.GUEST)[cases.COMPLETED] == 1
+    assert sum(worklist.status_counts(CASES, None, access.GUEST).values()) == 1
 
 
 def test_reviewer_load_counts_only_active_cases():

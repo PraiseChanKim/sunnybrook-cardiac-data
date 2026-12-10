@@ -72,3 +72,24 @@ def test_firestore_write_read_delete():
             for snapshot in case_ref.collection(name).stream():
                 snapshot.reference.delete()
         case_ref.delete()
+
+
+def test_memory_store_public_toggle_keeps_flag_and_history():
+    from src.backend.review_store import Change, MemoryReviewStore
+    from src.backend.users import PermissionDenied
+
+    store = MemoryReviewStore()
+    store.apply("C1", "boss", lambda c: Change(status="completed", assignee="rev"))
+    assert store.get_case("C1")["public"] is False  # 기본은 비공개
+
+    with pytest.raises(PermissionDenied):
+        store.set_public("C1", "other", "reviewer", True)
+    store.set_public("C1", "rev", "reviewer", True)
+    assert store.get_case("C1")["public"] is True
+    assert store.list_history("C1")[-1]["action"] == "publish"
+
+    # 상태가 바뀌어도(다시 열기) 공개 표시는 남지만, 완료가 아니면 Guest는 보지 못한다
+    store.apply("C1", "boss", lambda c: Change(status="in_review", assignee="rev"))
+    assert store.get_case("C1")["public"] is True
+    with pytest.raises(ValueError):
+        store.set_public("C1", "rev", "reviewer", "yes")

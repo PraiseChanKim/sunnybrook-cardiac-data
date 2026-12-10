@@ -120,13 +120,16 @@ def test_admin_cannot_resubmit_in_intake(env):
 
 def test_guest_explore_lists_completed_only_and_opens_case(env, monkeypatch):
     put(env["store"], CASES[4], "completed", "rev1")
+    env["store"].set_public(CASES[4], "rev1", "reviewer", True)  # 공개한 완료 케이스만
     put(env["store"], CASES[5], "in_review", "rev1")
+    put(env["store"], CASES[6], "completed", "rev1")  # 완료했지만 비공개
     monkeypatch.setattr(auth_view, "require_login", lambda: (auth_view.GUEST_USER, "guest"))
     at = AppTest.from_file(str(ROOT / "app.py"), default_timeout=90).run()
     assert not at.exception, at.exception
     assert at.radio(key="nav_page").value == "둘러보기"
     keys = [b.key for b in at.button]
     assert f"gal_open_{CASES[4]}" in keys and f"gal_open_{CASES[5]}" not in keys
+    assert f"gal_open_{CASES[6]}" not in keys
     at.button(key=f"gal_open_{CASES[4]}").click().run()
     assert at.radio(key="nav_page").value == "케이스"
     case_list = at.radio(key="work_case")
