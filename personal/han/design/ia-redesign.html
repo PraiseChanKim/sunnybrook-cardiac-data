@@ -511,6 +511,21 @@
   .snap .cap { font-size: 13px; color: var(--text); margin-top: 8px; line-height: 1.6; }
   .snap .cap small { display: block; color: var(--muted); font-size: 12px; }
   .snap .text-btn { font-size: 13px; padding-left: 0; margin-top: 6px; }
+  /* LLM 2칸 표 (영상·성능 검증) */
+  .llm .lr.lr2 { grid-template-columns: 170px 240px minmax(0, 1fr); }
+  .llm .lr.lr2 .num b { color: var(--link); font-weight: 600; }
+  /* 검토하기: LLM 참고 모음 */
+  .synth .work-title .cnt { margin-left: 10px; color: var(--sub); letter-spacing: 0; }
+  .sp-row { display: grid; grid-template-columns: minmax(0, 1fr) auto auto; gap: 14px; align-items: center; padding: 7px 0; border-bottom: 1px solid rgba(74,71,66,.4); font-size: 14px; }
+  .sp-row .chk { margin: 0; padding: 0; color: var(--text); font-size: 14px; display: flex; gap: 8px; align-items: center; cursor: pointer; }
+  .sp-row.done .chk { color: var(--muted); text-decoration: line-through; }
+  .sp-row .src { font-size: 12px; color: var(--muted); white-space: nowrap; }
+  .sp-row .text-btn { font-size: 12px; }
+  .synth .raw { margin-top: 10px; font-size: 13px; color: var(--sub); }
+  .synth .raw summary { cursor: pointer; color: var(--link); font-size: 12px; }
+  .synth .raw-one { padding: 10px 0; border-bottom: 1px solid rgba(74,71,66,.4); line-height: 1.7; }
+  .synth .raw-one b { color: var(--text); } .synth .raw-one small { color: var(--muted); }
+  .synth .raw-one .p { padding-left: 10px; }
   /* AI 결과 판정 (검토하기) */
   .verdict { margin-top: 28px; }
   .verdict .v-ctx { font-size: 12px; color: var(--muted); margin: -4px 0 10px; }
@@ -855,6 +870,7 @@
               </div>
               <div class="loc" id="cwLoc"></div>
             </div>
+            <div class="llm" id="llmImg"></div>
           </div>
 
           <!-- 좌심실 기능 -->
@@ -900,6 +916,7 @@
             <div class="work-title">단면 × 위상 Dice</div>
             <div class="heat" id="aiHeat"></div>
             <div class="under" style="max-width:none"><span class="sub" id="aiSum"></span><span class="sp"></span><button class="text-btn">케이스 전체 다시 계산</button></div>
+            <div class="llm" id="llmVal"></div>
           </div>
         </div>
         <div class="memo-strip" id="memoStrip"></div>
@@ -1538,7 +1555,7 @@
     const seg = document.getElementById("anaSeg");
     if (!seg.place) seg.place = initSeg(seg, key => anaGo(key));
     requestAnimationFrame(() => seg.place(false));
-    if (anaTab === "img") renderImg(); else if (anaTab === "lv") renderLv(c); else if (anaTab === "ai") renderAi(c); else renderVal(c);
+    if (anaTab === "img") renderImg(); else if (anaTab === "lv") renderLv(c); else if (anaTab === "ai") renderAi(c); else { renderVal(c); renderLlmVal(c); }
     renderMemoStrip();
   }
   // 영상 탭: 처리하지 않으면 한 장, 처리하면 원본 / 결과 나란히. 옵션은 늘 펼쳐 둔다
@@ -1555,6 +1572,7 @@
     document.getElementById("roiA").hidden = !(view.roi && !pair);
     document.getElementById("roiB").hidden = !(view.roi && pair);
     renderLoc();
+    renderLlmImg(byId(cwCase));
   }
   function renderLoc() {
     const c = byId(cwCase), total = c[1];
@@ -1709,9 +1727,118 @@
                  [`케이스 전체에서 겹침이 작은 프레임이 1장 있어, 특정 단면에서 경계 판단이 갈렸을 수 있습니다.`, `frames_below_low=1, min_dice=0.66`]],
           points: ["좌심실 내강 경계가 전문가 윤곽보다 안쪽에 있는 곳", "심근 바깥 경계"],
           limit: "한 프레임의 수치만 받았고 영상은 보지 않았습니다. 수치를 새로 계산하지 않았습니다." }];
+        const got = LLMC[key][LLMC[key].length - 1], j = { tab: "ai", sl: view.sl, ph: view.ph };
+        logLlm(id, key, { kind: "AI 분할", where: `단면 ${view.sl} ${ph}`, at: got.at, summary: got.summary, poss: got.poss,
+                          points: got.points.map(t => [t, j]) });
         if (byId(cwCase) === c && anaTab === "ai") renderLlm(c);
       }, 900);
     };
+  }
+
+  // ---------- LLM 참고 모음: 받은 설명을 케이스별로 모아 둔다 (3단계 검토하기에서 씀) ----------
+  const LLMLOG = {}, CHECKED = new Set();
+  function logLlm(caseId, key, entry) { (LLMLOG[caseId] = LLMLOG[caseId] || {})[key] = entry; }
+
+  // 영상·성능 검증 탭에 쓰는 LLM 칸 (요청 문구: personal/han/design/llm-prompts.md)
+  // cfg: { key, kind, where, ready, notReady, rows: [[항목, 값]], answer: () => {summary, items, poss, points:[[글, 이동]], limit} }
+  function llmPanel(box, c, cfg) {
+    const [id, , , assignee] = c, hist = LLMC[cfg.key] || [], op = hist[hist.length - 1];
+    const canAsk = role === "reviewer" && assignee === ME.reviewer;
+    const head = `<div class="llm-head"><span class="work-title">LLM 참고 코멘트</span><span class="disc">LLM은 영상을 보지 않고 수치 정보를 토대로 아래 답변을 작성합니다. 진단이나 판정이 아니며, 판단은 검토자가 영상을 보고 합니다.</span></div>`;
+    if (role === "guest") { box.innerHTML = ""; return; }
+    if (!cfg.ready) { box.innerHTML = head + `<div class="sub">${cfg.notReady}</div>`; return; }
+    const text = op && op !== "loading" ? op : null;
+    const rows = cfg.rows.map(([n, v], k) => `<div class="lr lr2"><b>${n}</b><span class="num">${v}</span><span class="txt">${text && text.items[k] ? text.items[k] : '<i class="sub">—</i>'}</span></div>`).join("");
+    let after = "";
+    if (role === "registrar") after = `<div class="sub" style="margin-top:12px">이 케이스의 코멘트는 담당 검토자와 관리 담당자만 볼 수 있습니다.</div>`;
+    else if (!assignee) after = `<div class="sub" style="margin-top:12px">아직 배정되지 않은 케이스입니다.</div>`;
+    else if (op === "loading") after = `<div class="sub" style="margin-top:12px">LLM 설명을 받는 중입니다…</div>`;
+    else if (text) after = `<div class="sum"><b>요약</b>${text.summary}</div>
+        <div class="cp"><b>이 수치로 생각할 수 있는 것</b>${text.poss.map(([t, b]) => `<div>+ ${t}<small>근거: ${b}</small></div>`).join("")}</div>
+        <div class="cp"><b>영상에서 확인해 볼 것</b>${text.points.map(([t]) => `<div>+ ${t}</div>`).join("")}</div>
+        <div class="foot">한계: ${text.limit}</div>`;
+    const btn = !assignee || role === "registrar" ? "" : canAsk ? `<button class="text-btn" data-ask>${text ? "다시 받기" : "LLM 설명 받기"}</button>` : (!text ? `<span class="sub">설명 받기는 담당 검토자만 할 수 있습니다.</span>` : "");
+    box.innerHTML = head + `<div class="lr lr2 lr-h"><span>항목</span><span>앱이 계산한 수치</span><span>LLM 설명</span></div>${rows}${after}<div class="llm-foot"><span></span>${btn}</div>`;
+    const ask = box.querySelector("[data-ask]");
+    if (ask) ask.onclick = () => {
+      const keep = hist.slice(); LLMC[cfg.key] = [...keep, "loading"]; llmPanel(box, c, cfg);
+      setTimeout(() => {
+        const got = { at: now(), ...cfg.answer() };
+        LLMC[cfg.key] = [...keep, got];
+        logLlm(id, cfg.key, { kind: cfg.kind, where: cfg.where, at: got.at, summary: got.summary, poss: got.poss, points: got.points });
+        if (byId(cwCase) === c) llmPanel(box, c, cfg);
+      }, 900);
+    };
+  }
+
+  // 영상 탭: 영상처리 전후 같은 ROI의 밝기 통계 비교
+  const ROI_ORIG = { mean: 118.6, std: 21.3, min: 54, max: 201, p5: 82, p95: 158 };
+  function roiAfter() {
+    const v = algoVal() || 0, o = ROI_ORIG;
+    if (view.algo === "CLAHE") return { mean: 121.9, std: +(21.3 + v * 4.2).toFixed(1), min: 31, max: 236, p5: 76, p95: +(158 + v * 9.5).toFixed(0) };
+    if (view.algo === "Gaussian Blur") return { mean: 118.4, std: +(21.3 - v * 3.1).toFixed(1), min: 66, max: 188, p5: 88, p95: 151 };
+    return { mean: 41.2, std: 88.7, min: 0, max: 255, p5: 0, p95: 255 };   // Canny: 경계만 남는 흑백
+  }
+  function renderLlmImg(c) {
+    const ready = processed() && view.roi, a = ready ? roiAfter() : null, o = ROI_ORIG;
+    const arrow = (k, unit = "") => `${o[k]} → <b>${a[k]}</b>${unit}`;
+    llmPanel(document.getElementById("llmImg"), c, {
+      key: `${c[0]}_img_${view.sl}_${view.ph}_${view.algo}_${algoVal()}`, kind: "영상", where: `단면 ${view.sl} ${phLabel(view.ph)}, ${procText()}`, ready,
+      notReady: "영상처리를 고르고 ROI를 지정하면, 원본과 결과의 ROI 수치를 비교해 설명을 받을 수 있습니다.",
+      rows: ready ? [["ROI 평균 밝기", arrow("mean")], ["퍼진 정도 (표준편차)", arrow("std")], ["하위 5% ~ 상위 5%", `${o.p5}~${o.p95} → <b>${a.p5}~${a.p95}</b>`], ["최소 ~ 최대", `${o.min}~${o.max} → <b>${a.min}~${a.max}</b>`]] : [],
+      answer: () => {
+        const up = a.std > o.std, j = { tab: "img", sl: view.sl, ph: view.ph, algo: view.algo, val: algoVal() };
+        return { summary: `${procText()} 뒤 ROI의 평균 밝기는 ${o.mean}에서 ${a.mean}로 비슷하지만, 표준편차는 ${o.std}에서 ${a.std}로 ${up ? "커졌습니다" : "작아졌습니다"}.`,
+          items: ["평균은 거의 그대로입니다.", `밝기가 퍼진 정도가 ${up ? "넓어졌습니다" : "좁아졌습니다"}.`, `밝기 범위의 양 끝이 ${up ? "바깥으로 벌어졌습니다" : "안쪽으로 모였습니다"}.`, "최소·최대값도 같은 방향으로 바뀌었습니다."],
+          poss: up ? [[`이 정도 변화라면 ROI 안의 대비가 커져 경계가 더 뚜렷해졌을 수 있습니다.`, `std ${o.std}→${a.std}`],
+                      [`상위 5% 경계가 올라가 밝은 쪽 세부가 일부 포화됐을 수 있습니다.`, `p95 ${o.p95}→${a.p95}, max ${o.max}→${a.max}`]]
+                   : [[`이 정도 변화라면 잡음이 줄어든 대신 경계도 함께 흐려졌을 수 있습니다.`, `std ${o.std}→${a.std}`]],
+          points: [[`ROI 안 심내막 경계가 처리 전후로 어떻게 보이는지 (단면 ${view.sl}, 위상 ${view.ph})`, j], ["밝은 부분의 세부가 남아 있는지", j]],
+          limit: "ROI 한 곳의 밝기 통계만 받았습니다. 영상 전체나 다른 프레임에는 그대로 적용되지 않을 수 있습니다." };
+      } });
+  }
+
+  // 성능 검증 탭: 케이스 전체 Dice 분포
+  function renderLlmVal(c) {
+    const n = c[1], all = [];
+    for (let s2 = 1; s2 <= n; s2++) for (const p of [1, 8]) all.push([s2, p, diceOf(s2, p, view.method)]);
+    const avg = a => a.reduce((x, y) => x + y[2], 0) / a.length;
+    const third = Math.ceil(n / 3), up = all.filter(x => x[0] <= third), mid = all.filter(x => x[0] > third && x[0] <= 2 * third), low = all.filter(x => x[0] > 2 * third);
+    const ed = all.filter(x => x[1] === 1), es = all.filter(x => x[1] === 8), worst = [...all].sort((a, b) => a[2] - b[2]).slice(0, 2);
+    llmPanel(document.getElementById("llmVal"), c, {
+      key: `${c[0]}_val_${view.method}`, kind: "성능 검증", where: `케이스 전체, ${METHODS[view.method][0]}`, ready: true,
+      rows: [["평균 Dice (최소 ~ 최대)", `${avg(all).toFixed(2)} (${Math.min(...all.map(x => x[2])).toFixed(2)} ~ ${Math.max(...all.map(x => x[2])).toFixed(2)})`],
+             ["ED 평균 / ES 평균", `${avg(ed).toFixed(2)} / ${avg(es).toFixed(2)}`],
+             ["위 / 가운데 / 아래 단면 평균", `${avg(up).toFixed(2)} / ${avg(mid).toFixed(2)} / ${avg(low).toFixed(2)}`],
+             ["기준(0.70) 미만 프레임", `${all.filter(x => x[2] < 0.7).length} / ${all.length}`]],
+      answer: () => ({
+        summary: `평균 Dice는 ${avg(all).toFixed(2)}이고, 낮은 값은 위쪽 단면에 몰려 있습니다 (위 ${avg(up).toFixed(2)}, 가운데 ${avg(mid).toFixed(2)}).`,
+        items: ["대부분 프레임은 평균 근처에 있고 최소값 한두 개가 평균을 끌어내립니다.", `ES가 ED보다 ${(avg(ed) - avg(es)).toFixed(2)} 낮습니다.`, "위쪽 단면 평균이 가장 낮습니다.", "기준 미만 프레임은 소수입니다."],
+        poss: [[`위쪽 단면은 판막면과 가까워 전문가와 AI의 경계 판단이 갈렸을 수 있습니다.`, `mean_dice_by_position.upper=${avg(up).toFixed(2)}`],
+               [`ES는 내강 면적이 작아 경계가 조금만 달라도 Dice가 크게 흔들릴 수 있습니다.`, `mean_dice_es=${avg(es).toFixed(2)}`]],
+        points: worst.map(([s2, p, d]) => [`단면 ${s2} ${p === 1 ? "ED" : "ES"} (Dice ${d.toFixed(2)})`, { tab: "ai", sl: s2, ph: p }]),
+        limit: "프레임별 수치만 받았고 영상은 보지 않았습니다. 다른 케이스에는 그대로 적용되지 않을 수 있습니다." }) });
+  }
+
+  // 3단계 검토하기: LLM 참고 모음 (종합은 LLM을 다시 부르지 않고 앱이 한다)
+  function synthHtml(c, readOnly) {
+    const log = Object.values(LLMLOG[c[0]] || {});
+    if (!log.length) return `<div class="synth"><div class="work-title">LLM 참고 모음</div><div class="sub" style="font-size:13px">받은 LLM 설명이 없습니다. 2단계의 영상, AI 분할, 성능 검증 탭에서 받을 수 있습니다.</div></div>`;
+    const pts = [], seen = new Set();
+    log.forEach(e => e.points.forEach(([t, j]) => { if (!seen.has(t)) { seen.add(t); pts.push([t, j, e.kind, e.where]); } }));
+    const done = pts.filter(([t]) => CHECKED.has(c[0] + "|" + t)).length;
+    return `<div class="synth"><div class="work-title">LLM 참고 모음<span class="cnt">설명 ${log.length}개, 확인해 볼 것 ${pts.length}개 중 ${done}개 확인</span></div>
+      ${pts.map(([t, j, k, w], i) => `<div class="sp-row ${CHECKED.has(c[0] + "|" + t) ? "done" : ""}">
+          <label class="chk"><input type="checkbox" data-pt="${i}" ${CHECKED.has(c[0] + "|" + t) ? "checked" : ""} ${readOnly ? "disabled" : ""}> ${t}</label>
+          <span class="src">${k}, ${w}</span><button class="text-btn" data-go="${i}">보기 ↗</button></div>`).join("")}
+      <details class="raw"><summary>받은 설명 원문 보기</summary>${log.map(e => `<div class="raw-one"><b>${e.kind}</b> <small>${e.where}, ${e.at}</small><div>${e.summary}</div>${e.poss.map(([t, b]) => `<div class="p">+ ${t} <small>근거: ${b}</small></div>`).join("")}</div>`).join("")}</details></div>`;
+  }
+  function bindSynth(box, c) {
+    const log = Object.values(LLMLOG[c[0]] || {}), pts = [], seen = new Set();
+    log.forEach(e => e.points.forEach(([t, j]) => { if (!seen.has(t)) { seen.add(t); pts.push([t, j]); } }));
+    box.querySelectorAll("[data-pt]").forEach(cb => cb.onchange = () => { const k = c[0] + "|" + pts[+cb.dataset.pt][0]; cb.checked ? CHECKED.add(k) : CHECKED.delete(k); cwGo(3); });
+    box.querySelectorAll("[data-go]").forEach(b => b.onclick = () => { const j = pts[+b.dataset.go][1]; resetView();
+      Object.assign(view, { sl: j.sl, ph: j.ph, algo: j.algo || "원본", val: j.val ?? null, flash: "LLM 참고 모음에서 이동" }); anaTab = j.tab; cwGo(2); anaGo(j.tab); });
   }
 
   // 성능 검증 탭: 케이스 전체 단면 × (ED, ES)
@@ -1837,7 +1964,8 @@
         title = "검토하기";
         html = (memos.length ? "" : `<div class="notice">아직 메모가 없습니다. <a style="color:var(--link);cursor:pointer" id="toStage">← 영상 분석</a>에서 보면서 남겨 주세요.</div>`)
           // 메모를 먼저 훑어보고 → 아래에서 판정
-          + `<div class="work-title">메모 ${memos.length}개</div>` + memoHtml(memos, true)
+          + synthHtml(c, false)
+          + `<div class="work-title" style="margin-top:28px">메모 ${memos.length}개</div>` + memoHtml(memos, true)
           + verdictHtml(c)
           + `<div class="reason-box" style="margin-top:18px" id="reasonBox"><textarea class="memo-in" id="reasonIn" style="min-height:70px" placeholder="등록 담당자에게 보낼 사유 (예: 기저부 위상 3~6이 흐립니다)"></textarea>
             <div class="acts"><button id="aRevSend">재검토 요청 보내기</button></div></div>`;
@@ -1902,6 +2030,7 @@
     };
     if ($("aRev")) $("aRev").onclick = () => $("reasonBox").classList.toggle("open");
     bindVerdict(box, c, memos);
+    bindSynth(box, c);
     if ($("aRevSend")) $("aRevSend").onclick = () => {
       const text = $("reasonIn").value.trim();
       if (!text) return toast("사유를 적어 주세요");
@@ -1998,6 +2127,7 @@
     adminCenter.flags = flags;
     return `<div class="work-title">진행 흐름</div>${flow}
       <div class="work-title" style="margin-top:30px">확인할 점</div>${flagHtml}
+      <div style="margin-top:30px">${synthHtml(c, true)}</div>
       <div class="work-title" style="margin-top:30px">검토 메모 ${memos.length}개 (읽기 전용)</div>` + memoHtml(memos, false);
   }
   // 오른쪽: 관리 동작(상태에 맞는 것만) + 리포트
