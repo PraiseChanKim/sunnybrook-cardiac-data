@@ -394,9 +394,7 @@ elif page == "사용자":
 # ------------------------------------------
 
 elif page == CASE_PAGE:
-    # 영상 작업 화면은 넓게 쓴다
-    st.markdown('<style>[data-testid="stMainBlockContainer"] { max-width: 1680px; }</style>',
-                unsafe_allow_html=True)
+    # 케이스 화면도 다른 화면과 같은 폭(1320px)·같은 좌우 여백을 쓴다 (layout._SHELL_CSS)
 
     if not cases:
         st.error(

@@ -45,6 +45,8 @@ _CSS = """
 .st-key-case_steps button p { font-size: 14px; opacity: .45; }
 .st-key-case_steps [class*="st-key-step_on_"] button p { opacity: 1; font-weight: 700; }
 .st-key-case_steps [class*="st-key-step_done_"] button p { opacity: .75; color: #ff999c; }
+/* 1단계 표: 시안처럼 가운데에 조금 좁게 */
+.st-key-pick_head, [class*="st-key-pick_rows_"] { max-width: 1040px; margin-left: auto; margin-right: auto; }
 /* 1단계 찾기 칸: 밑줄만 */
 .st-key-pick_query { max-width: 360px; margin: 0 auto; }
 .st-key-pick_query input { text-align: center; background: transparent; }
