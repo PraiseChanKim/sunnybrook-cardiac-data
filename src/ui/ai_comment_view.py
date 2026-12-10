@@ -119,6 +119,8 @@ def render_ai_comment(
         return
     except (*_ERRORS, GoogleAPICallError):
         st.error("저장된 코멘트를 불러오지 못했습니다.")
+        # LLM 코멘트를 못 불러와도 사람 판정은 남길 수 있게 한다
+        render_ai_verdict(case_id, frame, ALGORITHM_NAME, metrics, user, role)
         return
 
     if role != users.REVIEWER:
