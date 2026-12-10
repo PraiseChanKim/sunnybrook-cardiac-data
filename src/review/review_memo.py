@@ -121,6 +121,17 @@ def edit_memo(
     return edited
 
 
+def check_delete_memo(case: dict, memo: dict, user_uid: str, user_role: str) -> None:
+    """메모를 지울 수 있는지 검사한다. 지울 수 없으면 MemoError. (수정과 같은 조건)"""
+    # [han 수정 2026-12-10] 메모 삭제 추가: 작성자 본인만, 쓸 수 있는 케이스에서만
+    if memo.get("case_id") != case.get("case_id"):
+        raise MemoError("이 케이스의 메모가 아닙니다.")
+    if memo.get("by") != user_uid:
+        raise MemoError("메모 작성자만 지울 수 있습니다.")
+    if not can_write_memo(case, user_uid, user_role):
+        raise MemoError("검토 중이거나 완료된 케이스에서만 메모를 지울 수 있습니다.")
+
+
 def describe_processing(memo: dict) -> str:
     """리포트·이력 화면용 한 줄 설명. 예: 'CLAHE (clip_limit=2.0, tile_size=8) · 12번 프레임'"""
     p = memo.get("processing")

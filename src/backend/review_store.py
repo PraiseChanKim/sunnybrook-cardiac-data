@@ -201,6 +201,25 @@ class ReviewStore:
 
         self._guard(work)
 
+    def delete_memo(self, case_id: str, memo_id: str, check) -> None:
+        """check(현재 케이스, 현재 메모)가 통과하면 메모를 지운다. 검사는 호출하는 쪽이 넘긴다."""
+
+        def work():
+            case_ref = self._case_ref(case_id)
+            memo_ref = case_ref.collection(MEMOS_COLLECTION).document(memo_id)
+
+            def run(transaction):
+                case = _state(case_id, case_ref.get(transaction=transaction).to_dict())
+                memo = memo_ref.get(transaction=transaction).to_dict()
+                if memo is None:
+                    raise ReviewStoreError("메모를 찾을 수 없습니다.")
+                check(case, memo)
+                transaction.delete(memo_ref)
+
+            self._transactional(run)(self._client().transaction())
+
+        self._guard(work)
+
     def set_public(self, case_id: str, actor_uid: str, role: str, public: bool) -> None:
         """Guest 공개 여부를 정한다. 담당 검토자만 (access.can_set_public). 이력에도 남긴다."""
 
@@ -268,6 +287,15 @@ class MemoryReviewStore:
             for index, memo in enumerate(self.memos):
                 if memo["memo_id"] == memo_id and memo["case_id"] == case_id:
                     self.memos[index] = change(self.get_case(case_id), dict(memo))
+                    return
+            raise ReviewStoreError("메모를 찾을 수 없습니다.")
+
+    def delete_memo(self, case_id, memo_id, check):
+        with self._lock:
+            for index, memo in enumerate(self.memos):
+                if memo["memo_id"] == memo_id and memo["case_id"] == case_id:
+                    check(self.get_case(case_id), dict(memo))
+                    del self.memos[index]
                     return
             raise ReviewStoreError("메모를 찾을 수 없습니다.")
 
