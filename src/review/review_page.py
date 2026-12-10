@@ -305,7 +305,7 @@ def _load_names(user) -> None:
     st.session_state["review_names"] = store.get_names()
 
 
-# ── AI 결과 판정 (LLM 코멘트 아래) ─────────────────────
+# ── AI 분할 결과 판정 (LLM 코멘트 아래) ─────────────────────
 def render_ai_verdict(case_id: str, frame: str, model: str, metrics: dict, user, role: str) -> None:
     """AI 분할 결과를 사람이 승인·수정 필요·거절로 판정하고 이유를 남기는 칸.
 
@@ -316,7 +316,7 @@ def render_ai_verdict(case_id: str, frame: str, model: str, metrics: dict, user,
         return
     ai = ai_result_from_comparison(case_id, frame, model, metrics)
     st.session_state["review_ai_result"] = ai
-    st.markdown("**AI 결과 판정**")
+    st.markdown("**AI 분할 결과 판정**")
     try:
         case = get_store().get_case(case_id)
     except ReviewStoreError as e:
@@ -335,7 +335,7 @@ def render_ai_verdict(case_id: str, frame: str, model: str, metrics: dict, user,
     st.text_area("판정 이유" + (" (필수)" if needs_reason else " (선택)"),
                  key="review_ai_comment", height=70,
                  placeholder="예) 심근 아래쪽 경계가 전문가 윤곽보다 안쪽으로 들어옴")
-    st.button("AI 판정 저장", key="ai_verdict_save", type="primary",
+    st.button("AI 분할 결과 판정 저장", key="ai_verdict_save", type="primary",
               on_click=_on_ai_verdict, args=(case_id, user.uid, role), width="stretch")
 
 
@@ -480,7 +480,7 @@ def _render_review_page(cases, user, role: str) -> None:
                          + ", ".join(f"**{k}** {n}회" for k, n in rep["algorithms"].items()))
             ai = rep["ai"]
             if ai["review_count"]:
-                st.write("AI 결과 판정: " + ", ".join(
+                st.write("AI 분할 결과 판정: " + ", ".join(
                     f"**{k}** {v}건" for k, v in ai["counts"].items()))
                 if ai["metric_means"]:
                     st.caption("AI 일치도 평균: " + ", ".join(

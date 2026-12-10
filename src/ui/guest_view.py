@@ -53,7 +53,7 @@ def render_guest_panel(case_id: str, case_state: dict | None) -> None:
     except ReviewStoreError as e:
         st.error(str(e))
         memos = []
-    # AI 결과 판정(승인·수정 필요·거절) 메모는 담당자끼리의 기록이라 Guest에게 보이지 않는다 (2026-12-10)
+    # AI 분할 결과 판정(승인·수정 필요·거절) 메모는 담당자끼리의 기록이라 Guest에게 보이지 않는다 (2026-12-10)
     memos = [m for m in memos if not m.get("ai")]
     names = masked_names(m.get("by") for m in memos)
     if not memos:

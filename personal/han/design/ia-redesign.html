@@ -526,7 +526,7 @@
   .synth .raw-one { padding: 10px 0; border-bottom: 1px solid rgba(74,71,66,.4); line-height: 1.7; }
   .synth .raw-one b { color: var(--text); } .synth .raw-one small { color: var(--muted); }
   .synth .raw-one .p { padding-left: 10px; }
-  /* AI 결과 판정 (검토하기) */
+  /* AI 분할 결과 판정 (검토하기) */
   .verdict { margin-top: 28px; }
   .verdict .v-ctx { font-size: 12px; color: var(--muted); margin: -4px 0 10px; }
   .v-opts { display: flex; gap: 22px; margin-bottom: 8px; }
@@ -1870,7 +1870,7 @@
   const memoWhere = m => `단면 ${m.sl}, 위상 ${m.ph}${m.algo && m.algo !== "원본" ? ", " + m.proc : ""}`;
   function memoHtml(list, canEdit, practice = false) {
     const own = m => practice || (canEdit && m.by === ME.reviewer);
-    // AI 결과 판정 메모는 담당자끼리의 기록이라 Guest에게 숨긴다 (data-i는 원래 번호 그대로)
+    // AI 분할 결과 판정 메모는 담당자끼리의 기록이라 Guest에게 숨긴다 (data-i는 원래 번호 그대로)
     return `<div class="mlist" data-src="${practice ? "practice" : "case"}">` + (list.map((m, i) => role === "guest" && m.ai ? "" : `<div class="mrow" data-i="${i}">
         <div class="mt">${typeof verdictBadge === "function" ? verdictBadge(m) : ""}${m.text}${m.edited ? ' <small>(수정됨)</small>' : ""}${m.ai ? `<small class="v-dice">${Object.entries(m.ai.dice).map(([k, v]) => `${k} Dice ${v}`).join(", ")}</small>` : ""}</div>
         <div class="mm by">${practice ? "연습 메모" : "commented by <b>" + who(m.by) + "</b>"} at ${m.at}</div>
@@ -2045,13 +2045,13 @@
     };
     if (role === "admin") renderAdminSide(c); else renderSide(c);
   }
-  // ---------- AI 결과 판정 (사람이 함: 승인 / 수정 필요 / 거절). 실제 앱 src/review/review_ai.py ----------
+  // ---------- AI 분할 결과 판정 (사람이 함: 승인 / 수정 필요 / 거절). 실제 앱 src/review/review_ai.py ----------
   // LLM 설명과 섞이지 않게 AI 탭이 아니라 '검토하기'에 둔다. 판정은 메모로 저장되고 그때의 Dice가 함께 남는다.
   const VERDICTS = [["approve", "승인", "var(--link)"], ["needs_fix", "수정 필요", "var(--brand)"], ["reject", "거절", "var(--deep)"]];
   let verdictPick = null;
   function verdictHtml(c) {
     const m = frameMetrics();
-    return `<div class="verdict"><div class="work-title">AI 결과 판정</div>
+    return `<div class="verdict"><div class="work-title">AI 분할 결과 판정</div>
       <div class="v-ctx">단면 ${view.sl}, ${phLabel(view.ph)}의 AI 분할 (Dice 좌심실 내강 ${m[0].d.toFixed(2)}, 심근 ${m[1].d.toFixed(2)})</div>
       <div class="v-opts">${VERDICTS.map(([k, l]) => `<label class="v-opt ${verdictPick === k ? "on" : ""}" data-v="${k}"><i></i>${l}</label>`).join("")}</div>
       <div class="v-in"><input class="uline" id="vReason" placeholder="이유 (수정 필요, 거절은 꼭 적어 주세요)"><button class="text-btn" id="vSave">판정 저장</button></div></div>`;
@@ -2068,7 +2068,7 @@
       memos.unshift({ by: ME.reviewer, at: now(), text: reason || "AI 결과 확인", proc: procText(), sl: view.sl, ph: view.ph, algo: view.algo, val: null, tab: "ai",
         ai: { verdict: verdictPick, dice: { "좌심실 내강": +m[0].d.toFixed(2), "좌심실 심근": +m[1].d.toFixed(2) } } });
       if (c[2] === "assigned") c[2] = "in_review";
-      toast(`AI 결과 ${label} 저장`); verdictPick = null; cwGo(3);
+      toast(`AI 분할 결과 ${label} 저장`); verdictPick = null; cwGo(3);
     };
   }
   const verdictBadge = m => { if (!m.ai) return ""; const [, l, col] = VERDICTS.find(v => v[0] === m.ai.verdict);
@@ -2184,7 +2184,7 @@
         `<div class="rep-nums"><div><b>${memos.length}</b>메모</div><div><b>${efOf(id)}%</b>EF</div><div><b>${st === "completed" ? "1시간 12분" : "-"}</b>검토 소요</div></div>
          ${(() => { const v = memos.filter(m => m.ai); if (!v.length) return "";
            const n = k => v.filter(m => m.ai.verdict === k).length, lv = v.map(m => m.ai.dice["좌심실 내강"]);
-           return `<div class="v-sum"><b>AI 결과 판정</b>승인 ${n("approve")}, 수정 필요 ${n("needs_fix")}, 거절 ${n("reject")}<br>판정한 프레임의 좌심실 내강 Dice 평균 ${(lv.reduce((a, b) => a + b, 0) / lv.length).toFixed(2)}</div>`; })()}
+           return `<div class="v-sum"><b>AI 분할 결과 판정</b>승인 ${n("approve")}, 수정 필요 ${n("needs_fix")}, 거절 ${n("reject")}<br>판정한 프레임의 좌심실 내강 Dice 평균 ${(lv.reduce((a, b) => a + b, 0) / lv.length).toFixed(2)}</div>`; })()}
          <div class="acts" style="justify-content:flex-start"><button>리포트 내려받기 (.md)</button></div>`);
     document.getElementById("cwSide").innerHTML = `<div class="pane-in">${html}</div>`;
   }
