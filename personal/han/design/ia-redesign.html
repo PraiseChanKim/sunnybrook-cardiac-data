@@ -518,6 +518,19 @@
   .work .attach b { color: var(--link); font-weight: 600; }
 
   .work-title:empty { display: none; }
+  /* LLM 참고 코멘트 */
+  .llm { margin-top: 34px; max-width: 920px; font-size: 14px; }
+  .llm .llm-head { display: flex; align-items: baseline; gap: 14px; margin-bottom: 10px; }
+  .llm .llm-head .work-title { margin: 0; }
+  .llm .disc { font-size: 12px; color: var(--muted); }
+  .llm .sub { font-size: 13px; }
+  .llm .sum { margin: 0 0 12px; line-height: 1.7; }
+  .llm .st-rows > div { display: grid; grid-template-columns: 96px 110px minmax(0, 1fr); gap: 12px; padding: 8px 0; border-bottom: 1px solid rgba(74,71,66,.4); font-size: 13px; }
+  .llm .st-rows b { font-weight: 600; } .llm .st-rows span:last-child { color: var(--sub); }
+  .llm .cp { margin-top: 12px; font-size: 13px; color: var(--sub); line-height: 1.8; }
+  .llm .cp b { display: block; color: var(--text); font-weight: 600; }
+  .llm .foot { font-size: 12px; color: var(--muted); margin-top: 8px; }
+  .llm .foot .text-btn { font-size: 12px; }
   /* 2단계 아래: 보면서 바로 적는 메모 */
   .memo-strip { margin-top: 40px; padding-bottom: 20px; }
   .memo-strip .ms-head { display: flex; align-items: baseline; gap: 16px; margin-bottom: 8px; }
@@ -546,7 +559,7 @@
   .work .mlist, .side .mlist, .cmp2 .mlist { display: block; }
   .work .mrow, .side .mrow, .cmp2 .mrow { display: flex; flex-wrap: wrap; column-gap: 12px; row-gap: 4px; }
   .work .mrow .mt, .side .mrow .mt, .cmp2 .mrow .mt { flex-basis: 100%; }
-  .work .mrow .mm.act, .side .mrow .mm.act, .cmp2 .mrow .mm.act { min-width: 0; }
+  .work .mrow .mm.act, .side .mrow .mm.act, .cmp2 .mrow .mm.act { min-width: 0; margin-left: auto; }
   .cmp2 { display: grid; grid-template-columns: 1fr 1fr; gap: 32px; }
   .decide { display: flex; gap: 22px; align-items: center; margin: 6px 0 4px; }
   .decide .text-btn { font-size: 16px; padding-left: 0; }
@@ -840,6 +853,8 @@
               </div>
               <div class="loc" id="aiLoc"></div>
             </div>
+            <!-- LLM 참고 코멘트 (실제 앱: src/ui/ai_comment_view.py, Gemini) -->
+            <div class="llm" id="llmBox"></div>
           </div>
 
           <!-- 성능 검증: 케이스 전체 -->
@@ -1565,7 +1580,45 @@
     box.querySelectorAll("[data-ph]").forEach(b => b.onclick = () => { view.ph = +b.dataset.ph; renderAi(c); });
     box.querySelectorAll("[data-d]").forEach(b => b.onclick = () => { view.sl = Math.min(c[1], Math.max(1, view.sl + +b.dataset.d)); renderAi(c); });
     box.querySelectorAll("[data-m]").forEach(b => b.onclick = () => { view.method = +b.dataset.m; renderAi(c); });
+    renderLlm(c);
   }
+  // LLM 참고 코멘트: 이 프레임의 AI 결과와 전문가 윤곽 비교 수치를 보내 받은 설명 (프레임마다 한 번 저장)
+  const LLMC = {};
+  const AGREE = { good: ["일치 양호", "var(--link)"], partial: ["부분 일치", "var(--brand)"], poor: ["불일치 큼", "var(--deep)"], unknown: ["비교 기준 없음", "var(--muted)"] };
+  function renderLlm(c) {
+    const box = document.getElementById("llmBox"), [id, , st, assignee] = c;
+    const key = `${id}_${view.sl}_${view.ph}`, op = LLMC[key];
+    const canSee = role === "admin" || (role === "reviewer" && assignee === ME.reviewer);
+    const canAsk = role === "reviewer" && canWrite(c);
+    let body;
+    if (!canSee) body = `<div class="sub">LLM 코멘트는 담당 검토자와 관리 담당자만 볼 수 있습니다.</div>`;
+    else if (op === "loading") body = `<div class="sub">코멘트를 받는 중입니다…</div>`;
+    else if (op) body = `<p class="sum">${op.summary}</p>
+        <div class="st-rows">${op.structures.map(([nm, ag, cm]) => `<div><b>${nm}</b><span style="color:${AGREE[ag][1]}">${AGREE[ag][0]}</span><span>${cm}</span></div>`).join("")}</div>
+        <div class="cp"><b>확인할 점</b>${op.points.map(t => `<div>+ ${t}</div>`).join("")}</div>
+        <div class="foot">한계: ${op.limit}</div>
+        <div class="foot">Gemini, ${op.at}${canAsk ? '&nbsp;&nbsp;<button class="text-btn" id="llmToMemo">요약을 메모에 넣기</button>' : ""}</div>`;
+    else body = canAsk ? `<button class="text-btn" id="llmAsk">이 프레임 코멘트 받기</button>` : `<div class="sub">이 프레임에는 아직 코멘트가 없습니다.</div>`;
+    box.innerHTML = `<div class="llm-head"><span class="work-title">LLM 참고 코멘트</span><span class="disc">교육용 참고 코멘트입니다. 진단이 아니며 검토자가 영상으로 확인해야 합니다.</span></div>${body}`;
+    const ask = box.querySelector("#llmAsk");
+    if (ask) ask.onclick = () => {
+      LLMC[key] = "loading"; renderLlm(c);
+      setTimeout(() => {
+        const d = diceOf(view.sl, view.ph, 0);
+        LLMC[key] = { at: now(),
+          summary: `단면 ${view.sl}, ${view.ph === 1 ? "ED" : "ES"}에서 AI 분할은 좌심실 내강을 전문가 윤곽과 대체로 비슷하게 잡았습니다 (Dice ${d.toFixed(2)}). 심근 바깥 경계는 일부 구간에서 차이가 있습니다.`,
+          structures: [["좌심실 내강", d >= 0.85 ? "good" : "partial", "내강 경계가 대부분 겹칩니다. 유두근 부근에서 조금 안쪽으로 그려졌습니다."],
+                       ["좌심실 심근", "partial", "외벽 하측 구간이 전문가 윤곽보다 1~2 픽셀 바깥에 있습니다."],
+                       ["우심실 내강", "unknown", "전문가 윤곽이 없어 AI 결과만 설명합니다."]],
+          points: ["하측벽 심근 바깥 경계를 영상에서 직접 확인하세요", "기저부 단면은 판막면이 섞여 면적이 커질 수 있습니다"],
+          limit: "한 프레임의 수치와 영상만 보고 쓴 설명입니다." };
+        if (byId(cwCase) === c && anaTab === "ai") renderLlm(c);
+      }, 900);
+    };
+    const toMemo = box.querySelector("#llmToMemo");
+    if (toMemo) toMemo.onclick = () => { const i = document.getElementById("msIn"); if (i) { i.value = "LLM 참고: " + op.summary; i.focus(); i.scrollIntoView({ block: "center", behavior: "smooth" }); } };
+  }
+
   // 성능 검증 탭: 케이스 전체 단면 × (ED, ES)
   function renderVal(c) {
     const heat = document.getElementById("aiHeat"), n = c[1];
