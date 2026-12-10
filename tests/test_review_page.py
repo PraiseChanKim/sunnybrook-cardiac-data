@@ -15,6 +15,7 @@ from streamlit.testing.v1 import AppTest  # noqa: E402
 import src.review.review_page as review_page  # noqa: E402
 import src.ui.auth_view as auth_view  # noqa: E402
 from src.backend.review_store import MemoryReviewStore  # noqa: E402
+from src.ui.components import image_events, image_ui  # noqa: E402  [han 수정 2026-12-10] 영상 탭 컴포넌트
 from tests.component_helpers import MOUNTS, install, send  # noqa: E402
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -47,6 +48,8 @@ def env(monkeypatch):
     monkeypatch.setattr(review_page, "check_role", fake_check_role)
     monkeypatch.setattr(review_page, "list_reviewers", lambda: ["rev1", "rev2"])
     install(monkeypatch)
+    monkeypatch.setattr(image_ui, "mount", lambda kind, data, *, key, ctx: MOUNTS.__setitem__(
+        key, {"kind": kind, "data": data, "ctx": ctx}))
     memory = MemoryReviewStore()  # 테스트마다 새 저장소 (실제 Firestore를 쓰지 않음)
     monkeypatch.setattr(review_page, "get_store", lambda: memory)
     return state
@@ -69,6 +72,15 @@ def open_step(at, cid, step):
     at.run()
     assert not at.exception, at.exception
     return at
+
+
+def send_image(at, event_type, payload=None):
+    """영상 탭 컴포넌트(ui_image_stage)가 이벤트를 보낸 것처럼 처리하고 다시 그린다."""
+    import uuid
+
+    image_events.handle({"id": uuid.uuid4().hex, "type": event_type, "payload": payload or {}},
+                        MOUNTS["ui_image_stage"]["ctx"], at.session_state)
+    at.run()
 
 
 def store():
@@ -113,7 +125,7 @@ def test_admin_assigns_and_reviewer_writes_in_viewer(env):
 
     # 다른 세션(검토자)에서도 같은 기록이 보여야 함
     at = open_step(run_as(env, "rev1"), cid, 2)
-    at.selectbox(key="view_algorithm").set_value("CLAHE").run()
+    send_image(at, "algo", {"algo": "CLAHE"})  # 영상 탭 오른쪽 칸에서 영상처리를 고른다
     write_memo(at, "윤곽 정합 양호")
     assert store().cases[cid]["status"] == "in_review"  # 첫 메모로 자동 검토 시작
     memo = store().memos[0]
@@ -240,13 +252,15 @@ def test_viewer_shows_case_header_tools_and_lv_function(env):
     text = " ".join(m.value for m in at.markdown)
     assert MOUNTS["ui_head"]["data"]["caseId"] == cid  # 가운데 큰 케이스 머리글
     assert "영상 출처" in text  # 하단 안내
-    assert "박출률 (EF)" in text and "정상" not in text  # 좌심실 기능 탭 (정상 범위 표시 없음)
-    assert any(d.proto.label == "PNG 저장" for d in at.get("download_button"))
+    lv = MOUNTS["ui_image_lv"]["data"]  # 좌심실 기능 탭 (정상 범위 표시 없음)
+    assert lv["ef"].endswith("%") and "정상" not in text and "정상" not in str(lv)
+    stage = MOUNTS["ui_image_stage"]["data"]
+    assert stage["fileName"].endswith(".png") and stage["dcm"]  # PNG 저장 이름과 DICOM 정보
     assert not at.error, [e.value for e in at.error]
-    assert any(e.label == "DICOM 정보" for e in at.expander)
 
     # 밝기·대비를 바꿔도 화면이 깨지지 않는다.
-    at.slider(key="view_width").set_value(120.0).run()
-    assert not at.exception
-    at.radio(key="view_mode").set_value("분석").run()
+    send_image(at, "window", {"level": 127.5, "width": 120})
+    assert not at.exception and at.session_state["view_width"] == 120.0
+    assert MOUNTS["ui_image_stage"]["data"]["view"]["width"] == 120.0
+    send_image(at, "toggle", {"key": "cmp", "value": False})
     assert not at.exception
