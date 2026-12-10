@@ -387,7 +387,7 @@ elif page == "둘러보기":
     render_explore(case_ids, user, train_dir=TRAIN_DIR, contour_dir=CONTOUR_DIR)
 
 elif page == "사용자":
-    render_user_management(user)
+    render_user_management(user, case_ids=case_ids)
 
 # ------------------------------------------
 # 케이스 작업 공간 (모든 역할 공통)

@@ -1,26 +1,29 @@
-"""역할별 첫 화면: 내 업무(검토), 케이스 접수(등록·관리), 둘러보기(Guest).
+"""역할별 첫 화면: 내 업무(검토), 케이스 접수(등록, 관리), 둘러보기(Guest).
 
 시안: personal/han/design/ia-redesign.html
 모든 목록은 worklist/access 범위 안에서만 만든다 (docs/access-policy.md).
+화면은 components/pages_ui.*가 시안 그대로 그리고, 눌린 것은 components/pages_events.py가 처리한다.
 """
 
 from __future__ import annotations
 
-import html
+import time
+import zlib
 
 import streamlit as st
 
 from src.backend import access, case_timeline, users
-from src.backend.review_store import Change, ReviewStoreError
+from src.backend.case_info import DEFAULT_EXAM_TYPE
+from src.backend.review_store import ReviewStoreError
 from src.backend.worklist import masked_names
 from src.imaging.dicom_loader import load_dicom
 from src.review import review_page
-from src.review.review_status import TransitionError, apply_action
-from src.ui import help_content, ui_kit, viewer_tools
-from src.ui.assign_view import image_count
+from src.ui import help_content, viewer_tools
+from src.ui import pages_common as pc
+from src.ui.assign_view import image_count  # noqa: F401  (다른 파일이 여기서 가져다 쓴다)
 from src.ui.case_admin_view import render_register_form
 from src.ui.cine_view import encode_png_base64, load_case_series
-from src.ui.ui_kit import Column
+from src.ui.components import pages_events, pages_ui
 
 
 def _status(state: dict) -> str:
@@ -42,131 +45,142 @@ def _reason(store, case_id: str) -> dict | None:
         return None
 
 
-def _common_columns(train_dir, names) -> list[Column]:
-    return [
-        Column("케이스", 2.0, lambda r: html.escape(r["id"]), "id"),
-        Column("환자 그룹", 2.2, lambda r: help_content.case_group(r["id"]) or "—", "sub"),
-        Column("영상", 1.3, lambda r: f'{image_count(str(train_dir), r["id"])}장', "sub"),
-        Column("상태", 1.5, lambda r: ui_kit.status_html(_status(r))),
-        Column("담당", 1.6, lambda r: html.escape(names.get(r.get("assignee"), "—") if r.get("assignee") else "—"),
-               "sub"),
-    ]
+def _version(states: list[dict]) -> int:
+    return zlib.crc32(repr([(s["case_id"], _status(s), s.get("assignee")) for s in states]).encode())
 
 
 # ── 검토 담당자: 내 업무 ──────────────────────────────
+_ACTIVITY_SECONDS = 20
+
+
+def _activity(store, case_id: str) -> tuple[int, str | None, bool]:
+    """(메모 수, 가장 최근 작업 시각, 그 작업이 배정인지). 읽기를 줄이려고 잠시 보관한다."""
+    cache = st.session_state.setdefault("mine_activity", {})
+    hit = cache.get(case_id)
+    if hit and time.monotonic() - hit[0] < _ACTIVITY_SECONDS:
+        return hit[1]
+    try:
+        memos = [m for m in store.list_memos(case_id)]
+        history = store.list_history(case_id)
+    except ReviewStoreError:
+        memos, history = [], []
+    events = [(m.get("at") or "", False) for m in memos] + [
+        (h.get("at") or "", h.get("action") in ("assign", "reassign")) for h in history]
+    events = [e for e in events if e[0]]
+    latest = max(events, default=(None, False))
+    value = (len(memos), latest[0], latest[1])
+    cache[case_id] = (time.monotonic(), value)
+    return value
+
+
+def build_my_work(store, states: list[dict], names: dict, uid: str, train_dir) -> dict:
+    mine = [s for s in states if s.get("assignee") == uid]
+    groups = (
+        ("doing", "검토 중", [s for s in mine if _status(s) in ("assigned", "in_review")], "doing"),
+        ("revision", "재검토 요청", [s for s in mine if _status(s) == "revision"], "rev"),
+        ("done", "검토 완료", [s for s in mine if _status(s) == "completed"], "done"),
+        ("shared", "다른 담당자 완료",
+         [s for s in states if _status(s) == "completed" and s.get("assignee") != uid], None),
+    )
+
+    def row(s: dict, shared: bool) -> dict:
+        cid = s["case_id"]
+        memos, at, assigned = _activity(store, cid)
+        if shared:
+            recent = f'{pc.when_text(at)[:5]} {names.get(s.get("assignee")) or ""}'.strip() if at else "—"
+        elif at and assigned and not memos:
+            recent = f"{pc.when_text(at)[:5]} 배정"
+        else:
+            recent = pc.when_text(at)
+        detail = None
+        if _status(s) == "revision":
+            req = _reason(store, cid)
+            if req:
+                detail = {"label": "내가 남긴 사유", "text": req["reason"]}
+        return {"id": cid, "who": s.get("assignee") or "", "detail": detail, "cells": [
+            {"t": cid}, {"t": pc.group_label(cid)}, {"t": pc.series_text(str(train_dir), cid)},
+            pc.status_cell(_status(s)), {"t": f"{memos}개" if memos else "—"}, {"t": recent}, {"t": "열기 →"}]}
+
+    return {
+        "title": "내 업무",
+        "tabs": [{"key": g[0], "label": g[1], "dot": g[3], "count": len(g[2])} for g in groups],
+        "cols": [{"label": "케이스", "w": "17%", "cls": "id"}, {"label": "환자 그룹", "w": "18%", "cls": "sub"},
+                 {"label": "영상", "w": "17%", "cls": "sub"}, {"label": "상태", "w": "13%"},
+                 {"label": "메모", "w": "10%", "cls": "sub"}, {"label": "최근 작업", "w": "14%", "cls": "sub"},
+                 {"label": "", "cls": "open"}],
+        "check": False, "open": True, "flush": True,
+        "rows": {g[0]: [row(s, g[0] == "shared") for s in g[2]] for g in groups},
+        "actions": {g[0]: None for g in groups}, "hint": "줄을 누르면 엽니다",
+        "version": _version(states), "fixKey": repr([len(g[2]) for g in groups]),
+    }
+
+
 def render_my_work(case_ids: list[str], user, *, train_dir) -> None:
-    ui_kit.hero("내 업무")
     try:
         store, states, names = _load(case_ids, user, users.REVIEWER)
     except ReviewStoreError as error:
         st.error(str(error))
         return
-    mine = [s for s in states if s.get("assignee") == user.uid]
-    tabs = (
-        ("doing", "검토 중", [s for s in mine if _status(s) in ("assigned", "in_review")], "doing"),
-        ("revision", "재검토 요청", [s for s in mine if _status(s) == "revision"], "rev"),
-        ("done", "검토 완료", [s for s in mine if _status(s) == "completed"], "done"),
-        ("shared", "다른 담당자 완료",
-         [s for s in states if _status(s) == "completed" and s.get("assignee") != user.uid], None),
-    )
-    tab = ui_kit.tabs("mine_tab", [(t[0], t[1], len(t[2]), t[3]) for t in tabs])
-    rows = [{"id": s["case_id"], **s} for s in next(t[2] for t in tabs if t[0] == tab)]
-    reasons = {r["id"]: _reason(store, r["id"]) for r in rows if _status(r) == "revision"}
-
-    def detail(r):
-        req = reasons.get(r["id"])
-        return f'<b>내가 남긴 사유</b>{html.escape(req["reason"])}' if req else ""
-
-    ui_kit.table("mine", tab, rows, _common_columns(train_dir, names)[:4], selectable=False,
-                 min_rows=max(len(t[2]) for t in tabs) or 1, detail=detail, on_open=ui_kit.open_case)
-    if not rows:
-        ui_kit.empty("이 상태의 케이스가 없습니다.")
+    pages_ui.mount("page", build_my_work(store, states, names, user.uid, train_dir), key="ui_mine",
+                   ctx={"uid": user.uid, "role": users.REVIEWER, "case_ids": [s["case_id"] for s in states]})
 
 
 # ── 등록 담당자 · 관리 담당자: 케이스 접수 ─────────────
-_REG_OPEN = "intake_register_open"
-_MSG_KEY = "intake_msg"
-
-
-def _toggle_register() -> None:
-    st.session_state[_REG_OPEN] = not st.session_state.get(_REG_OPEN, False)
-
-
-def _resubmit(case_ids: list[str], actor_uid: str) -> None:
-    try:
-        review_page.check_role(actor_uid, users.REGISTRAR)  # 재제출은 등록 담당자만 (검토 규칙)
-    except review_page.AccessDenied as error:
-        st.session_state[_MSG_KEY] = ("error", str(error))
-        return
-    done, failed = [], []
-    for cid in case_ids:
-        def change(case):
-            r = apply_action(case, "resubmit", actor_uid, users.REGISTRAR)
-            return Change(r.new_status, r.assignee, history=[r.history_entry])
-        try:
-            review_page.get_store().apply(cid, actor_uid, change)
-            done.append(cid)
-        except (TransitionError, ReviewStoreError) as error:
-            failed.append(f"{cid}: {error}")
-    st.session_state[_MSG_KEY] = ("error", " / ".join(failed)) if failed else (
-        "success", f"{len(done)}건을 재제출했습니다. 검토 담당자에게 다시 넘어갑니다.")
-    ui_kit._clear_picks("intake")
-
-
-def render_intake(case_ids: list[str], user, role: str, *, train_dir) -> None:
-    ui_kit.hero("케이스 접수")
-    msg = st.session_state.pop(_MSG_KEY, None)
-    if msg:
-        st.toast(msg[1], icon=":material/check_circle:" if msg[0] == "success" else ":material/error:")
-
-    opened = st.session_state.get(_REG_OPEN, False)
-    ui_kit.css(""".st-key-intake_reg_toggle button { color: #ff999c; font-weight: 700; }
-.st-key-intake_reg { max-width: 760px; margin: 0 auto 10px; animation: kit-row-in 300ms cubic-bezier(.2,.8,.2,1) both; }""")
-    with st.container(key="intake_reg_toggle", horizontal=True, horizontal_alignment="center"):
-        st.button("− 등록 닫기" if opened else "+ 새 케이스 등록", key="intake_reg_btn", type="tertiary",
-                  on_click=_toggle_register)
-    if opened:
-        with st.container(key="intake_reg"):
-            render_register_form(user, train_dir=train_dir)
-
-    try:
-        store, states, names = _load(case_ids, user, role)
-    except ReviewStoreError as error:
-        st.error(str(error))
-        return
-    tabs = (
+def build_intake(store, states: list[dict], names: dict, role: str, train_dir) -> dict:
+    groups = (
         ("revision", "재검토 요청", [s for s in states if _status(s) == "revision"], "rev"),
         ("todo", "검토 전", [s for s in states if _status(s) == "received"], "wait"),
         ("doing", "검토 중", [s for s in states if _status(s) in ("assigned", "in_review")], "doing"),
         ("done", "검토 완료", [s for s in states if _status(s) == "completed"], "done"),
     )
-    tab = ui_kit.tabs("intake_tab", [(t[0], t[1], len(t[2]), t[3]) for t in tabs])
-    rows = [{"id": s["case_id"], **s} for s in next(t[2] for t in tabs if t[0] == tab)]
-    reasons = {r["id"]: _reason(store, r["id"]) for r in rows if _status(r) == "revision"}
+    can_resubmit = role == users.REGISTRAR  # 재제출은 등록 담당자만 (검토 규칙)
 
-    def detail(r):
-        req = reasons.get(r["id"])
-        if not req:
-            return ""
-        who = names.get(req.get("by"), "검토 담당자")
-        return f'<b>{html.escape(who)}, {case_timeline.format_kst(req.get("at"))}</b>{html.escape(req["reason"])}'
+    def row(s: dict) -> dict:
+        cid = s["case_id"]
+        count, first = pc.image_info(str(train_dir), cid)
+        detail = None
+        if _status(s) == "revision":
+            req = _reason(store, cid)
+            if req:
+                who = names.get(req.get("by")) or "검토 담당자"
+                detail = {"label": f'{who}, {pc.when_text(req.get("at"))}', "text": req["reason"],
+                          "button": "보완 영상 추가 →"}
+        return {"id": cid, "who": s.get("assignee") or "", "detail": detail, "cells": [
+            {"t": cid}, {"t": DEFAULT_EXAM_TYPE}, {"t": f"{count}장"}, pc.status_cell(_status(s)),
+            {"t": names.get(s.get("assignee")) or "—" if s.get("assignee") else "—"}, {"t": pc.day_text(first)}]}
 
-    can_resubmit = tab == "revision" and role == users.REGISTRAR
-    picked = ui_kit.table("intake", tab, rows, _common_columns(train_dir, names), can_pick=can_resubmit,
-                          min_rows=max(len(t[2]) for t in tabs) or 1, detail=detail, on_open=ui_kit.open_case)
-    if not rows:
-        ui_kit.empty("이 상태의 케이스가 없습니다.")
+    actions = {g[0]: None for g in groups}
     if can_resubmit:
-        ui_kit.action_line(
-            "intake_act",
-            lambda where: where.markdown('<div class="kit-lead" style="text-align:right;opacity:.62">고른 케이스를</div>',
-                                         unsafe_allow_html=True),
-            "", "재제출하기", disabled=not picked, on_click=_resubmit, args=(picked, user.uid))
-        st.markdown('<div style="text-align:center;font-size:13px;opacity:.5;margin-top:4px">'
-                    "영상을 보충하려면 줄 끝의 '열기 →'로 케이스를 열고 오른쪽 '보완 영상 추가'를 쓰세요.</div>",
-                    unsafe_allow_html=True)
-    else:
-        ui_kit.action_line("intake_act", None, "", "줄 끝의 '열기 →'로 케이스를 엽니다", disabled=True)
+        actions["revision"] = {"pick": True, "lead": "text", "leadText": "고른 케이스를", "joiner": "",
+                               "verb": "재제출하기", "event": "resubmit"}
+    return {
+        "title": "", "tabs": [{"key": g[0], "label": g[1], "dot": g[3], "count": len(g[2])} for g in groups],
+        "cols": [{"label": "케이스", "w": "17%", "cls": "id"}, {"label": "검사 구분", "w": "14%", "cls": "sub"},
+                 {"label": "영상", "w": "12%", "cls": "sub"}, {"label": "상태", "w": "14%"},
+                 {"label": "담당", "w": "13%", "cls": "sub"}, {"label": "접수", "cls": "sub"}],
+        "check": True, "open": True, "flush": True,
+        "rows": {g[0]: [row(s) for s in g[2]] for g in groups},
+        "actions": actions, "hint": "줄을 누르면 케이스를 엽니다",
+        "version": _version(states), "fixKey": repr([len(g[2]) for g in groups]),
+    }
+
+
+def render_intake(case_ids: list[str], user, role: str, *, train_dir) -> None:
+    opened = st.session_state.get(pages_events.REG_OPEN_KEY, False)
+    ctx = {"uid": user.uid, "role": role, "case_ids": list(case_ids)}
+    pages_ui.mount("hero", {"title": "케이스 접수", "open": opened,
+                            "toggle": {"open": "+ 새 케이스 등록", "close": "− 등록 닫기"}},
+                   key="ui_intake_hero", ctx=ctx)
+    if opened:
+        with st.container(key="intake_reg", gap=None):
+            render_register_form(user, train_dir=train_dir)
+    try:
+        store, states, names = _load(case_ids, user, role)
+    except ReviewStoreError as error:
+        st.error(str(error))
+        return
+    pages_ui.mount("page", build_intake(store, states, names, role, train_dir), key="ui_intake",
+                   ctx={**ctx, "case_ids": [s["case_id"] for s in states]})
 
 
 # ── Guest: 둘러보기 ───────────────────────────────────
@@ -188,52 +202,27 @@ def thumbnail(dicom_root: str, case_id: str) -> str | None:
 _GROUP_KEYS = ("N", "HF-I", "HF-NI", "HYP")
 
 
-def _group_key(case_id: str) -> str | None:
-    label = help_content.case_group(case_id)
-    return next((k for k in _GROUP_KEYS if help_content.CASE_GROUPS[k] == label), None)
+def build_explore(done: list[str], train_dir, contour_dir) -> dict:
+    cards = []
+    for cid in done:
+        lv = viewer_tools.case_lv(str(train_dir), cid, str(contour_dir))
+        cards.append({"id": cid, "group": pc.group_key(cid) or "", "thumb": thumbnail(str(train_dir), cid),
+                      "ef": f'EF {lv["ef_pct"]:.1f}%' if "ef_pct" in lv else "",
+                      "meta": f"{pc.group_label(cid)}, {pc.series_text(str(train_dir), cid)}"})
+    tabs = [{"key": "all", "label": "전체", "dot": "none", "count": len(cards)}] + [
+        {"key": k, "label": pc.group_label(f"SC-{k}-00"), "dot": "none",
+         "count": sum(c["group"] == k for c in cards)} for k in _GROUP_KEYS]
+    return {"title": "둘러보기", "gallery": True, "tabs": tabs, "cards": cards, "flush": True,
+            "empty": "아직 공개된 케이스가 없습니다. 검토가 끝난 케이스 중 담당 검토자가 공개한 것만 여기에 보입니다.",
+            "version": zlib.crc32(repr([c["id"] for c in cards]).encode())}
 
 
 def render_explore(case_ids: list[str], user, *, train_dir, contour_dir) -> None:
-    ui_kit.hero("둘러보기")
     try:
         _, states, _ = _load(case_ids, user, access.GUEST)
     except ReviewStoreError as error:
         st.error(str(error))
         return
     done = [s["case_id"] for s in states if _status(s) == "completed"]
-    if not done:
-        ui_kit.empty("아직 공개된 케이스가 없습니다. 검토가 끝난 케이스 중 담당 검토자가 공개한 것만 여기에 보입니다.")
-        return
-    options = [("all", "전체", len(done), None)] + [
-        (k, help_content.CASE_GROUPS[k], sum(_group_key(c) == k for c in done), None) for k in _GROUP_KEYS
-    ]
-    tab = ui_kit.tabs("explore_tab", options)
-    shown = [c for c in done if tab == "all" or _group_key(c) == tab]
-
-    ui_kit.css(""".gal-ph { aspect-ratio: 1 / 1; border-radius: 12px; overflow: hidden; background: #000;
-  transition: transform 240ms ease, box-shadow 240ms ease; }
-.gal-ph img { width: 100%; height: 100%; object-fit: cover; display: block; }
-.gal-ph:hover { transform: translateY(-3px); box-shadow: 0 10px 24px rgba(0,0,0,.35); }
-.gal-t { display: flex; justify-content: space-between; align-items: baseline; margin-top: 8px; }
-.gal-t b { font-size: 15px; } .gal-t span { font-size: 13px; color: #ff999c; }
-.gal-m { font-size: 13px; opacity: .62; }
-[class*="st-key-gal_open_"] button { color: #ff999c; padding-left: 0; }
-[class*="st-key-gal_cards_"] [data-testid="stColumn"] { animation: kit-row-in 280ms cubic-bezier(.2,.8,.2,1) both; }""")
-    with st.container(key=f"gal_cards_{tab}"):
-        for start in range(0, len(shown), 4):
-            cols = st.columns(4, gap="medium")
-            for col, cid in zip(cols, shown[start:start + 4]):
-                lv = viewer_tools.case_lv(str(train_dir), cid, str(contour_dir))
-                ef = f'EF {lv["ef_pct"]:.1f}%' if "ef_pct" in lv else ""
-                thumb = thumbnail(str(train_dir), cid)
-                img = f'<img src="data:image/png;base64,{thumb}" alt="{html.escape(cid)}">' if thumb else ""
-                series = load_case_series(str(train_dir), cid)
-                with col:
-                    st.markdown(
-                        f'<div class="gal-ph">{img}</div>'
-                        f'<div class="gal-t"><b>{html.escape(cid)}</b><span>{ef}</span></div>'
-                        f'<div class="gal-m">{help_content.case_group(cid) or ""}, 단면 {len(series)}</div>',
-                        unsafe_allow_html=True,
-                    )
-                    st.button("보기 →", key=f"gal_open_{ui_kit.safe_key(cid)}", type="tertiary",
-                              on_click=ui_kit.open_case, args=(cid,))
+    pages_ui.mount("page", build_explore(done, train_dir, contour_dir), key="ui_explore",
+                   ctx={"uid": None, "role": access.GUEST, "case_ids": done})

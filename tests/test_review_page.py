@@ -185,15 +185,13 @@ def test_assign_page_then_review_memo_edit_and_report_in_workspace(env):
     # 관리 담당자 첫 화면 '배정': 검토자를 고르고 케이스를 골라 배정하기
     at = run_as(env, "admin1", page="배정")
     cid = all_cases()[0]
-    at.button(key="rv_rev1").click().run()
-    at.checkbox(key=f"asg_pick_{cid}").check().run()
-    at.button(key="asg_act_btn").click().run()
+    send(at, "ui_assign", "act", {"action": "assign", "ids": [cid], "target": "rev1"})
     assert not at.exception, at.exception
     assert store().cases[cid] == {"case_id": cid, "status": "assigned", "assignee": "rev1"}
 
     # 검토 담당자: 첫 화면 '내 업무'에서 케이스를 열면 1단계를 건너뛰고 2단계부터
     at = run_as(env, "rev1", page="내 업무")
-    at.button(key=f"mine_open_{cid}").click().run()
+    send(at, "ui_mine", "open_case", {"case_id": cid, "step": 2})
     assert at.radio(key="nav_page").value == "케이스"
     assert at.session_state["case_step"] == 2 and at.session_state["case_pick"] == cid
     write_memo(at, "확인 중")
