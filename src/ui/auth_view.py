@@ -45,7 +45,6 @@ def _sign_out() -> None:
 
 def _login_form() -> None:
     st.title("Sunnybrook Cardiac PACS")
-    st.caption("교육 및 연구용 시스템입니다. 실제 의료 진단용이 아닙니다.")
 
     with st.form("login_form"):
         email = st.text_input("이메일")
