@@ -446,7 +446,7 @@ elif page == CASE_PAGE:
                         for k in ("ed_phase", "es_phase"))
                 except Exception:
                     ed_es_images = None
-            step2_image.render_lv_tab(lv_result, view, ed_es_images, selected_case.name)  # [han 수정 2026-12-10]
+            step2_image.render_lv_tab(lv_result, view, ed_es_images, selected_case.name, CONTOUR_DIR)  # [han 수정 2026-12-10]
 
         with tab_view:
             # [han 수정 2026-12-10] 영상 탭 전체(영상, 재생, 오른쪽 옵션, ROI, LLM 참고 코멘트)는 step2_image가 시안대로 그린다

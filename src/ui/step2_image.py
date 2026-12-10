@@ -160,14 +160,14 @@ def _outline(mask: np.ndarray, width: int, height: int) -> list[list[float]] | N
 
 @st.cache_data(show_spinner="AI 윤곽을 계산하는 중...", max_entries=24)
 def _ai_overlay(paths: tuple[str, ...], width: int, height: int) -> list:
-    """위상마다 AI가 나눈 좌심실 내강과 좌심실 바깥(내강+심근) 윤곽. (class 대응은 잠정: ai_class_labels.py)"""
+    """위상마다 AI가 나눈 좌심실 내강 윤곽 (시안의 AI 윤곽 한 줄). class 대응은 잠정이다 (ai_class_labels.py)."""
     from src.imaging.ai_segmentation import predict_dicom
 
     model, result = _ai_model(), []
     for path in paths:
         labels = predict_dicom(path, model)
-        lines = [_outline(labels == 1, width, height), _outline((labels == 1) | (labels == 2), width, height)]
-        result.append([line for line in lines if line])
+        line = _outline(labels == 1, width, height)
+        result.append([line] if line else [])
     return result
 
 
@@ -309,7 +309,7 @@ def _gray_url(image) -> str | None:
         return None
 
 
-def render_lv_tab(lv_result: dict, view: SimpleNamespace, ed_es_images, case_id: str) -> None:
+def render_lv_tab(lv_result: dict, view: SimpleNamespace, ed_es_images, case_id: str, contour_dir=None) -> None:
     """좌심실 기능 탭. 정상 범위나 높다, 낮다는 쓰지 않는다 (안내문 7쪽: 진단처럼 표현하지 않는다)."""
     if "error" in lv_result:
         data = {"error": lv_result["error"], "sig": "err"}
@@ -326,7 +326,14 @@ def render_lv_tab(lv_result: dict, view: SimpleNamespace, ed_es_images, case_id:
             "edImg": _gray_url(ed_es_images[0]) if ed_es_images else None,
             "esImg": _gray_url(ed_es_images[1]) if ed_es_images else None,
             "dz": f"{lv_result['spacing_mm']:g}", "used": len(lv_result["slices_used"]),
+            "edLines": [], "esLines": [],
         }
+        if ed_es_images and contour_dir is not None:  # ED, ES 영상 위에도 전문가 윤곽을 겹친다 (시안의 ES 영상)
+            height, width = ed_es_images[0].shape
+            for key, phase in (("edLines", lv_result["ed_phase"]), ("esLines", lv_result["es_phase"])):
+                path = view.slice_frames[min(int(phase), view.phase_count) - 1].path
+                data[key] = [_norm(points, width, height)
+                             for points in load_contours(str(contour_dir), case_id, Path(path).stem).values()]
     ctx = {"case_id": case_id, "slices": view.slices, "phase_count": view.phase_count}
     image_ui.mount("lv", data, key="ui_image_lv", ctx=ctx)
 

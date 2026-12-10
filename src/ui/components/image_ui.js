@@ -346,7 +346,7 @@ function lv(root, d, ui) {
       <div class="bars2-l">${d.rows.map((r) => `<span>${r.slice}</span>`).join("")}</div>
     </div><div>
       <div class="work-title">ED, ES 위상</div>
-      <div class="edes"><figure>${d.edImg ? `<img src="${esc(d.edImg)}">` : ""}<figcaption>ED 위상 ${d.edPhase}</figcaption></figure><figure>${d.esImg ? `<img src="${esc(d.esImg)}">` : ""}<figcaption>ES 위상 ${d.esPhase}</figcaption></figure></div>
+      <div class="edes">${[["ed", "ED", d.edImg, d.edLines, d.edPhase], ["es", "ES", d.esImg, d.esLines, d.esPhase]].map(([k, nm, img, lines, ph]) => `<figure><div class="ib2">${img ? `<img src="${esc(img)}">` : ""}<svg class="ov" viewBox="0 0 100 100" preserveAspectRatio="none">${polys(lines, "exp")}</svg></div><figcaption>${nm} 위상 ${ph}</figcaption></figure>`).join("")}</div>
       <div class="formula">${MATH}<div class="where"><i>A<sub>i</sub></i> 단면 <i>i</i>의 좌심실 면적, <i>Δz</i> 단면 간격 (${esc(d.dz)} mm)${d.used ? `, 계산에 쓴 단면 ${d.used}개` : ""}</div></div>
     </div></div></div>`;
   ui.lvBuilt = d.sig;
