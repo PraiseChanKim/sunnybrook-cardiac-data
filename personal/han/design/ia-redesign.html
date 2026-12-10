@@ -423,7 +423,8 @@
   .range-l { display: flex; justify-content: space-between; font-size: 11px; color: var(--muted); margin-top: 6px; }
   .lv-n { font-size: 12px; color: var(--sub); }
   .lv-n b { display: block; font-size: 26px; color: var(--text); font-variant-numeric: tabular-nums; }
-  .lv-grid { display: grid; grid-template-columns: minmax(0, 1fr) 340px; gap: 48px; align-items: start; }
+  /* 그래프 : ED·ES 사진 = 약 55 : 45 */
+  .lv-grid { display: grid; grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr); gap: 48px; align-items: start; }
   .bars2 { display: flex; align-items: flex-end; gap: 10px; height: 230px; padding-top: 8px; border-bottom: 1px solid var(--line); }
   .bars2 .s { flex: 1; display: flex; flex-direction: column; align-items: center; height: 100%; justify-content: flex-end; cursor: pointer; }
   .bars2 .s .pr { display: flex; align-items: flex-end; gap: 2px; width: 100%; height: 100%; justify-content: center; }
@@ -433,7 +434,7 @@
   .bars2 .s.cur .ed { box-shadow: 0 0 0 1px var(--text); }
   .bars2-l { display: flex; gap: 10px; font-size: 11px; color: var(--muted); margin-top: 5px; }
   .bars2-l span { flex: 1; text-align: center; }
-  .edes { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+  .edes { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; }
   .edes figure { margin: 0; } .edes img { width: 100%; aspect-ratio: 1; object-fit: cover; border-radius: 8px; display: block; }
   .formula { margin-top: 18px; color: var(--text); }
   /* 수식은 한 서체(수학용 serif)로 통일, 본문보다 살짝만 크게 */
