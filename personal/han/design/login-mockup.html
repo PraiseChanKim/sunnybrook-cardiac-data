@@ -6,16 +6,16 @@
 <title>로그인 시안 - Sunnybrook Cardiac PACS</title>
 <style>
   :root {
-    --bg: #0e1117;
-    --card: #161a23;
-    --border: #2a2f3a;
-    --text: #fafafa;
-    --sub: #9aa0ab;
-    --muted: #6b7280;
+    --bg: rgb(23, 22, 20);
+    --card: rgb(33, 32, 29);
+    --border: rgb(74, 71, 66);
+    --text: rgb(237, 235, 232);
+    --sub: rgb(170, 167, 161);
+    --muted: rgb(138, 135, 130);
     --heart: #ff5a5f;
-    --primary: #fafafa;
-    --on-primary: #0e1117;
-    --field: #262730;
+    --primary: rgb(237, 235, 232);
+    --on-primary: rgb(23, 22, 20);
+    --field: rgb(45, 43, 39);
     --radius: 8px;
   }
   * { box-sizing: border-box; }
@@ -37,16 +37,16 @@
     width: 100%; height: 40px; padding: 0 12px; border-radius: var(--radius);
     border: 1px solid transparent; background: var(--field); color: var(--text); font-size: 15px; outline: none;
   }
-  input:focus { border-color: #5b8def; }
+  input:focus { border-color: #ff5a5f; }
   .eye { position: absolute; right: 10px; top: 10px; width: 20px; height: 20px; color: var(--muted); cursor: pointer; }
   button {
     width: 100%; height: 44px; border-radius: var(--radius); font-size: 15px; font-weight: 600;
     cursor: pointer; font-family: inherit; display: flex; align-items: center; justify-content: center; gap: 8px;
   }
   .btn-primary { background: var(--primary); color: var(--on-primary); border: none; }
-  .btn-primary:hover { background: #dcdcdc; }
+  .btn-primary:hover { background: rgb(214, 211, 206); }
   .btn-secondary { background: transparent; color: var(--text); border: 1px solid var(--border); }
-  .btn-secondary:hover { background: #1f2430; }
+  .btn-secondary:hover { background: rgb(41, 39, 36); }
   .btn-secondary svg, .btn-primary svg { width: 18px; height: 18px; }
   .stack { display: flex; flex-direction: column; gap: 10px; }
   #start .stack { margin-top: 72px; }
@@ -58,15 +58,15 @@
     width: 32px; height: 32px; padding: 0; border: none; border-radius: var(--radius);
     background: none; color: var(--sub);
   }
-  .back:hover { color: var(--text); background: #1f2430; }
+  .back:hover { color: var(--text); background: rgb(41, 39, 36); }
   .back svg { width: 20px; height: 20px; }
   .alert {
     display: none; margin-top: 12px; gap: 10px; align-items: center; height: 44px; padding: 0 14px;
-    border-radius: var(--radius); background: transparent; border: 1px solid rgba(255, 107, 107, 0.6);
-    color: #ffb4b4; font-size: 14px; line-height: 1.45;
+    border-radius: var(--radius); background: transparent; border: 1px solid hsl(358 100% 68% / 0.6);
+    color: hsl(358 100% 80%); font-size: 14px; line-height: 1.45;
   }
   .alert.on { display: flex; }
-  .alert svg { width: 18px; height: 18px; flex: none; color: #ff6b6b; }
+  .alert svg { width: 18px; height: 18px; flex: none; color: #ff5a5f; }
   .screen { display: none; }
   .screen.on { display: block; }
   .guest-box { text-align: center; color: var(--sub); font-size: 14px; line-height: 1.6; }
