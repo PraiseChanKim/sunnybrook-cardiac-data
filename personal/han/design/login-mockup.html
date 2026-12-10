@@ -1,0 +1,235 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>로그인 시안 - Sunnybrook Cardiac PACS</title>
+<style>
+  :root {
+    --bg: #0e1117;
+    --card: #161a23;
+    --border: #2a2f3a;
+    --text: #fafafa;
+    --sub: #9aa0ab;
+    --muted: #6b7280;
+    --heart: #ff5a5f;
+    --primary: #fafafa;
+    --on-primary: #0e1117;
+    --field: #262730;
+    --radius: 8px;
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0; min-height: 100vh; background: var(--bg); color: var(--text);
+    font-family: "Source Sans Pro", -apple-system, "Apple SD Gothic Neo", "Noto Sans KR", sans-serif;
+    display: flex; align-items: flex-start; justify-content: center; padding: 18vh 24px 24px;
+  }
+  .wrap { width: 100%; max-width: 380px; }
+  .brand { display: flex; align-items: center; justify-content: center; gap: 10px; }
+  .brand svg { width: 30px; height: 30px; color: var(--heart); flex: none; }
+  .brand h1 { margin: 0; font-size: 22px; font-weight: 600; letter-spacing: -0.2px; }
+  .tagline { text-align: center; color: var(--sub); font-size: 14px; margin: 6px 0 28px; }
+  .card { padding: 8px 0; }
+  .card h2 { margin: 0 0 18px; font-size: 17px; font-weight: 600; text-align: center; }
+  label { display: block; font-size: 14px; color: var(--sub); margin-bottom: 6px; }
+  .field { position: relative; margin-bottom: 16px; }
+  input {
+    width: 100%; height: 40px; padding: 0 12px; border-radius: var(--radius);
+    border: 1px solid transparent; background: var(--field); color: var(--text); font-size: 15px; outline: none;
+  }
+  input:focus { border-color: #5b8def; }
+  .eye { position: absolute; right: 10px; top: 10px; width: 20px; height: 20px; color: var(--muted); cursor: pointer; }
+  button {
+    width: 100%; height: 44px; border-radius: var(--radius); font-size: 15px; font-weight: 600;
+    cursor: pointer; font-family: inherit; display: flex; align-items: center; justify-content: center; gap: 8px;
+  }
+  .btn-primary { background: var(--primary); color: var(--on-primary); border: none; }
+  .btn-primary:hover { background: #dcdcdc; }
+  .btn-secondary { background: transparent; color: var(--text); border: 1px solid var(--border); }
+  .btn-secondary:hover { background: #1f2430; }
+  .btn-secondary svg, .btn-primary svg { width: 18px; height: 18px; }
+  .stack { display: flex; flex-direction: column; gap: 10px; }
+  #start .stack { margin-top: 72px; }
+  .hint { font-size: 13px; color: var(--muted); margin: 4px 2px 0; line-height: 1.5; }
+  .card-head { position: relative; display: flex; align-items: center; justify-content: center; min-height: 32px; margin-bottom: 18px; }
+  .card-head h2 { margin: 0; }
+  .back {
+    position: absolute; left: -6px; top: 50%; transform: translateY(-50%);
+    width: 32px; height: 32px; padding: 0; border: none; border-radius: var(--radius);
+    background: none; color: var(--sub);
+  }
+  .back:hover { color: var(--text); background: #1f2430; }
+  .back svg { width: 20px; height: 20px; }
+  .alert {
+    display: none; margin-top: 12px; gap: 10px; align-items: center; height: 44px; padding: 0 14px;
+    border-radius: var(--radius); background: transparent; border: 1px solid rgba(255, 107, 107, 0.6);
+    color: #ffb4b4; font-size: 14px; line-height: 1.45;
+  }
+  .alert.on { display: flex; }
+  .alert svg { width: 18px; height: 18px; flex: none; color: #ff6b6b; }
+  .screen { display: none; }
+  .screen.on { display: block; }
+  .guest-box { text-align: center; color: var(--sub); font-size: 14px; line-height: 1.6; }
+  .switch {
+    position: fixed; top: 14px; right: 14px; display: flex; gap: 6px; font-size: 12px;
+  }
+  .switch span { color: var(--muted); align-self: center; margin-right: 4px; }
+  .switch a { color: var(--sub); border: 1px solid var(--border); border-radius: 6px; padding: 4px 8px; text-decoration: none; cursor: pointer; }
+  .switch a.on { color: var(--text); border-color: var(--sub); }
+  /* 화면 전환: 앞으로 가면 오른쪽에서, 뒤로 가면 왼쪽에서 들어온다 */
+  .screen.on { animation: enter-fwd 220ms cubic-bezier(0.2, 0.8, 0.2, 1); }
+  .screen.on.from-back { animation-name: enter-back; }
+  @keyframes enter-fwd { from { opacity: 0; transform: translateX(16px); } to { opacity: 1; transform: none; } }
+  @keyframes enter-back { from { opacity: 0; transform: translateX(-16px); } to { opacity: 1; transform: none; } }
+  /* 첫 진입: 로고와 버튼이 차례로 떠오른다 */
+  .brand, .tagline, .wrap > .screen.on.first { animation: rise 420ms cubic-bezier(0.2, 0.8, 0.2, 1) both; }
+  .tagline { animation-delay: 60ms; }
+  .wrap > .screen.on.first { animation-delay: 120ms; }
+  @keyframes rise { from { opacity: 0; transform: translateY(10px); } to { opacity: 1; transform: none; } }
+  /* 오류 띠: 처음엔 아래로 펼쳐지고, 다시 틀리면 살짝 흔들린다 */
+  .alert.on { animation: drop 200ms ease-out; }
+  .alert.shake { animation: shake 320ms ease-in-out; }
+  @keyframes drop { from { opacity: 0; transform: translateY(-6px); } to { opacity: 1; transform: none; } }
+  @keyframes shake { 0%, 100% { transform: none; } 20%, 60% { transform: translateX(-4px); } 40%, 80% { transform: translateX(4px); } }
+  /* 버튼과 입력칸 */
+  button, input, .back { transition: background-color 150ms ease, border-color 150ms ease, color 150ms ease, transform 100ms ease; }
+  .btn-primary:active, .btn-secondary:active { transform: scale(0.98); }
+  .back:active { transform: translateY(-50%) scale(0.92); }
+  @media (prefers-reduced-motion: reduce) {
+    *, *::before, *::after { animation: none !important; transition: none !important; }
+  }
+</style>
+</head>
+<body>
+
+<div class="switch" aria-label="시안 화면 전환">
+  <span>시안 화면</span>
+  <a data-go="start" class="on">1. 시작</a>
+  <a data-go="login">2. 담당자 로그인</a>
+  <a data-go="fail">3. 로그인 실패</a>
+  <a data-go="guest">4. Guest</a>
+</div>
+
+<div class="wrap">
+  <div class="brand">
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+      <path d="M19.5 12.572 12 20l-7.5-7.428A5 5 0 1 1 12 6.006a5 5 0 1 1 7.5 6.572"/>
+      <path d="M5 12h3l2-3 3 6 2-3h4"/>
+    </svg>
+    <h1>Sunnybrook Cardiac PACS</h1>
+  </div>
+  <p class="tagline">심장 MRI 영상 관리 시스템</p>
+
+  <!-- 1. 시작 화면 -->
+  <section class="screen on first" id="start">
+    <div class="card">
+      <div class="stack">
+        <button class="btn-primary" data-go="login">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V7a4 4 0 1 1 8 0v4"/></svg>
+          담당자 로그인
+        </button>
+        <button class="btn-secondary" data-go="guest">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></svg>
+          Guest로 탐방
+        </button>
+      </div>
+    </div>
+  </section>
+
+  <!-- 2. 담당자 로그인 -->
+  <section class="screen" id="login">
+    <div class="card">
+      <div class="card-head">
+        <button class="back" data-go="start" aria-label="처음으로" title="처음으로"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 6l-6 6 6 6"/></svg></button>
+        <h2>담당자 로그인</h2>
+      </div>
+      <form id="loginForm" novalidate>
+        <label for="email">이메일</label>
+        <div class="field"><input id="email" type="email" placeholder="name@example.com" autocomplete="username"></div>
+        <label for="pw">비밀번호</label>
+        <div class="field">
+          <input id="pw" type="password" autocomplete="current-password">
+          <svg class="eye" id="eye" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" role="button" aria-label="비밀번호 보기"><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></svg>
+        </div>
+        <button class="btn-primary" type="submit" id="submitBtn">로그인</button>
+        <div class="alert" id="alert" role="alert">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 8v4"/><path d="M12 16h.01"/></svg>
+          <span id="alertMsg"></span>
+        </div>
+        <p class="hint" style="text-align:center;margin-top:12px">시안: 아무 값이나 넣고 로그인하면 실패 화면이 나옵니다.</p>
+      </form>
+    </div>
+  </section>
+
+  <!-- 3. Guest 진입 (자리 표시) -->
+  <section class="screen" id="guest">
+    <div class="card">
+      <div class="card-head">
+        <button class="back" data-go="start" aria-label="처음으로" title="처음으로"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 6l-6 6 6 6"/></svg></button>
+        <h2>Guest</h2>
+      </div>
+      <div class="guest-box">
+        Guest 화면으로 이동합니다.<br>
+        읽기 전용 대시보드와 검토 메모가 여기에 표시됩니다.<br>
+        (다음 시안에서 설계)
+      </div>
+    </div>
+  </section>
+</div>
+
+<script>
+  const $ = id => document.getElementById(id);
+  const MSG = {
+    empty: '이메일과 비밀번호를 입력해 주세요.',
+    wrong: '이메일 또는 비밀번호가 올바르지 않습니다.',
+  };
+  const clearError = () => $('alert').classList.remove('on', 'shake');
+  const showError = msg => {
+    const el = $('alert');
+    $('alertMsg').textContent = msg;
+    if (el.classList.contains('on')) {
+      el.classList.remove('shake');
+      void el.offsetWidth;
+      el.classList.add('shake');
+    } else {
+      el.classList.add('on');
+    }
+  };
+  const show = id => {
+    const screen = id === 'fail' ? 'login' : id;
+    const current = document.querySelector('.screen.on');
+    if (current && current.id === screen && id !== 'fail') return;
+    const back = screen === 'start';
+    document.querySelectorAll('.screen').forEach(s => {
+      s.classList.remove('on', 'first', 'from-back');
+      if (s.id === screen) {
+        void s.offsetWidth;
+        s.classList.add('on');
+        if (back) s.classList.add('from-back');
+      }
+    });
+    document.querySelectorAll('.switch a').forEach(a => a.classList.toggle('on', a.dataset.go === id));
+    clearError();
+    if (id === 'fail') {
+      $('email').value = 'reviewer@example.com';
+      $('pw').value = '';
+      showError(MSG.wrong);
+    }
+  };
+  document.querySelectorAll('[data-go]').forEach(el => el.addEventListener('click', e => { e.preventDefault(); show(el.dataset.go); }));
+  $('eye').addEventListener('click', () => { $('pw').type = $('pw').type === 'password' ? 'text' : 'password'; });
+  $('loginForm').addEventListener('submit', e => {
+    e.preventDefault();
+    const email = $('email').value.trim();
+    const pw = $('pw').value;
+    if (!email || !pw) {
+      showError(MSG.empty);
+      return;
+    }
+    $('pw').value = '';
+    showError(MSG.wrong);
+    $('pw').focus();
+  });
+</script>
+</body>
+</html>
