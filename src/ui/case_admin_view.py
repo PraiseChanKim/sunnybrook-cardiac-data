@@ -1,8 +1,6 @@
-"""케이스 관리 화면 (등록·관리 담당자): 새 케이스 등록 + 영상 저장, 케이스 검색.
+"""새 케이스 등록 칸 (등록·관리 담당자): 케이스 문서 생성 + 영상 저장.
 
-app.py:
-    from src.ui.case_admin_view import render_case_admin
-    render_case_admin(user, role, train_dir=TRAIN_DIR)
+케이스 접수 화면(home_view.render_intake)이 이 칸을 펼쳐 보여 준다.
 
 과제 요구사항 "영상 저장·검색·조회"의 저장·검색 부분이다.
 - 등록 순서: 올린 파일을 먼저 전부 검사 → Firestore에 케이스 문서 생성(접수) → 서버 data/에 영상 저장.
@@ -16,7 +14,6 @@ import streamlit as st
 
 from src.backend import cases, storage, users
 from src.backend.firebase_client import FirebaseConfigError
-from src.review.review_status import STATUS_LABELS
 from src.ui.cine_view import load_case_series
 
 _MSG_KEY = "case_admin_msg"
@@ -45,55 +42,26 @@ def _register(actor_uid: str, train_dir) -> None:
     st.session_state["new_case_files_ver"] = st.session_state.get("new_case_files_ver", 0) + 1
 
 
-def render_case_admin(user, role: str, *, train_dir) -> None:
+def render_register_form(user, *, train_dir) -> None:
+    """새 케이스 등록 칸 (케이스 접수 화면에서 '+ 새 케이스 등록'을 누르면 펼쳐진다)."""
     msg = st.session_state.pop(_MSG_KEY, None)
     if msg:
         getattr(st, msg[0])(msg[1])
-
-    left, right = st.columns([2, 3], gap="large")
-
-    with left:
-        st.markdown("#### 새 케이스 등록")
-        st.text_input("케이스 ID", key="new_case_id", placeholder="SC-HF-I-50",
-                      help="영문·숫자·-·_ 만 쓸 수 있습니다. 서버 폴더 이름으로도 씁니다.")
-        st.selectbox("검사 구분", _EXAM_TYPES, key="new_exam_type")
-        # 등록에 성공하면 업로더를 비우기 위해 key에 버전을 붙인다
-        ver = st.session_state.get("new_case_files_ver", 0)
-        uploaded = st.file_uploader(
-            "DICOM 파일 (.dcm)", type=["dcm"], accept_multiple_files=True,
-            key=f"new_case_files_{ver}",
-            help=f"한 번에 {storage.MAX_FILES}개, 파일 하나 {storage.MAX_FILE_BYTES // (1024 * 1024)}MB까지",
-        )
-        st.session_state["new_case_files"] = uploaded
-        st.button("접수하고 영상 저장", type="primary", width="stretch",
+    c1, c2 = st.columns(2, gap="large")
+    c1.text_input("케이스 ID", key="new_case_id", placeholder="예: SC-N-41",
+                  help="영문·숫자·-·_ 만 쓸 수 있습니다. 서버 폴더 이름으로도 씁니다.")
+    c2.selectbox("검사 구분", _EXAM_TYPES, key="new_exam_type")
+    # 등록에 성공하면 업로더를 비우기 위해 key에 버전을 붙인다
+    ver = st.session_state.get("new_case_files_ver", 0)
+    uploaded = st.file_uploader(
+        "DICOM 파일 (.dcm)", type=["dcm"], accept_multiple_files=True,
+        key=f"new_case_files_{ver}",
+        help=f"한 번에 {storage.MAX_FILES}개, 파일 하나 {storage.MAX_FILE_BYTES // (1024 * 1024)}MB까지. "
+             "하나라도 잘못되면 아무것도 저장하지 않습니다.",
+    )
+    st.session_state["new_case_files"] = uploaded
+    with st.container(key="new_case_go", horizontal=True, horizontal_alignment="center"):
+        st.button("등록하기", key="new_case_submit", type="tertiary",
                   on_click=_register, args=(user.uid, train_dir))
-        st.caption("올린 파일은 모두 검사한 뒤에 저장합니다. 하나라도 잘못되면 아무것도 저장하지 않습니다.")
-
-    with right:
-        st.markdown("#### 케이스 검색")
-        c1, c2 = st.columns([3, 2])
-        keyword = c1.text_input("검색어", placeholder="케이스 ID 또는 검사 구분",
-                                key="case_search_kw", label_visibility="collapsed")
-        status_options = [None, *cases.STATUSES]
-        status = c2.selectbox(
-            "상태", status_options, key="case_search_status", label_visibility="collapsed",
-            format_func=lambda s: "전체 상태" if s is None else STATUS_LABELS[s],
-        )
-        try:
-            found = cases.search_cases(user.uid, keyword=keyword, status=status)
-        except (cases.CaseError, users.UserError, FirebaseConfigError) as e:
-            st.error(str(e))
-            return
-        if not found:
-            st.caption("등록된 케이스가 없습니다.")
-            return
-        st.dataframe(
-            [{
-                "케이스": c.get("case_id"),
-                "검사 구분": c.get("exam_type", ""),
-                "상태": STATUS_LABELS.get(c.get("status"), c.get("status")),
-                "등록": (c.get("created_at") or "")[:10],
-            } for c in found],
-            hide_index=True, width="stretch",
-        )
-        st.caption(f"{len(found)}건 · 영상은 'MRI 뷰어'에서 볼 수 있습니다.")
+    st.markdown("<style>.st-key-new_case_go button { color: #ff999c; font-weight: 700; font-size: 15px; }</style>",
+                unsafe_allow_html=True)

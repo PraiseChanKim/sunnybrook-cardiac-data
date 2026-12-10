@@ -96,29 +96,31 @@ def env(monkeypatch):
 
 def open_page(env):
     at = AppTest.from_file(str(ROOT / "app.py"), default_timeout=60).run()
-    at.radio(key="nav_page").set_value("사용자 관리").run()
+    at.radio(key="nav_page").set_value("사용자").run()
     assert not at.exception, at.exception
     return at
 
 
 def test_admin_assigns_reviewer_role(env):
     at = open_page(env)
-    assert at.selectbox(key="admin_target").options == ["yechan@test", "hanwool@test"]  # 나는 제외
-    at.selectbox(key="admin_target").set_value("yc").run()
+    assert at.checkbox(key="users_pick_me").disabled  # 나는 바꿀 수 없다
+    at.checkbox(key="users_pick_yc").check().run()
     at.selectbox(key="admin_role").set_value("reviewer").run()
-    [b for b in at.button if b.label == "역할 저장"][0].click().run()
+    at.button(key="users_act_btn").click().run()
     assert env["saved"] == [("me", "yc", "reviewer")]
     assert any("검토 담당자" in s.value for s in at.success)
 
 
 def test_granting_admin_needs_confirmation(env):
     at = open_page(env)
-    at.selectbox(key="admin_target").set_value("hw").run()
+    at.checkbox(key="users_pick_hw").check().run()
     at.selectbox(key="admin_role").set_value("admin").run()
-    [b for b in at.button if b.label == "역할 저장"][0].click().run()
+    at.button(key="users_act_btn").click().run()
     assert env["saved"] == [] and any("확인란" in e.value for e in at.error)
+    at.checkbox(key="users_pick_hw").check().run()
+    at.selectbox(key="admin_role").set_value("admin").run()
     at.checkbox(key="admin_confirm").check().run()
-    [b for b in at.button if b.label == "역할 저장"][0].click().run()
+    at.button(key="users_act_btn").click().run()
     assert env["saved"] == [("me", "hw", "admin")]
 
 
@@ -127,4 +129,4 @@ def test_page_blocked_when_server_role_is_not_admin(env):
     env["server_role"] = "reviewer"  # 서버에서 역할이 바뀐 상황 (화면 역할 캐시는 아직 관리자)
     at = open_page(env)
     assert any("관리 담당자만" in e.value for e in at.error)
-    assert "admin_target" not in [s.key for s in at.selectbox]
+    assert "admin_role" not in [s.key for s in at.selectbox]
