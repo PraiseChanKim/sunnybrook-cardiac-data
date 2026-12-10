@@ -43,3 +43,12 @@ def test_admin_data_by_status_and_loads():
     change = review_data.admin_data(CASE, reviewers=rev, loads=loads, names={})
     assert change["mode"] == "change" and change["options"] == [["rev2", "r2"]]
     assert review_data.admin_data({**CASE, "status": "completed"}, reviewers=rev, loads=loads, names={})["mode"] == "reopen"
+
+
+def test_quick_phrases_follow_the_open_tab():
+    from src.ui import case_steps
+
+    assert set(case_steps.QUICK_BY_TAB) == set(case_steps.TAB_KEYS)
+    assert "기저부 윤곽 차이" in case_steps.QUICK_BY_TAB["ai"] and "기저부 윤곽 차이" not in case_steps.QUICK_BY_TAB["img"]
+    assert all("판정" not in p and "진단" not in p and "정상" not in p and "·" not in p
+               for phrases in case_steps.QUICK_BY_TAB.values() for p in phrases)

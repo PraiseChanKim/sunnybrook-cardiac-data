@@ -30,3 +30,25 @@ def test_other_user_cannot_delete():
 def test_missing_memo():
     with pytest.raises(ReviewStoreError):
         make().delete_memo("c1", "zzz", lambda case, memo: None)
+
+
+def test_delete_leaves_a_history_line_that_guest_does_not_see():
+    from src.backend import case_timeline
+
+    store = make()
+    store.delete_memo("c1", "m1", lambda case, memo: check_delete_memo(case, memo, "rev1", "reviewer"),
+                      "rev1", "reviewer")
+    entry = store.history[-1]
+    assert entry["action"] == "memo_delete" and entry["by"] == "rev1" and entry["memo_id"] == "m1"
+    assert entry["from_status"] == entry["to_status"] == "in_review"  # 상태는 그대로
+    rows = case_timeline.timeline(store.history, {}, mask=False)
+    assert rows[0]["action_label"] == "메모 삭제"
+    assert all(r["action_label"] != "메모 삭제" for r in case_timeline.timeline(store.history, {}, mask=True))
+
+
+def test_failed_delete_leaves_no_history():
+    store = make()
+    with pytest.raises(MemoError):
+        store.delete_memo("c1", "m1", lambda case, memo: check_delete_memo(case, memo, "rev2", "reviewer"),
+                          "rev2", "reviewer")
+    assert not any(h["action"] == "memo_delete" for h in store.history)

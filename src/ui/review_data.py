@@ -88,7 +88,7 @@ def verdict_block(ai: dict | None, view: dict | None, writable: bool) -> dict:
 
 def flow_blocks(case: dict, history: list[dict], memos: list[dict]) -> list[dict]:
     """관리 담당자 '기록': 진행 흐름(단계마다 시각, 사이 걸린 시간, 가장 오래 걸린 구간)과 확인할 점."""
-    steps = sorted((h for h in history if h.get("action") not in ("publish", "unpublish")),
+    steps = sorted((h for h in history if h.get("action") not in ("publish", "unpublish", "memo_delete")),
                    key=lambda h: h.get("at") or "")
     rows = list(reversed(case_timeline.timeline(steps, {}, mask=False)))
     nodes = []
@@ -190,7 +190,8 @@ def center_data(*, case: dict, memos_items: list[dict], role: str, uid: str | No
 def history_rows(history: list[dict], names: dict[str, str], role: str) -> list[dict]:
     out = []
     for row in case_timeline.timeline(history, names, mask=role == access.GUEST):
-        text = f"{row['from_label']} → {row['to_label']}, {row['who']}"
+        same = row["from_label"] == row["to_label"] and row["action_label"] in ("Guest 공개", "공개 해제", "메모 삭제")
+        text = (f"상태 그대로, {row['who']}" if same else f"{row['from_label']} → {row['to_label']}, {row['who']}")
         if row.get("assignee") and row["action_label"] in ("담당자 배정", "담당자 변경"):
             text += f" → {row['assignee']}"
         out.append({"t": _short_time(row["at"]), "label": row["action_label"], "text": text,

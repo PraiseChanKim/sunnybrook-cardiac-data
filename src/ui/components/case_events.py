@@ -101,7 +101,7 @@ def delete_memo(state, case_id: str, memo_id: str, uid: str, role: str) -> None:
     try:
         review_page.check_role(uid, users.REVIEWER)
         review_page.get_store().delete_memo(
-            case_id, memo_id, lambda case, memo: check_delete_memo(case, memo, uid, role))
+            case_id, memo_id, lambda case, memo: check_delete_memo(case, memo, uid, role), uid, role)
         say(state, "success", "메모를 지웠습니다.")
     except (MemoError, review_page.AccessDenied, ReviewStoreError) as error:
         say(state, "error", str(error))
@@ -112,8 +112,27 @@ def add_practice(state, case_id: str, text: str) -> None:
     text = (text or "").strip()
     if text:
         memos = list(_get(state, PRACTICE_PREFIX + case_id, []))
-        memos.append({"text": text[:2000], "at": datetime.now(timezone.utc).isoformat()})
+        memos.append({"id": uuid.uuid4().hex[:8], "text": text[:2000], "at": datetime.now(timezone.utc).isoformat()})
         state[PRACTICE_PREFIX + case_id] = memos
+
+
+def practice_id(index: int, memo: dict) -> str:
+    return str(memo.get("id") or f"practice_{index}")
+
+
+def edit_practice(state, case_id: str, memo_id: str, text: str) -> None:
+    """Guest 연습 메모 고치기 (이 접속 안에서만. 저장소에는 아무것도 쓰지 않는다)."""
+    text = (text or "").strip()
+    memos = list(_get(state, PRACTICE_PREFIX + case_id, []))
+    for i, memo in enumerate(memos):
+        if practice_id(i, memo) == memo_id and text:
+            memos[i] = {**memo, "text": text[:2000], "edited": True}
+    state[PRACTICE_PREFIX + case_id] = memos
+
+
+def delete_practice(state, case_id: str, memo_id: str) -> None:
+    memos = list(_get(state, PRACTICE_PREFIX + case_id, []))
+    state[PRACTICE_PREFIX + case_id] = [m for i, m in enumerate(memos) if practice_id(i, m) != memo_id]
 
 
 def _jump_memo(state, case_id: str, memo_id: str, positions: dict) -> None:
@@ -239,6 +258,12 @@ def handle(event: dict | None, ctx: dict, state) -> bool:
             add_practice(state, case_id, text)
         else:
             save_memo(state, case_id, uid, role, text)
+        return True
+    if kind in ("memo_edit", "memo_delete") and role == access.GUEST:  # Guest는 자기 연습 메모만
+        if kind == "memo_edit":
+            edit_practice(state, case_id, str(payload.get("memo_id")), payload.get("text", ""))
+        else:
+            delete_practice(state, case_id, str(payload.get("memo_id")))
         return True
     if kind == "memo_edit":
         edit_memo_text(state, case_id, str(payload.get("memo_id")), uid, role, payload.get("text", ""))

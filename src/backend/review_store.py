@@ -73,6 +73,21 @@ def _public_change(case: dict, actor_uid: str, role: str, public) -> dict:
     }
 
 
+def _memo_delete_entry(case: dict, memo: dict, actor_uid: str, role: str) -> dict:
+    """메모를 지웠다는 이력 한 줄 (공개 여부 변경처럼 상태는 그대로). 어떤 메모였는지는 memo_id로만 남긴다."""
+    return {
+        "action": "memo_delete",
+        "from_status": case["status"],
+        "to_status": case["status"],
+        "by": actor_uid,
+        "role": role,
+        "assignee": case["assignee"],
+        "reason": "",
+        "memo_id": memo.get("memo_id"),
+        "at": datetime.now(timezone.utc).isoformat(),
+    }
+
+
 class ReviewStore:
     def __init__(self, db=None, *, transactional=firestore.transactional):
         self._db = db
@@ -201,8 +216,11 @@ class ReviewStore:
 
         self._guard(work)
 
-    def delete_memo(self, case_id: str, memo_id: str, check) -> None:
-        """check(현재 케이스, 현재 메모)가 통과하면 메모를 지운다. 검사는 호출하는 쪽이 넘긴다."""
+    def delete_memo(self, case_id: str, memo_id: str, check, actor_uid: str | None = None,
+                    role: str | None = None) -> None:
+        """check(현재 케이스, 현재 메모)가 통과하면 메모를 지운다. 검사는 호출하는 쪽이 넘긴다.
+
+        actor_uid를 주면 누가 지웠는지 이력에도 남긴다 (지운 메모는 복구되지 않으므로)."""
 
         def work():
             case_ref = self._case_ref(case_id)
@@ -215,6 +233,10 @@ class ReviewStore:
                     raise ReviewStoreError("메모를 찾을 수 없습니다.")
                 check(case, memo)
                 transaction.delete(memo_ref)
+                if actor_uid:
+                    entry = _memo_delete_entry(case, memo, actor_uid, role)
+                    ref = case_ref.collection(HISTORY_COLLECTION).document(uuid.uuid4().hex)
+                    transaction.create(ref, {**entry, "case_id": case_id})
 
             self._transactional(run)(self._client().transaction())
 
@@ -290,12 +312,15 @@ class MemoryReviewStore:
                     return
             raise ReviewStoreError("메모를 찾을 수 없습니다.")
 
-    def delete_memo(self, case_id, memo_id, check):
+    def delete_memo(self, case_id, memo_id, check, actor_uid=None, role=None):
         with self._lock:
             for index, memo in enumerate(self.memos):
                 if memo["memo_id"] == memo_id and memo["case_id"] == case_id:
-                    check(self.get_case(case_id), dict(memo))
+                    case = self.get_case(case_id)
+                    check(case, dict(memo))
                     del self.memos[index]
+                    if actor_uid:
+                        self.history.append({**_memo_delete_entry(case, memo, actor_uid, role), "case_id": case_id})
                     return
             raise ReviewStoreError("메모를 찾을 수 없습니다.")
 

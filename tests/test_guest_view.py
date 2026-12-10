@@ -98,6 +98,26 @@ def test_practice_memo_stays_in_session_only(store):
     assert store.cases[case_id]["status"] == "completed"
 
 
+def test_guest_edits_and_deletes_only_own_practice_memo(store):
+    case_id = CASE_IDS[1]
+    complete(store, case_id, "공식 메모")
+    at = open_as_guest(case_id, 2)
+    send(at, "ui_strip", "memo_save", {"text": "연습 하나"})
+    send(at, "ui_strip", "memo_save", {"text": "연습 둘"})
+    items = MOUNTS["ui_strip"]["data"]["items"]
+    assert [i["text"] for i in items] == ["연습 둘", "연습 하나"] and all(i["own"] for i in items)
+    send(at, "ui_strip", "memo_edit", {"memo_id": items[1]["id"], "text": "고친 연습"})
+    assert [i["text"] for i in MOUNTS["ui_strip"]["data"]["items"]] == ["연습 둘", "고친 연습"]
+    assert MOUNTS["ui_strip"]["data"]["items"][1]["edited"]
+    # 공식 메모는 Guest 이벤트로 고치거나 지울 수 없다 (저장소는 그대로)
+    send(at, "ui_strip", "memo_edit", {"memo_id": "m1", "text": "바꿈"})
+    send(at, "ui_strip", "memo_delete", {"memo_id": "m1"})
+    assert [m["text"] for m in store.memos] == ["공식 메모"]
+    send(at, "ui_strip", "memo_delete", {"memo_id": items[0]["id"]})
+    assert [i["text"] for i in MOUNTS["ui_strip"]["data"]["items"]] == ["고친 연습"]
+    assert store.history == [h for h in store.history if h["action"] != "memo_delete"]  # 연습 메모는 이력에 남기지 않는다
+
+
 def test_guest_leaves_with_logout(store):
     at = enter_as_guest()
     assert at.button(key="guest_exit_button").label == "Guest"

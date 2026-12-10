@@ -25,7 +25,8 @@ from src.backend.worklist import masked_names
 from src.review.review_status import ACTION_LABELS, STATUS_LABELS
 
 # 상태는 그대로 두고 남기는 기록 (review_store.set_public)
-EXTRA_ACTION_LABELS = {"publish": "Guest 공개", "unpublish": "공개 해제"}
+# 상태는 그대로 두고 남기는 기록 (review_store.set_public, delete_memo)
+EXTRA_ACTION_LABELS = {"publish": "Guest 공개", "unpublish": "공개 해제", "memo_delete": "메모 삭제"}
 
 KST = timezone(timedelta(hours=9))
 
@@ -102,6 +103,8 @@ def timeline(history: list[dict], names: dict[str, str], *, mask: bool = False) 
     rows = []
     for entry in reversed(entries):
         action = entry.get("action", "")
+        if mask and action == "memo_delete":
+            continue  # 지운 메모는 담당자끼리의 기록이라 Guest에게는 보이지 않는다
         from_status = entry.get("from_status")
         to_status = entry.get("to_status")
         rows.append({

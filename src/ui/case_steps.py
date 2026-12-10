@@ -34,9 +34,15 @@ UI_CTX_KEY = "case_ui_ctx"    # 컴포넌트 이벤트를 처리할 때 쓰는 �
 
 STEP3_NAMES = {users.REVIEWER: "검토하기", users.REGISTRAR: "보완", users.ADMIN: "기록", access.GUEST: "연습"}
 
-# 빠른 문구: 진단이 아니라 영상에서 본 것만 (안내문 7쪽: 진단처럼 표현하지 않는다)
-QUICK = ["전문가 윤곽 확인", "윤곽 일부 불일치", "영상 노이즈 많음", "ED, ES 위상 확인",
-         "AI 윤곽과 전문가 윤곽 차이 있음", "Dice 낮은 단면 다시 볼 것"]
+# 빠른 문구: 진단이 아니라 영상에서 본 것만 (안내문 7쪽: 진단처럼 표현하지 않는다). 시안처럼 열린 탭마다 다르다
+TAB_KEYS = ("img", "lv", "ai", "val")   # 영상, 좌심실 기능, AI 분할, 성능 검증
+QUICK_BY_TAB = {
+    "img": ["전문가 윤곽 확인", "윤곽 일부 불일치", "영상 노이즈 많음", "ED, ES 위상 확인"],
+    "lv": ["ED, ES 위상 확인", "단면별 면적 확인", "기저부 단면 면적 다시 볼 것"],
+    "ai": ["AI 윤곽과 전문가 윤곽 차이 있음", "기저부 윤곽 차이", "심첨부 윤곽 차이"],
+    "val": ["Dice 낮은 단면 다시 볼 것", "기저부 단면 Dice 낮음"],
+}
+QUICK = QUICK_BY_TAB["img"]
 
 ALGO_LABELS = case_events.ALGO_LABELS
 KST = timezone(timedelta(hours=9))
@@ -51,11 +57,25 @@ _CSS = """
 .work-title { font-size: 12px; color: rgba(237,235,232,.42); letter-spacing: .04em; margin: 18px 0 10px; }
 .step3-title { font-size: 20px; font-weight: 700; letter-spacing: -0.01em; margin: 4px 0 14px; }
 .notice-line { font-size: 13px; color: rgba(237,235,232,.62); padding: 12px 14px; border-left: 2px solid rgba(74,71,66,.75); margin: 6px 0 14px; line-height: 1.6; }
-/* 2단계 분석 탭: 가운데, 점·구분선 없이 밑줄만, 아래는 여백 */
-.st-key-viewer_tabs [data-baseweb="tab-list"] { justify-content: center; gap: 22px; }
-.st-key-viewer_tabs [data-baseweb="tab-border"] { display: none; }
-.st-key-viewer_tabs [data-baseweb="tab-highlight"] { background: #ff5a5f; }
-.st-key-viewer_tabs [data-baseweb="tab-panel"] { padding-top: 26px; }
+/* 2단계 두 칸 (시안 .stage2: 남는 폭 + 320px, 칸 사이 40px) */
+.st-key-stage2 { margin-top: 5px; gap: 40px !important; align-items: flex-start; justify-content: flex-start !important; }
+.st-key-stage2 > div:nth-child(1) { flex: 1 1 0 !important; width: auto !important; min-width: 0; }
+.st-key-stage2 > div:nth-child(2) { flex: 0 0 320px !important; width: 320px !important; margin-top: 71px; }  /* 탭 줄 높이 + 아래 여백만큼 내려 영상과 같은 줄에서 시작 */
+/* 2단계 분석 탭 (시안 .seg): 가운데, 글자 14px, 안쪽 여백 5px 14px, 켜진 탭만 굵게와 짧은 밑줄 */
+.st-key-viewer_tabs [role="tablist"] { justify-content: center; gap: 6px; border: 0; box-shadow: none; transform: translateX(180px); }
+.st-key-viewer_tabs [role="tablist"]::after, .st-key-viewer_tabs [role="tablist"]::before { display: none; }
+.st-key-viewer_tabs [role="tab"] { padding: 5px 14px; font-size: 14px; font-weight: 400; color: rgba(237,235,232,.62); background: none; position: relative; height: auto; }
+.st-key-viewer_tabs [role="tab"] p { font-size: 14px; font-weight: 400; color: inherit; margin: 0; }
+.st-key-viewer_tabs [role="tab"]:hover { color: rgb(237,235,232); }
+.st-key-viewer_tabs [role="tab"][aria-selected="true"] { color: rgb(237,235,232); }
+.st-key-viewer_tabs [role="tab"][aria-selected="true"] p { font-weight: 600; }
+.st-key-viewer_tabs [role="tab"] .react-aria-SelectionIndicator { display: none; }
+.st-key-viewer_tabs [role="tab"][aria-selected="true"]::after { content: ""; position: absolute; left: 14px; right: 14px; bottom: -6px; height: 2px; border-radius: 2px; background: #ff5a5f; }
+.st-key-viewer_tabs [role="tabpanel"] { padding-top: 39px; }
+.st-key-stage2_tool > div:first-child .work-title { margin-top: 0; }
+/* 2단계 오른쪽 위젯 이름표: 시안처럼 13px, 연한 글자 */
+.st-key-stage2_tool [data-testid="stWidgetLabel"] p { font-size: 13px; color: rgba(237,235,232,.62); font-weight: 400; }
+.st-key-stage2_tool [data-testid="stCaptionContainer"] { font-size: 12px; }
 /* 판정 이유 입력 줄 */
 .st-key-revision_box button { background: transparent; border: 0; color: #ff999c; font-weight: 700; }
 </style>
@@ -261,6 +281,14 @@ def memo_items(memos: list[dict], *, positions: dict, names: dict[str, str], uid
     return items
 
 
+def practice_items(case_id: str) -> list[dict]:
+    """Guest 연습 메모 (새 것부터). 내 메모라 고치고 지울 수 있다."""
+    stored = st.session_state.get(case_events.PRACTICE_PREFIX + case_id, [])
+    return [{"id": case_events.practice_id(i, m), "text": m["text"], "edited": bool(m.get("edited")),
+             "by": "연습 메모", "at": _when(m["at"]), "where": None, "own": True, "ai": None, "practice": True}
+            for i, m in reversed(list(enumerate(stored)))]
+
+
 def render_memos(case_id: str, memos: list[dict], *, positions: dict, names: dict[str, str],
                  uid: str | None, role: str, can_edit: bool, title: str = "메모", hide_ai: bool = False,
                  key: str = "ui_memos", narrow: bool = True, plain: bool = True, note: str = "") -> None:
@@ -272,16 +300,13 @@ def render_memos(case_id: str, memos: list[dict], *, positions: dict, names: dic
 
 
 # ── 2단계 아래: 보면서 쓰는 메모 ───────────────────────
-def render_memo_strip(case_id: str, *, store, user, role: str, positions: dict, names: dict[str, str]) -> None:
+def render_memo_strip(case_id: str, *, store, user, role: str, positions: dict, names: dict[str, str],
+                      tab: str = "img") -> None:
     if role == access.GUEST:
-        practice = [{**m, "memo_id": f"practice_{i}", "by": "guest"} for i, m in enumerate(
-            st.session_state.get(case_events.PRACTICE_PREFIX + case_id, []))]
         _mount("memos", {
-            "title": "연습 메모", "note": "(이 접속 동안만)", "writable": True, "quick": QUICK,
+            "title": "연습 메모", "note": "(이 접속 동안만)", "writable": True, "quick": QUICK_BY_TAB.get(tab, QUICK),
             "placeholder": "직접 소견을 적어 보세요 (Enter로 남기기)", "saveLabel": "연습 메모 남기기",
-            "items": [{"id": m["memo_id"], "text": m["text"], "edited": False, "by": "연습 메모",
-                       "at": _when(m["at"]), "where": None, "own": False, "ai": None, "practice": True}
-                      for m in reversed(practice)],
+            "items": practice_items(case_id),
         }, "ui_strip", case_id=case_id)
         return
     try:
@@ -295,7 +320,7 @@ def render_memo_strip(case_id: str, *, store, user, role: str, positions: dict, 
     write = role == users.REVIEWER and review_page._can_write(case, user.uid, role)
     show_msg()
     _mount("memos", {
-        "title": "메모", "note": "" if write else "(읽기 전용)", "writable": write, "quick": QUICK,
+        "title": "메모", "note": "" if write else "(읽기 전용)", "writable": write, "quick": QUICK_BY_TAB.get(tab, QUICK),
         "placeholder": "보면서 소견을 적고 Enter", "saveLabel": "저장하기",
         "items": memo_items(memos, positions=positions, names=names, uid=user.uid, role=role,
                             can_edit=role == users.REVIEWER),
@@ -376,9 +401,7 @@ def render_review_step(case_id: str, state: dict, *, store, user, role: str, pos
             llm_points = []
     ai, view = _ai_view(case_id, role, user)
     writable = can_edit and review_page._can_write(case, uid, role)
-    practice = [{"id": f"practice_{i}", "text": m["text"], "edited": False, "by": "연습 메모", "at": _when(m["at"]),
-                 "where": None, "own": False, "ai": None, "practice": True}
-                for i, m in enumerate(reversed(st.session_state.get(case_events.PRACTICE_PREFIX + case_id, [])))]
+    practice = practice_items(case_id)
     if role == access.GUEST and not access.can_view_case(state, None, access.GUEST):
         st.info("검토가 끝나고 공개된 케이스만 볼 수 있습니다.")
         return

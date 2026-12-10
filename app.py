@@ -549,7 +549,9 @@ elif page == CASE_PAGE:
     # ======================================
     # 2단계: 영상 분석 (왼쪽 탭 · 오른쪽 위치와 영상처리 옵션)
     # ======================================
-    viewer_col, tool_col = st.columns([7.2, 2.8], gap="large")
+    # [han 수정 2026-12-10] 시안 .stage2처럼: 왼쪽은 남는 폭, 오른쪽은 320px, 칸 사이 40px (폭과 간격은 case_steps._CSS)
+    with st.container(key="stage2", horizontal=True):
+        viewer_col, tool_col = st.container(key="stage2_view"), st.container(key="stage2_tool")
 
     with tool_col:
         st.markdown('<div class="work-title">위치</div>', unsafe_allow_html=True)
@@ -669,6 +671,8 @@ elif page == CASE_PAGE:
         "algorithm": algorithm, "params": dict(params),
     }
 
+    open_tab = "img"  # 지금 열린 분석 탭 (아래 메모 칸의 빠른 문구가 탭마다 다르다)
+
     # Load and process the selected MRI
     try:
         original, metadata = load_dicom(selected_file)
@@ -715,9 +719,12 @@ elif page == CASE_PAGE:
         
         
         with viewer_col:
+            # [han 수정 2026-12-10] on_change="rerun": 지금 열린 탭을 알아야 아래 메모 칸의 빠른 문구를 탭별로 바꾼다
             tab_view, tab_lv, tab_ai, tab_batch = st.tabs(
-                ["영상", "좌심실 기능", "AI 분할", "성능 검증"], key="viewer_tabs"
+                ["영상", "좌심실 기능", "AI 분할", "성능 검증"], key="viewer_tabs", on_change="rerun"
             )
+            open_tab = next((name for name, tab in zip(case_steps.TAB_KEYS, (tab_view, tab_lv, tab_ai, tab_batch))
+                             if tab.open), "img")
 
         with tab_lv:
             # 지금 단면의 ED·ES 위상 영상 (좌심실 기능 탭 오른쪽)
@@ -1548,7 +1555,7 @@ elif page == CASE_PAGE:
 
     # 2단계 아래: 보면서 바로 쓰는 메모 (그때의 프레임·처리 설정이 함께 저장된다)
     case_steps.render_memo_strip(selected_case.name, store=store, user=user, role=role,
-                                 positions=positions, names=display_names)
+                                 positions=positions, names=display_names, tab=open_tab)
     case_steps.render_pager(2, role, case_id=selected_case.name)
 
 page_notice()
