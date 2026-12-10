@@ -47,7 +47,12 @@
 
   /* ---------- 상단 바: 한 줄 56px, 세 덩어리(로고 · 메뉴 · 도구)를 같은 높이 가운데 정렬 ---------- */
   header.top { background: var(--panel); border-bottom: 1px solid var(--line); }
-  header.top .wrap { height: 56px; display: flex; align-items: center; gap: 36px; }
+  header.top .wrap { height: 56px; display: flex; align-items: center; gap: 36px; position: relative; }
+  /* Guest: 메뉴 없이 로고를 가운데로. 계정 버튼은 누르면 '로그아웃 →' */
+  body.guest #nav { display: none; }
+  body.guest .brand { position: absolute; left: 50%; transform: translateX(-50%); cursor: pointer; }
+  body.guest .tool.account .role { display: none; }
+  .tool.account.armed { border-color: var(--btn); color: var(--link); }
   .brand { display: flex; align-items: center; gap: 8px; font-weight: 700; font-size: 16px; white-space: nowrap; }
   nav { position: relative; display: flex; height: 100%; gap: 4px; }
   nav .nav-ind { position: absolute; bottom: -1px; left: 0; height: 2px; width: 0; background: var(--brand);
@@ -968,12 +973,24 @@
     // 역할을 바꿀 때는 밑줄이 미끄러지지 않고 바로 자리 잡게 한다
     ind.style.transition = "none"; moveNav();
     requestAnimationFrame(() => requestAnimationFrame(() => ind.style.transition = ""));
+    document.body.classList.toggle("guest", role === "guest");
+    document.querySelector(".tool.account").classList.remove("armed");
     window.role = role; roleChanged(role);
     document.getElementById("who").textContent = WHO[role][0];
     document.getElementById("roleLabel").textContent = WHO[role][1];
     show(MENUS[role][0][1]);
   }
   document.querySelectorAll(".demo button").forEach(b => b.onclick = () => setRole(b.dataset.role));
+  // Guest: 로고를 누르면 둘러보기로, 'Guest'를 누르면 '로그아웃 →'으로 바뀌고 한 번 더 누르면 나간다
+  document.querySelector(".brand").onclick = () => { if (window.role === "guest") document.querySelectorAll("#nav a")[0].click(); };
+  const account = document.querySelector(".tool.account");
+  account.onclick = e => {
+    if (window.role !== "guest") return;
+    e.stopPropagation();
+    if (!account.classList.contains("armed")) { account.classList.add("armed"); document.getElementById("who").textContent = "로그아웃 →"; return; }
+    toast("둘러보기를 마치고 로그인 화면으로 돌아갑니다"); account.classList.remove("armed"); document.getElementById("who").textContent = "Guest";
+  };
+  document.addEventListener("click", () => { if (account.classList.contains("armed")) { account.classList.remove("armed"); document.getElementById("who").textContent = "Guest"; } });
 
   // ---------- 관리 담당자 배정 화면 ----------
   const G = { "HF-I": "심부전(허혈성)", "HF-NI": "심부전(비허혈성)", "HYP": "좌심실 비대", "N": "정상" };
@@ -1312,7 +1329,7 @@
   let role = "admin", cwTab = null, cwCase = null, step = 1, sideTab = "hist", cwQuery = "";
   const PRACTICE = {};   // Guest 연습 메모: 이 접속 동안만
   const STEP3 = { reviewer: "검토", registrar: "보완", admin: "기록", guest: "연습" };
-  const stepNames = () => ["케이스 고르기", "영상 분석", STEP3[role]];
+  const stepNames = () => [role === "guest" ? "둘러보기" : "케이스 고르기", "영상 분석", STEP3[role]];
   // EF: 시안용 값 (실제로는 lv_function.case_lv_function 결과)
   const EF_BASE = { N: 58, HYP: 74, "HF-I": 27, "HF-NI": 22 };
   const efOf = id => { const g = id.replace(/^SC-/, "").replace(/-\d+$/, ""), n = +id.match(/\d+$/)[0];
@@ -1369,6 +1386,8 @@
   // ---------- 단계 이동 ----------
   function cwGo(n) {
     if (n > 1 && !cwCase) n = 1;
+    // Guest는 메뉴가 없다: 1단계는 둘러보기 화면(카드)으로 돌아간다
+    if (role === "guest" && n === 1 && document.getElementById("v-case").classList.contains("on")) { stopPlay(); document.querySelectorAll("#nav a")[0].click(); return; }
     const changed = n !== step;
     step = n;
     document.querySelectorAll("#v-case [data-step]").forEach(p => {
@@ -1724,7 +1743,8 @@
   const memoWhere = m => `단면 ${m.sl}, 위상 ${m.ph}${m.algo && m.algo !== "원본" ? ", " + m.proc : ""}`;
   function memoHtml(list, canEdit, practice = false) {
     const own = m => practice || (canEdit && m.by === ME.reviewer);
-    return `<div class="mlist" data-src="${practice ? "practice" : "case"}">` + (list.map((m, i) => `<div class="mrow" data-i="${i}">
+    // AI 결과 판정 메모는 담당자끼리의 기록이라 Guest에게 숨긴다 (data-i는 원래 번호 그대로)
+    return `<div class="mlist" data-src="${practice ? "practice" : "case"}">` + (list.map((m, i) => role === "guest" && m.ai ? "" : `<div class="mrow" data-i="${i}">
         <div class="mt">${typeof verdictBadge === "function" ? verdictBadge(m) : ""}${m.text}${m.edited ? ' <small>(수정됨)</small>' : ""}${m.ai ? `<small class="v-dice">${Object.entries(m.ai.dice).map(([k, v]) => `${k} Dice ${v}`).join(", ")}</small>` : ""}</div>
         <div class="mm by">${practice ? "연습 메모" : "commented by <b>" + who(m.by) + "</b>"} at ${m.at}</div>
         <div class="mm"><button class="where" title="이 메모를 쓸 때의 화면으로">${memoWhere(m)} ↗</button></div>
