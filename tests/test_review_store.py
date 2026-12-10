@@ -93,3 +93,35 @@ def test_memory_store_public_toggle_keeps_flag_and_history():
     assert store.get_case("C1")["public"] is True
     with pytest.raises(ValueError):
         store.set_public("C1", "rev", "reviewer", "yes")
+
+
+def test_public_toggle_in_viewer_saves_for_assigned_reviewer():
+    from streamlit.testing.v1 import AppTest
+
+    def app():
+        import streamlit as st
+
+        from src.backend.review_store import Change, MemoryReviewStore
+        from src.ui import viewer_tools
+
+        if "store" not in st.session_state:
+            store = MemoryReviewStore()
+            store.apply("C1", "boss", lambda c: Change(status="completed", assignee="rev"))
+            st.session_state.store = store
+
+        class User:
+            uid = st.session_state.get("uid", "rev")
+
+        store = st.session_state.store
+        viewer_tools.render_public_toggle("C1", store.get_case("C1"), store=store,
+                                          user=User(), role=st.session_state.get("role", "reviewer"))
+
+    at = AppTest.from_function(app).run()
+    at.toggle(key="public_C1").set_value(True).run()
+    assert not at.exception
+    assert at.session_state.store.get_case("C1")["public"] is True
+
+    other = AppTest.from_function(app)
+    other.session_state["uid"] = "other"
+    other.run()
+    assert len(other.toggle) == 0 and "비공개" in other.caption[0].value

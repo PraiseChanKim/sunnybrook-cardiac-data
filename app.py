@@ -628,6 +628,10 @@ elif page == CASE_PAGE:
     # 화면 이름: 담당자는 검토 칸이 읽어 둔 이름 목록, Guest는 가린 이름을 쓴다.
     display_names = {} if role == GUEST else st.session_state.get("review_names", {})
     with activity_box:
+        viewer_tools.render_public_toggle(
+            selected_case.name, case_states.get(selected_case.name),
+            store=get_review_store(), user=user, role=role,
+        )
         viewer_tools.render_case_requests(
             selected_case.name, case_states.get(selected_case.name),
             store=get_review_store(), user=user, role=role,

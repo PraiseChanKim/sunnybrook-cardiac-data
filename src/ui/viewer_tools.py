@@ -200,6 +200,32 @@ def _history(store, case_id: str) -> list[dict] | None:
         return None
 
 
+def _on_public(case_id: str, store, uid: str, role: str, key: str) -> None:
+    try:
+        store.set_public(case_id, uid, role, bool(st.session_state.get(key)))
+        st.toast("Guest에게 공개했습니다." if st.session_state.get(key) else "Guest 공개를 해제했습니다.")
+    except (PermissionDenied, ReviewStoreError, ValueError) as error:
+        st.session_state[key] = not st.session_state.get(key)
+        st.toast(str(error))
+
+
+def render_public_toggle(case_id: str, state: dict | None, *, store, user, role: str) -> None:
+    """Guest 공개 여부. 담당 검토자만 바꾸고(검토 중·완료), 다른 담당자는 상태만 본다. Guest에게는 안 보인다."""
+    if role == access.GUEST:
+        return
+    state = state or {}
+    public = state.get("public") is True
+    if access.can_set_public(state, user.uid, role):
+        key = f"public_{case_id}"
+        st.toggle(
+            "Guest 공개", value=public, key=key,
+            on_change=_on_public, args=(case_id, store, user.uid, role, key),
+            help="검토가 끝난 케이스 중 공개한 것만 Guest(로그인 없이 둘러보기)가 봅니다. 기본은 비공개입니다.",
+        )
+    else:
+        st.caption(f"Guest 공개: {'공개' if public else '비공개'} (담당 검토자가 정합니다)")
+
+
 def render_case_requests(case_id: str, state: dict | None, *, store, user, role: str,
                          names: dict[str, str], train_dir) -> None:
     """검토 탭 아래: 재검토 요청 사유(있으면)와 보완 영상 추가(등록·관리 담당자)."""

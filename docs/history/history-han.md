@@ -192,6 +192,21 @@
 - 관련 Issue: #51
 - 관련 PR: #50, #52, #53, #54, #55, #56, #57, #58
 
+**2026-12-10 | 팀원 han**
+
+**역할별 메뉴 개편 2차, 케이스 3단계 시안, LLM 수치 전송, Guest 공개 여부**
+
+- 메뉴를 역할별 첫 화면 + 공통 `케이스`로 정리: 관리(배정·케이스·접수·사용자), 검토(내 업무·케이스), 등록(접수·케이스), Guest(둘러보기·케이스). 검토 관리 화면은 케이스 화면 옆 탭(검토·이력·리포트)으로 합침 (`src/ui/ui_kit.py`, `assign_view.py`, `home_view.py`, `app.py`)
+- 관리 담당자 재배정 규칙 추가 (`src/review/review_status.py`, yusin 파일에 표시해 둠)
+- 케이스 화면 시안을 1 케이스 고르기 → 2 영상 분석(+보면서 메모) → 3 검토하기로 다시 설계 (`personal/han/design/ia-redesign.html`). 역할별 3단계(검토·보완·기록·연습), 관리 담당자 기록 화면(진행 흐름·확인할 점·배정/변경/다시 열기), 메모 수정·삭제, 메모 → 그 시점 이동, AI 분할 결과 판정 위치 이동, 서체 Pretendard
+- 기준 검토: 안내문 7쪽 "진단·임상 성능처럼 표현하지 않는다"에 맞춰 정상 범위 표시와 진단성 문구 제거
+- **LLM에 영상을 보내지 않고 수치만 보냄** (`src/backend/llm.py`, `comparison.py`, `analysis.py`, `src/ui/ai_comment_view.py`). 실제 병원 영상은 외부로 보낼 수 없다는 기준. 보내는 수치는 yechan의 `ai_evaluation.compare_masks`(Dice·IoU·면적·면적 오차·TP/FP/FN), 프레임 위치, 케이스 검증 요약. LLM은 설명과 "~일 수 있다"까지만, 판정어가 있으면 다시 요청. 겹침 구분은 앱이 Dice 기준값으로 정함
+- 영상·성능 검증 탭 LLM 요청 문구 초안과 검토하기의 "LLM 참고 모음" 설계 (`personal/han/design/llm-prompts.md`)
+- **Guest 공개 여부:** Guest는 검토 완료 + 담당 검토자가 공개한 케이스만 본다. 기본은 비공개 (`src/backend/access.py`, `review_store.py`의 `set_public`, 케이스 화면 검토 탭의 'Guest 공개' 토글). AI 분할 결과 판정 메모는 Guest에게 숨김
+- yusin PR #62(AI 결과 판정) 머지 후 충돌 정리, 이름을 'AI 분할 결과 판정'으로 바꿈
+- 전체 테스트 452개 통과 (실제 DB 쓰기 제외)
+- 관련 PR: #59(시안), #60
+
 ## 작성 규칙
 
 작업을 완료한 팀원은 다음 내용을 추가합니다.
