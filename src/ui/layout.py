@@ -75,6 +75,15 @@ html, body, [data-testid="stAppViewContainer"], p, li, label, input, textarea, b
 .st-key-top_tools button p { white-space: nowrap; font-size: 14px; }
 .st-key-help_menu button { border-color: transparent; }
 
+/* 글 입력 칸: 회색 바탕 상자 대신 밑줄만 (시안의 입력 칸 모양) */
+[data-testid="stTextInputRootElement"], [data-testid="stTextAreaRootElement"],
+[data-testid="stTextInput"] [data-baseweb="input"], [data-testid="stTextArea"] [data-baseweb="textarea"] {
+  background: transparent !important; border: 0 !important; border-bottom: 1px solid rgba(74,71,66,.75) !important;
+  border-radius: 0 !important; box-shadow: none !important; }
+[data-testid="stTextInputRootElement"]:focus-within, [data-testid="stTextAreaRootElement"]:focus-within {
+  border-bottom-color: #ff5a5f !important; }
+[data-testid="stTextInput"] input, [data-testid="stTextArea"] textarea { background: transparent !important; }
+
 /* 페이지 제목 */
 .page-title { font-size: 26px; font-weight: 700; margin: 6px 0 2px; }
 .page-sub { opacity: 0.6; font-size: 14px; margin-bottom: 12px; }
