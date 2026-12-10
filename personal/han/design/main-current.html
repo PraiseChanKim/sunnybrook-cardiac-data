@@ -1,0 +1,284 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Sunnybrook Cardiac PACS</title>
+<!--
+  현재 배포된 화면(s.jedutools.io:44045, Streamlit 1.67, 관리 담당자 로그인)을 HTML로 옮긴 것.
+  색·크기·위치는 실제 페이지의 계산된 스타일을 1440x900에서 재서 맞췄다.
+  이 파일을 바탕으로 디자인을 고쳐 나간다.
+-->
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Source+Sans+3:wght@400;600;700&display=swap" rel="stylesheet">
+<style>
+  :root {
+    --bg: rgb(23, 22, 20);
+    --side: rgb(33, 32, 29);
+    --text: rgb(237, 235, 232);
+    --border: rgb(74, 71, 66);
+    --field: rgb(45, 43, 39);
+    --btn: rgb(41, 39, 36);
+    --check: rgb(30, 29, 26);
+    --primary: rgb(207, 66, 80);
+    --link: rgb(133, 184, 248);
+    --track: rgba(190, 188, 182, 0.25);
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; height: 100%; }
+  body {
+    background: var(--bg); color: var(--text); font-size: 16px; line-height: 1.6;
+    font-family: "Source Sans", "Source Sans 3", "Source Sans Pro", -apple-system, "Apple SD Gothic Neo", sans-serif;
+    display: flex; overflow: hidden;
+  }
+  p { margin: 0; }
+  hr { border: none; border-bottom: 1px solid var(--border); margin: 0; width: 100%; }
+  .hrw { height: 49px; display: flex; align-items: center; }
+  .cap { font-size: 14px; opacity: 0.6; }
+  button, input, select { font: inherit; color: inherit; }
+
+  /* ---------- 사이드바 ---------- */
+  aside {
+    width: 320px; flex: none; background: var(--side); height: 100vh; overflow-y: auto;
+    padding: 76px 20px 40px;
+  }
+  aside > * + * { margin-top: 16px; }
+  aside h1 { margin: 0; font-size: 28px; font-weight: 700; line-height: 1.25; padding: 12px 0; height: 54px; display: flex; align-items: center; }
+  aside .sub { font-size: 14px; opacity: 0.6; line-height: 22px; }
+  .menu-label { font-size: 14px; line-height: 22px; margin-bottom: 6px; }
+  aside > .radio { display: flex; flex-direction: column; margin-top: 6px; }
+  .radio label {
+    display: flex; align-items: center; gap: 12px; padding: 10px 8px; margin-bottom: 5px; border-radius: 8px;
+    min-height: 45px; cursor: pointer; width: fit-content;
+  }
+  .radio .o {
+    width: 16px; height: 16px; border-radius: 50%; border: 1px solid var(--border); background: var(--side);
+    display: flex; align-items: center; justify-content: center; flex: none;
+  }
+  .radio label.on .o { background: var(--primary); border-color: var(--primary); }
+  .radio label.on .o::after { content: ""; width: 6px; height: 6px; border-radius: 50%; background: #fff; }
+  .radio label span { font-size: 18px; font-weight: 600; }
+  .acct-email { font-size: 16px; font-weight: 600; line-height: 26px; }
+  .s-btn {
+    height: 40px; padding: 4px 12px; border-radius: 8px; border: 1px solid var(--border); background: var(--btn);
+    cursor: pointer; font-size: 16px;
+  }
+  .s-btn:hover { border-color: var(--primary); color: var(--primary); }
+
+  /* ---------- 본문 ---------- */
+  .main { flex: 1; min-width: 0; height: 100vh; overflow-y: auto; position: relative; }
+  .topbar { position: sticky; top: 0; height: 60px; background: var(--bg); z-index: 3; display: flex; justify-content: flex-end; align-items: center; padding-right: 16px; }
+  .kebab { width: 28px; height: 28px; display: flex; align-items: center; justify-content: center; font-size: 20px; opacity: 0.8; }
+  .block { padding: 52px 80px 96px; }
+  #page > * + * { margin-top: 16px; }
+  .block > * + * { margin-top: 16px; }
+  h1.title { margin: 0; font-size: 44px; font-weight: 700; line-height: 1.2; padding: 10px 0; }
+  h2.page { margin: 0; font-size: 30px; font-weight: 600; line-height: 1.2; padding: 8px 0; }
+  h3 { margin: 0; font-size: 24px; font-weight: 600; line-height: 1.2; padding: 6px 0; }
+
+  /* 실제 화면의 열 폭 132 / 555 / 209px (본문 960px 기준) */
+  .cols { display: grid; grid-template-columns: 132fr 555fr 209fr; column-gap: 32px; align-items: start; }
+  .col { min-width: 0; }
+  .col > * + * { margin-top: 16px; }
+  .wlabel { font-size: 16px; font-weight: 500; margin-bottom: 8px; line-height: 1.4; }
+  .input, .select {
+    height: 40px; width: 100%; border-radius: 8px; border: 1px solid var(--border); background: var(--field);
+    padding: 0 12px; outline: none; font-size: 16px;
+  }
+  .input::placeholder { color: var(--text); opacity: 0.4; }
+  .input:focus, .select:focus { border-color: var(--primary); }
+  .select {
+    appearance: none; cursor: pointer;
+    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' viewBox='0 0 24 24' fill='none' stroke='%23edebe8' stroke-width='2'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");
+    background-repeat: no-repeat; background-position: right 10px center; padding-right: 32px;
+  }
+  .check { display: flex; align-items: center; gap: 8px; font-size: 16px; cursor: pointer; line-height: 1.5; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .check input { appearance: none; width: 16px; height: 16px; border-radius: 4px; border: 1px solid var(--border); background: var(--check); margin: 0; flex: none; cursor: pointer; display: grid; place-items: center; }
+  .check input:checked { background: var(--primary); border-color: var(--primary); }
+  .check input:checked::after { content: ""; width: 8px; height: 4px; border: 2px solid #fff; border-top: 0; border-right: 0; transform: rotate(-45deg) translate(1px, -1px); }
+
+  .slider .val { font-size: 14px; color: var(--primary); line-height: 1; height: 22px; position: relative; padding-top: 4px; }
+  .check span { overflow: hidden; text-overflow: ellipsis; }
+  .slider .val span { position: absolute; transform: translateX(-50%); }
+  input[type=range] { -webkit-appearance: none; appearance: none; width: 100%; height: 18px; background: transparent; margin: 0; cursor: pointer; display: block; }
+  input[type=range]::-webkit-slider-runnable-track { height: 4px; border-radius: 4px; background: linear-gradient(to right, var(--primary) var(--p, 0%), var(--track) var(--p, 0%)); }
+  input[type=range]::-webkit-slider-thumb { -webkit-appearance: none; width: 12px; height: 12px; border-radius: 50%; background: var(--primary); margin-top: -4px; }
+  input[type=range]::-moz-range-track { height: 4px; border-radius: 4px; background: var(--track); }
+  input[type=range]::-moz-range-progress { height: 4px; background: var(--primary); }
+  input[type=range]::-moz-range-thumb { width: 12px; height: 12px; border: none; border-radius: 50%; background: var(--primary); }
+  .slider .ends { display: flex; justify-content: space-between; font-size: 14px; opacity: 0.6; display: none; }
+
+  .plot { position: relative; height: 460px; background: #000; overflow: hidden; }
+  .plot .img { position: absolute; inset: 0; display: flex; justify-content: center; }
+  .plot img { height: 460px; width: 460px; object-fit: fill; display: block; }
+  .plot .modebar { position: absolute; top: 2px; right: 2px; display: flex; gap: 2px; opacity: 0; transition: opacity 0.2s; }
+  .plot:hover .modebar { opacity: 1; }
+  .modebar span { width: 22px; height: 22px; display: flex; align-items: center; justify-content: center; color: rgba(255,255,255,0.45); }
+  .modebar svg { width: 14px; height: 14px; }
+
+  .expander { border: 1px solid var(--border); border-radius: 8px; }
+  .expander summary { height: 38px; display: flex; align-items: center; gap: 8px; padding: 0 16px; cursor: pointer; list-style: none; font-size: 14px; }
+  .expander summary::-webkit-details-marker { display: none; }
+  .expander summary svg { width: 18px; height: 18px; transition: transform 0.2s; }
+  .expander[open] summary svg { transform: rotate(90deg); }
+  .expander .body { padding: 0 16px 16px; }
+  .expander .body > * + * { margin-top: 16px; }
+
+  .metrics { display: grid; grid-template-columns: repeat(3, 1fr); column-gap: 16px; }
+  .metric .l { font-size: 14px; line-height: 1.4; }
+  .metric .v { font-size: 36px; line-height: 1.5; }
+
+  a { color: var(--link); }
+
+  .alert { border-radius: 8px; padding: 16px; font-size: 16px; }
+  .alert.ok { background: rgba(61, 157, 103, 0.2); color: rgb(124, 210, 156); }
+  .alert.info { background: rgba(61, 116, 206, 0.2); color: rgb(140, 182, 245); }
+</style>
+</head>
+<body>
+
+<aside>
+  <h1>■ Sunnybrook PACS</h1>
+  <p class="sub">Cardiac MRI Management System</p>
+  <div class="hrw"><hr></div>
+  <div class="menu-label">메뉴</div>
+  <div class="radio" id="menu"></div>
+  <div class="hrw"><hr></div>
+  <div class="acct-email">admin@example.com</div>
+  <p class="sub">관리 담당자</p>
+  <button class="s-btn">로그아웃</button>
+  <p class="sub">교육 및 연구용 시스템</p>
+  <p class="sub">실제 의료 진단용이 아닙니다.</p>
+</aside>
+
+<div class="main">
+  <div class="topbar"><span class="kebab">⋮</span></div>
+  <div class="block">
+    <h1 class="title">Sunnybrook Cardiac PACS</h1>
+    <p class="cap">Medical Image Management &amp; Analysis</p>
+    <div class="hrw"><hr></div>
+    <div id="page"></div>
+  </div>
+</div>
+
+<script>
+  const MENU = ['대시보드', 'MRI 뷰어', '케이스 관리', '검토 관리', '사용자 관리'];
+  let page = 'MRI 뷰어';
+  let frame = 1;
+
+  const chevron = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="m9 6 6 6-6 6"/></svg>';
+  const mb = d => `<span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">${d}</svg></span>`;
+
+  function viewer() {
+    return `
+      <h2 class="page">MRI Viewer</h2>
+      <div class="cols">
+        <div class="col">
+          <h3>Case Browser</h3>
+          <div><div class="wlabel">케이스 검색</div><input class="input" placeholder="SC-HF-I-01"></div>
+          <div><div class="wlabel">케이스 선택</div><select class="select"><option>SC-HF-I-01</option><option>SC-HF-I-02</option><option>SC-HF-I-04</option><option>SC-HF-I-40</option><option>SC-HF-NI-03</option></select></div>
+          <label class="check"><input type="checkbox"><span>윤곽선 있는 영상만 보기</span></label>
+          <div class="slider">
+            <div class="wlabel">영상 번호</div>
+            <div class="val"><span id="fval" style="left:6px">${frame}</span></div>
+            <input type="range" id="frame" min="1" max="240" value="${frame}">
+          </div>
+          <p class="cap" id="total">총 240개 영상</p>
+          <p class="cap" id="fname">파일: IM-0001-${String(frame).padStart(4, '0')}.dcm</p>
+        </div>
+
+        <div class="col">
+          <h3>Image Viewer</h3>
+          <p class="cap">마우스 휠: 확대/축소 | 드래그: 이동 | 상단 도구: 초기화</p>
+          <p class="cap">Original</p>
+          <div class="plot">
+            <div class="img"><img src="assets/sc-hf-i-01-0001.png" alt="SC-HF-I-01 영상"></div>
+            <div class="modebar">
+              ${mb('<path d="M4 8h3l2-3h6l2 3h3v11H4z"/><circle cx="12" cy="13" r="3.5"/>')}
+              ${mb('<circle cx="11" cy="11" r="6"/><path d="M20 20l-4.5-4.5"/>')}
+              ${mb('<path d="M12 3v18M3 12h18"/>')}
+              ${mb('<path d="M5 12h14M12 5v14"/>')}
+              ${mb('<path d="M5 12h14"/>')}
+              ${mb('<path d="M4 4l16 16M20 4 4 20"/>')}
+              ${mb('<path d="M3 11l9-7 9 7v9H3z"/>')}
+              ${mb('<path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/>')}
+            </div>
+          </div>
+          <div class="hrw"><hr></div>
+          <details class="expander"><summary>${chevron}AI Cardiac Segmentation</summary>
+            <div class="body"><p class="cap">AI 분할 실행 버튼과 결과가 여기에 표시됩니다.</p><button class="s-btn">AI 분할 실행</button></div>
+          </details>
+          <div class="hrw"><hr></div>
+          <h3>DICOM Metadata</h3>
+          <div class="metrics">
+            <div class="metric"><div class="l">Width</div><div class="v">256</div></div>
+            <div class="metric"><div class="l">Height</div><div class="v">256</div></div>
+            <div class="metric"><div class="l">Modality</div><div class="v">MR</div></div>
+          </div>
+          <p class="cap" id="inst">Instance Number: ${frame}</p>
+        </div>
+
+        <div class="col">
+          <h3>Analysis Tools</h3>
+          <div><div class="wlabel">영상처리 선택</div><select class="select"><option>Original</option><option>CLAHE</option><option>Gaussian Blur</option><option>Canny Edge</option></select></div>
+          <label class="check"><input type="checkbox" checked><span>원본 / 결과 비교</span></label>
+          <label class="check"><input type="checkbox"><span>ROI 분석 모드</span></label>
+          <label class="check"><input type="checkbox"><span>좌심실 윤곽선 표시</span></label>
+          <div class="hrw"><hr></div>
+          <h3>검토 패널</h3>
+          <p class="cap">SC-HF-I-01 · 상태 배정 · 담당 <a href="#">reviewer@example.com</a></p>
+          <p class="cap">업무 목록·전체 이력·요약 리포트는 '검토 관리' 메뉴에서 볼 수 있어요.</p>
+        </div>
+      </div>`;
+  }
+
+  function dashboard() {
+    return `
+      <h2 class="page">Dashboard</h2>
+      <div class="metrics">
+        <div class="metric"><div class="l">로컬 MRI 케이스</div><div class="v">15</div></div>
+        <div class="metric"><div class="l">영상처리 알고리즘</div><div class="v">3종</div></div>
+        <div class="metric"><div class="l">개발 상태</div><div class="v">진행 중</div></div>
+      </div>
+      <h3 style="margin-top:16px">구현된 기능</h3>
+      <div class="alert ok" style="margin-top:16px">DICOM 영상 로딩</div>
+      <div class="alert ok" style="margin-top:16px">CLAHE / Gaussian Blur / Canny Edge</div>
+      <div class="alert info" style="margin-top:16px">Firebase 및 검토 관리 기능은 추후 연동 예정입니다.</div>`;
+  }
+
+  function other(name) {
+    const en = { '케이스 관리': 'Case Management', '검토 관리': 'Review Management', '사용자 관리': 'User Management' }[name];
+    return `<h2 class="page">${en}</h2><p class="cap" style="margin-top:16px">이 화면은 다음 단계에서 옮깁니다.</p>`;
+  }
+
+  function setFrame(v) {
+    frame = v;
+    const r = document.getElementById('frame');
+    const pct = (v - 1) / 239 * 100;
+    r.style.setProperty('--p', pct + '%');
+    const lbl = document.getElementById('fval');
+    lbl.textContent = v;
+    lbl.style.left = `calc(${pct}% + ${6 - pct * 0.12}px)`;
+    document.getElementById('fname').textContent = `파일: IM-0001-${String(v).padStart(4, '0')}.dcm`;
+    document.getElementById('inst').textContent = `Instance Number: ${v}`;
+  }
+
+  function render() {
+    document.getElementById('menu').innerHTML = MENU.map(m =>
+      `<label class="${m === page ? 'on' : ''}" data-m="${m}"><span class="o"></span><span>${m}</span></label>`).join('');
+    document.getElementById('page').innerHTML =
+      page === 'MRI 뷰어' ? viewer() : page === '대시보드' ? dashboard() : other(page);
+    const r = document.getElementById('frame');
+    if (r) { setFrame(frame); r.addEventListener('input', e => setFrame(+e.target.value)); }
+  }
+
+  document.getElementById('menu').addEventListener('click', e => {
+    const l = e.target.closest('label[data-m]');
+    if (!l || l.dataset.m === page) return;
+    page = l.dataset.m;
+    render();
+  });
+  render();
+</script>
+</body>
+</html>

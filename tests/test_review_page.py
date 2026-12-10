@@ -55,7 +55,7 @@ def run_as(env, uid, page="MRI 뷰어", at=None):
     at = at or AppTest.from_file(str(ROOT / "app.py"), default_timeout=90)
     at.run()
     if page != "MRI 뷰어":
-        at.sidebar.radio[0].set_value(page).run()
+        at.radio(key="nav_page").set_value(page).run()
     assert not at.exception, at.exception
     return at
 
@@ -86,6 +86,27 @@ def test_admin_assigns_and_reviewer_writes_in_viewer(env):
     assert memo["by"] == "rev1" and memo["processing"]["algorithm"] == "clahe"
 
 
+def test_admin_reassigns_case_to_another_reviewer(env):
+    at = run_as(env, "admin1")
+    at.selectbox(key="review_assign_to").set_value("rev1").run()
+    at.button(key="panel_act_assign").click().run()
+    cid = first_case()
+
+    # 배정하면 목록 순서가 바뀌므로 방금 배정한 케이스를 다시 고른다.
+    radio = at.radio(key="work_case")
+    radio.set_value(radio.options.index(cid)).run()
+
+    # 배정된 케이스에는 '담당자 변경'이 보이고, 지금 담당자(rev1)는 고를 수 없다.
+    box = at.selectbox(key="review_assign_to")
+    assert "rev1" not in box.options
+    box.set_value("rev2").run()
+    at.button(key="panel_act_reassign").click().run()
+    assert not at.exception, at.exception
+    assert store().cases[cid]["assignee"] == "rev2"
+    assert store().cases[cid]["status"] == "assigned"
+    assert store().history[-1]["action"] == "reassign"
+
+
 def test_other_reviewer_cannot_see_unfinished_case(env):
     # 다른 검토자에게 배정되어 아직 끝나지 않은 케이스는 보이지 않는다 (docs/access-policy.md)
     at = run_as(env, "admin1")
@@ -107,8 +128,8 @@ def test_other_reviewer_reads_completed_case_without_writing(env):
     assert store().cases[cid]["status"] == "completed"
 
     at = run_as(env, "rev2")
-    case_box = [s for s in at.selectbox if s.label == "케이스 선택"][0]
-    assert case_box.options == [cid]  # 완료된 케이스만 보인다
+    case_list = at.radio(key="work_case")
+    assert case_list.options == [cid]  # 완료된 케이스만 보인다
     assert "panel_save" not in [b.key for b in at.button]
     assert any("담당 검토자는" in i.value for i in at.info)
 
@@ -161,7 +182,29 @@ def test_revision_and_registrar_resubmit_in_viewer(env):
 
     # 등록 담당자는 검토 관리 메뉴가 없어도 MRI 뷰어 패널에서 재제출
     at = run_as(env, "reg1")
+    # 등록 담당자에게 보완 요청 사유와 보완 영상 추가 칸이 보인다.
+    assert any("재촬영 필요" in w.value for w in at.warning)
+    assert "영상 추가" in [b.label for b in at.button]
     at.button(key="panel_act_resubmit").click().run()
     assert store().cases[cid]["status"] == "in_review"
     assert [h["action"] for h in store().history] == [
         "assign", "start", "request_revision", "resubmit"]
+
+
+def test_viewer_shows_case_header_tools_and_lv_function(env):
+    at = run_as(env, "admin1")
+    cid = at.radio(key="work_case").options[0]
+    text = " ".join(m.value for m in at.markdown)
+    assert f'<span class="case-id">{cid}</span>' in text  # 케이스 머리글
+    assert "영상 출처" in text  # 하단 안내
+    labels = [m.label for m in at.metric]
+    assert "박출률 (EF)" in labels  # 좌심실 기능 탭
+    assert any(d.proto.label == "PNG 저장" for d in at.get("download_button"))
+    assert not at.error, [e.value for e in at.error]
+    assert any(e.label == "DICOM 정보" for e in at.expander)
+
+    # 밝기·대비를 바꿔도 화면이 깨지지 않는다.
+    at.slider(key="view_width").set_value(120.0).run()
+    assert not at.exception
+    at.radio(key="view_mode").set_value("분석").run()
+    assert not at.exception

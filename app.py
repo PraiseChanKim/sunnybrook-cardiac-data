@@ -41,49 +41,34 @@ from src.imaging.image_processing import (
     apply_canny,
 )
 from src.ui.ai_comment_view import render_ai_comment
-from src.ui.auth_view import pages_for, render_account, require_login
+from src.ui.auth_view import require_login
+from src.ui.auth_view import ROLE_LABELS
+from src.backend.access import GUEST
+from src.ui.case_admin_view import render_case_admin
+from src.ui.guest_view import render_guest_panel
+from src.ui.dashboard_view import FOCUS_KEY, render_dashboard
+from src.ui.layout import page_notice, page_title, render_top_bar
 from src.review.review_page import render_review_page, render_review_panel
 from src.review.review_page import get_store as get_review_store
 from src.backend.access import can_view_case, require_view
+from src.backend.worklist import build_worklist
+from src.review.review_status import STATUS_LABELS
+from src.ui.cine_view import cine_state_key, load_case_series, render_cine_player
 from src.backend.review_store import ReviewStoreError
 from src.backend.users import PermissionDenied
 from src.ui.user_admin_view import render_user_management
+from src.ui import viewer_tools
 
 st.set_page_config(
     page_title="Sunnybrook Cardiac PACS",
     page_icon="🫀",
     layout="wide",
-    initial_sidebar_state=320,
+    initial_sidebar_state="collapsed",
 )
 
 
 st.markdown("""
 <style>
-
-/* ==============================
-   1. 사이드바 제목
-============================== */
-
-section[data-testid="stSidebar"] h1 {
-    font-size: 28px !important;
-    font-weight: 700 !important;
-}
-
-/* ==============================
-   2. 사이드바 메뉴
-============================== */
-
-section[data-testid="stSidebar"] [role="radiogroup"] label {
-    padding: 10px 8px !important;
-    margin-bottom: 5px !important;
-    border-radius: 8px !important;
-    min-height: 45px !important;
-}
-
-section[data-testid="stSidebar"] [role="radiogroup"] label p {
-    font-size: 18px !important;
-    font-weight: 600 !important;
-}
 
 /* ==============================
    3. 메인 화면 제목
@@ -168,6 +153,7 @@ CONTOUR_DIR = (
 
 def render_zoomable_image(image, key, contours=None):
     height, width = image.shape
+    level, window_width = viewer_tools.current_window()  # 밝기·대비: 표시 범위만 바꾼다
 
     fig = go.Figure(
         data=go.Heatmap(
@@ -176,8 +162,8 @@ def render_zoomable_image(image, key, contours=None):
                 [0.0, "#000000"],
                 [1.0, "#FFFFFF"],
             ],
-            zmin=0,
-            zmax=255,
+            zmin=level - window_width / 2,
+            zmax=level + window_width / 2,
             showscale=False,
             hoverinfo="skip",
             zsmooth=False,
@@ -356,31 +342,13 @@ def show_roi_comparison(before, after, algorithm, title):
 user, role = require_login()
 
 # ------------------------------------------
-# Sidebar
+# 상단 바 (로고 · 역할별 메뉴 · 계정)
 # ------------------------------------------
 
-st.sidebar.title("■ Sunnybrook PACS")
-st.sidebar.caption("Cardiac MRI Management System")
-st.sidebar.divider()
+page = render_top_bar(user, role)
 
-page = st.sidebar.radio(
-    "메뉴",
-    pages_for(role),
-    index=1,
-)
-
-st.sidebar.divider()
-render_account(user, role)
-st.sidebar.caption("교육 및 연구용 시스템")
-st.sidebar.caption("실제 의료 진단용이 아닙니다.")
-
-# ------------------------------------------
-# Main Header
-# ------------------------------------------
-
-st.title("Sunnybrook Cardiac PACS")
-st.caption("Medical Image Management & Analysis")
-st.divider()
+# 역할별 업무 목록 제목
+WORKLIST_TITLES = {"reviewer": "내 업무", "admin": "전체 케이스", "registrar": "케이스", "guest": "검토가 끝난 케이스"}
 
 # ------------------------------------------
 # Local Dataset
@@ -400,26 +368,14 @@ else:
 # ------------------------------------------
 
 if page == "대시보드":
-    st.header("Dashboard")
-
-    col1, col2, col3 = st.columns(3)
-
-    col1.metric("로컬 MRI 케이스", len(cases))
-    col2.metric("영상처리 알고리즘", "3종")
-    col3.metric("개발 상태", "진행 중")
-
-    st.subheader("구현된 기능")
-    st.success("DICOM 영상 로딩")
-    st.success("CLAHE / Gaussian Blur / Canny Edge")
-
-    st.info("Firebase 및 검토 관리 기능은 추후 연동 예정입니다.")
+    page_title("대시보드", f"{ROLE_LABELS[role]} 기준 · 볼 수 있는 케이스만 셉니다")
+    render_dashboard([case.name for case in cases], user, role)
 
 # ------------------------------------------
 # MRI Viewer
 # ------------------------------------------
 
 elif page == "MRI 뷰어":
-    st.header("MRI Viewer")
 
     if not cases:
         st.error(
@@ -447,38 +403,68 @@ elif page == "MRI 뷰어":
     if not viewable_cases:
         st.info(
             "지금 볼 수 있는 케이스가 없습니다. "
-            "배정된 케이스나 검토가 끝난 케이스가 생기면 여기에 보입니다."
+            + ("담당자의 검토가 끝난 케이스가 생기면 여기에 보입니다."
+               if role == GUEST else
+               "배정된 케이스나 검토가 끝난 케이스가 생기면 여기에 보입니다.")
         )
         st.stop()
 
+    # 케이스 머리글: 케이스를 고른 뒤 맨 아래에서 채운다 (이름 목록을 검토 칸이 읽은 뒤)
+    header_box = st.container()
+
     browser_col, viewer_col, tool_col = st.columns(
-    [2, 7.5, 3],
-    gap="medium",
+        [2.3, 7, 3],
+        gap="medium",
     )
 
-    # Case Browser
+    # ======================================
+    # 왼쪽: 업무 목록 + 영상 위치(단면·위상)
+    # ======================================
     with browser_col:
-        st.subheader("Case Browser")
-
         keyword = st.text_input(
             "케이스 검색",
-            placeholder="SC-HF-I-01",
+            placeholder="케이스 검색",
+            label_visibility="collapsed",
         )
 
-        filtered_cases = [
-            case for case in viewable_cases
-            if keyword.lower() in case.name.lower()
-        ]
+        # 역할별로 묶은 업무 목록 (docs/access-policy.md 범위 안에서만)
+        local_ids = {case.name: case for case in viewable_cases}
+        groups = build_worklist(
+            [case_states.get(name, {"case_id": name}) for name in local_ids],
+            user.uid,
+            role,
+        )
+        listed = []  # (케이스 Path, 묶음 제목, 상태)
+        for group in groups:
+            for state in group["cases"]:
+                name = state["case_id"]
+                if keyword.strip().lower() in name.lower():
+                    listed.append((local_ids[name], group["title"], state.get("status")))
 
-        if not filtered_cases:
+        if not listed:
             st.warning("검색 결과가 없습니다.")
             st.stop()
 
-        selected_case = st.selectbox(
-            "케이스 선택",
-            filtered_cases,
-            format_func=lambda path: path.name,
+        st.markdown(f"**{WORKLIST_TITLES.get(role, '케이스')}**")
+        # 대시보드에서 케이스를 눌러 들어왔으면 그 케이스를 고른 상태로 연다
+        focus = st.session_state.pop(FOCUS_KEY, None)
+        listed_names = [path.name for path, _, _ in listed]
+        if focus in listed_names:
+            st.session_state["work_case"] = listed_names.index(focus)
+        elif st.session_state.get("work_case", 0) >= len(listed):
+            st.session_state["work_case"] = 0  # 목록이 줄어들면 첫 케이스로
+        picked = st.radio(
+            "케이스",
+            range(len(listed)),
+            format_func=lambda i: listed[i][0].name,
+            captions=[
+                f"{title} · {STATUS_LABELS.get(status or 'received', '접수')}"
+                for _, title, status in listed
+            ],
+            key="work_case",
+            label_visibility="collapsed",
         )
+        selected_case = listed[picked][0]
 
         # 영상·AI·검토 패널을 읽기 직전에 한 번 더 확인한다.
         try:
@@ -487,94 +473,76 @@ elif page == "MRI 뷰어":
             st.error(str(error))
             st.stop()
 
-        
-        # ======================================
-        # DICOM 영상 목록
-        # ======================================
+        st.divider()
+        st.markdown("**영상 위치**")
 
-        dicom_files = sorted(
-            (selected_case / "DICOM").glob("*.dcm")
-        )
-
-        if not dicom_files:
+        # DICOM 헤더로 단면(심장 위→아래)과 위상(심장 주기)을 나눈다. 파일명 순서에 기대지 않는다.
+        series = load_case_series(str(TRAIN_DIR), selected_case.name)
+        if not series:
             st.warning("이 케이스에 DICOM 파일이 없습니다.")
             st.stop()
+        slice_count = len(series)
+        # 케이스의 모든 DICOM 파일 (케이스 성능 검증 탭에서 씀)
+        dicom_files = sorted(frame.path for frames in series.values() for frame in frames)
 
-        total_images = len(dicom_files)
+        selected_slice = st.selectbox(
+            "단면 (심장 위 → 아래)",
+            list(series),
+            format_func=lambda n: f"단면 {n} / {slice_count}",
+            index=(slice_count - 1) // 2,  # 처음에는 심장 가운데 단면 (좌심실이 잘 보임)
+            key=f"slice_{selected_case.name}",
+        )
+        slice_frames = series[selected_slice]
+        phase_count = len(slice_frames)
 
-        # ======================================
-        # 윤곽선 있는 영상 필터
-        # ======================================
+        contour_phases = [
+            frame.phase for frame in slice_frames
+            if load_contours(CONTOUR_DIR, selected_case.name, frame.path.stem)
+        ]
 
         only_contours = st.checkbox(
-            "윤곽선 있는 영상만 보기",
+            "윤곽선 있는 위상만",
             value=False,
+            key="only_contours",
         )
 
         if only_contours:
-
-            contour_folder = (
-                CONTOUR_DIR
-                / selected_case.name
-                / "contours-manual"
-                / "IRCCI-expert"
-            )
-
-            annotated_files = []
-
-            for dicom_file in dicom_files:
-
-                inner_path = contour_folder / (
-                    f"{dicom_file.stem}-icontour-manual.txt"
-                )
-
-                outer_path = contour_folder / (
-                    f"{dicom_file.stem}-ocontour-manual.txt"
-                )
-
-                # 내벽 또는 외벽이 하나라도 있으면 포함
-                if inner_path.is_file() or outer_path.is_file():
-                    annotated_files.append(dicom_file)
-
-            if not annotated_files:
-                st.warning(
-                    "현재 케이스에 윤곽선 데이터가 있는 "
-                    "MRI 영상이 없습니다."
-                )
+            if not contour_phases:
+                st.info("이 단면에는 전문가 윤곽선이 있는 위상이 없습니다.")
                 st.stop()
-
-            # 윤곽선 영상만 드롭다운으로 선택
-            selected_file = st.selectbox(
-                "윤곽선 영상 선택",
-                annotated_files,
-                format_func=lambda path: path.name,
+            selected_phase = st.selectbox(
+                "위상",
+                contour_phases,
+                format_func=lambda p: f"위상 {p} / {phase_count}",
+                key=f"phase_c_{selected_case.name}_{selected_slice}",
             )
-
-            st.success(
-                f"윤곽선 영상 {len(annotated_files)}개 "
-                f"/ 전체 {total_images}개"
-            )
-
         else:
-
-            # 기존 전체 영상 슬라이더
-            image_number = st.slider(
-                "영상 번호",
+            selected_phase = st.slider(
+                "위상 (분석할 한 장)",
                 min_value=1,
-                max_value=total_images,
+                max_value=phase_count,
                 value=1,
+                key=f"phase_{selected_case.name}_{selected_slice}",
             )
 
-            selected_file = dicom_files[image_number - 1]
-
-            st.caption(f"총 {total_images}개 영상")
-
+        selected_file = slice_frames[selected_phase - 1].path
         st.caption(f"파일: {selected_file.name}")
+        if contour_phases:
+            st.caption("전문가 윤곽: 위상 " + ", ".join(map(str, contour_phases)))
+        # 케이스 전체에서 정한 확장기말(ED)·수축기말(ES) 위상 (재생 화면 표시와 좌심실 기능 탭에 씀)
+        lv_result = viewer_tools.case_lv(str(TRAIN_DIR), selected_case.name, str(CONTOUR_DIR))
+        markers = viewer_tools.phase_markers(lv_result)
+        if markers:
+            st.caption(" · ".join(f"{name} 위상 {phase}" for phase, name in sorted(markers.items())))
 
 
     # Analysis Tools
     with tool_col:
-        st.subheader("Analysis Tools")
+        # 검토 칸을 위에 두고, 영상 분석 옵션은 그 아래에 둔다.
+        review_box = st.container()
+        activity_box = st.container()  # 보완 요청 사유 · 보완 영상 추가 · 처리 이력
+        st.divider()
+        st.markdown("**영상 분석**")
 
         algorithm = st.selectbox(
             "영상처리 선택",
@@ -627,10 +595,25 @@ elif page == "MRI 뷰어":
         value=False,
         )
 
-        st.divider()
+    # 영상을 보면서 바로 검토 상태·메모를 남기는 패널 (C 담당 검토 기능)
+    with review_box:
+        if role == GUEST:
+            render_guest_panel(selected_case.name, case_states.get(selected_case.name))
+        else:
+            render_review_panel(selected_case.name, selected_file.stem, algorithm, params, user, role)
 
-        # 영상을 보면서 바로 검토 상태·메모를 남기는 패널 (C 담당 검토 기능)
-        render_review_panel(selected_case.name, selected_file.stem, algorithm, params, user, role)
+    # 화면 이름: 담당자는 검토 칸이 읽어 둔 이름 목록, Guest는 가린 이름을 쓴다.
+    display_names = {} if role == GUEST else st.session_state.get("review_names", {})
+    with activity_box:
+        viewer_tools.render_case_activity(
+            selected_case.name, case_states.get(selected_case.name),
+            store=get_review_store(), user=user, role=role,
+            names=display_names, train_dir=TRAIN_DIR,
+        )
+    viewer_tools.render_case_header(
+        header_box, selected_case.name, case_states.get(selected_case.name),
+        slice_count=slice_count, phase_count=phase_count, role=role, names=display_names,
+    )
 
     # Load and process the selected MRI
     try:
@@ -678,405 +661,449 @@ elif page == "MRI 뷰어":
         
         
         with viewer_col:
-            st.subheader("Image Viewer")
+            tab_view, tab_lv, tab_ai, tab_batch = st.tabs(
+                ["영상", "좌심실 기능", "AI 분할", "케이스 성능 검증"], key="viewer_tabs"
+            )
 
-            # ==================================
-            # ROI 분석 모드
-            # ==================================
+        with tab_lv:
+            viewer_tools.render_lv_function(lv_result, selected_slice)
 
-            if roi_enabled:
+        with tab_view:
+            # 재생: 같은 단면의 위상 20장을 반복 재생 (cine)
+            # 분석: 고른 위상 한 장에 영상처리·ROI·윤곽 면적 분석
+            mode_col, window_col, save_col = st.columns(
+                [3, 1.4, 1.2], vertical_alignment="center"
+            )
+            view_mode = mode_col.radio(
+                "보기",
+                ["재생", "분석"],
+                horizontal=True,
+                key="view_mode",
+                label_visibility="collapsed",
+            )
+            view_window = viewer_tools.render_window_control(window_col, original)
+            viewer_tools.render_snapshot_button(
+                save_col, original, contours,  # 윤곽선 표시를 켰을 때만 채워져 있다
+                case_id=selected_case.name, slice_no=selected_slice,
+                phase=selected_phase, window=view_window,
+            )
 
-                # 원본 MRI와 처리 결과를 나란히 배치
-                original_col, processed_col = st.columns(
-                    [1, 1],
-                    gap="medium",
+            if view_mode == "재생":
+                render_cine_player(
+                    slice_frames,
+                    case_id=selected_case.name,
+                    contour_root=CONTOUR_DIR,
+                    overlay=show_contours,
+                    size=480,
+                    start_phase=selected_phase,
+                    title=f"{selected_case.name} · 단면 {selected_slice}/{slice_count}",
+                    state_key=cine_state_key(selected_case.name, selected_slice),
+                    markers=markers,
+                    window=view_window,
+                )
+                st.caption(
+                    "재생은 이 단면의 위상 전체를 반복합니다. "
+                    "영상처리·ROI는 '분석'에서 고른 위상 한 장에 적용됩니다."
                 )
 
-                roi_result = None
-
+            if view_mode == "분석":
                 # ==================================
-                # 왼쪽: 원본 MRI + ROI 선택
+                # ROI 분석 모드
                 # ==================================
 
-                with original_col:
+                if roi_enabled:
 
-                    st.caption("Original MRI + ROI")
-
-                    img_height, img_width = original.shape
-
-                    display_width = 400
-                    display_height = round(
-                        img_height * display_width / img_width
+                    # 원본 MRI와 처리 결과를 나란히 배치
+                    original_col, processed_col = st.columns(
+                        [1, 1],
+                        gap="medium",
                     )
 
-                    # 원본 MRI 위에 좌심실 윤곽선 추가
-                    roi_display_source = (
-                        draw_contours(original, contours)
-                        if contours
-                        else original
-                    )
+                    roi_result = None
 
-                    display_image = Image.fromarray(
-                        roi_display_source
-                    ).resize(
-                        (display_width, display_height),
-                        resample=Image.Resampling.NEAREST,
-                    )
+                    # ==================================
+                    # 왼쪽: 원본 MRI + ROI 선택
+                    # ==================================
 
-                    rect = st_cropper(
-                        display_image,
-                        realtime_update=True,
-                        box_color="#00FF00",
-                        aspect_ratio=None,
-                        return_type="box",
-                        should_resize_image=False,
-                        key=(
-                            f"roi_{selected_case.name}_"
-                            f"{selected_file.name}"
-                        ),
-                    )
+                    with original_col:
 
-                    # 표시 좌표 -> 실제 MRI 픽셀 좌표
-                    scale_x = img_width / display_width
-                    scale_y = img_height / display_height
+                        st.caption("Original MRI + ROI")
 
-                    x1 = round(rect["left"] * scale_x)
-                    y1 = round(rect["top"] * scale_y)
+                        img_height, img_width = original.shape
 
-                    x2 = round(
-                        (rect["left"] + rect["width"]) * scale_x
-                    )
-
-                    y2 = round(
-                        (rect["top"] + rect["height"]) * scale_y
-                    )
-
-                    try:
-                        roi_result = analyze_roi(
-                            original,
-                            x=x1,
-                            y=y1,
-                            width=x2 - x1,
-                            height=y2 - y1,
+                        display_width = 400
+                        display_height = round(
+                            img_height * display_width / img_width
                         )
 
-                    except ValueError as error:
-                        st.warning(str(error))
+                        # 원본 MRI 위에 좌심실 윤곽선 추가
+                        roi_display_source = (
+                            draw_contours(original, contours)
+                            if contours
+                            else original
+                        )
+
+                        display_image = Image.fromarray(
+                            roi_display_source
+                        ).resize(
+                            (display_width, display_height),
+                            resample=Image.Resampling.NEAREST,
+                        )
+
+                        rect = st_cropper(
+                            display_image,
+                            realtime_update=True,
+                            box_color="#00FF00",
+                            aspect_ratio=None,
+                            return_type="box",
+                            should_resize_image=False,
+                            key=(
+                                f"roi_{selected_case.name}_"
+                                f"{selected_file.name}"
+                            ),
+                        )
+
+                        # 표시 좌표 -> 실제 MRI 픽셀 좌표
+                        scale_x = img_width / display_width
+                        scale_y = img_height / display_height
+
+                        x1 = round(rect["left"] * scale_x)
+                        y1 = round(rect["top"] * scale_y)
+
+                        x2 = round(
+                            (rect["left"] + rect["width"]) * scale_x
+                        )
+
+                        y2 = round(
+                            (rect["top"] + rect["height"]) * scale_y
+                        )
+
+                        try:
+                            roi_result = analyze_roi(
+                                original,
+                                x=x1,
+                                y=y1,
+                                width=x2 - x1,
+                                height=y2 - y1,
+                            )
+
+                        except ValueError as error:
+                            st.warning(str(error))
+
+                    # ==================================
+                    # 오른쪽: 영상처리 결과
+                    # ==================================
+
+                    with processed_col:
+
+                        if algorithm != "Original":
+
+                            st.caption(f"Processed MRI - {algorithm}")
+
+                             # 확대 / 축소 / 이동 가능한 MRI 뷰어
+                            render_zoomable_image(
+                                processed,
+                                key=(
+                                    f"roi_processed_{selected_case.name}_"
+                                    f"{selected_file.stem}_{algorithm}"
+                                ),
+                                contours=contours,
+                            )
+
+                        else:
+
+                            st.caption("Processed MRI")
+
+                            st.info(
+                                "오른쪽 Analysis Tools에서 "
+                                "CLAHE, Gaussian Blur 또는 "
+                                "Canny Edge를 선택하세요."
+                            )
+
+                    # ==================================
+                    # 아래: ROI 통계
+                    # ==================================
+
+                    if roi_result is not None:
+
+                        st.divider()
+                        st.subheader("ROI Statistics")
+                        st.caption("원본 MRI의 8비트 밝기값 기준")
+
+                        col1, col2, col3 = st.columns(3)
+
+                        col1.metric(
+                            "Mean",
+                            f"{roi_result['mean']:.2f}",
+                        )
+
+                        col2.metric(
+                            "Std",
+                            f"{roi_result['std']:.2f}",
+                        )
+
+                        col3.metric(
+                            "Area",
+                            f"{roi_result['area']} px²",
+                        )
+
+                        col4, col5 = st.columns(2)
+
+                        col4.metric(
+                            "Min",
+                            roi_result["min"],
+                        )
+
+                        col5.metric(
+                            "Max",
+                            roi_result["max"],
+                        )
+
+                        st.caption(
+                            f"ROI 좌표: "
+                            f"x={roi_result['x']}, "
+                            f"y={roi_result['y']}, "
+                            f"width={roi_result['width']}, "
+                            f"height={roi_result['height']}"
+                        )
+
+                        # ==================================
+                        # 선택된 ROI + 히스토그램
+                        # ==================================
+
+                        roi_col, hist_col = st.columns(
+                            [1, 2],
+                            gap="medium",
+                        )
+
+                        with roi_col:
+
+                            st.subheader("Selected ROI")
+
+                            st.image(
+                                roi_result["roi_image"],
+                                clamp=True,
+                                use_container_width=True,
+                            )
+
+                        with hist_col:
+
+                            st.subheader("ROI Histogram")
+
+                            st.bar_chart(
+                                roi_result["histogram"],
+                                x_label="Gray Level (0-255)",
+                                y_label="Pixel Count",
+                                height=260,
+                            )
+                        
+                        # ==================================
+                        # 수동 ROI의 영상처리 전후 비교
+                        # ==================================
+
+                        if algorithm != "Original":
+
+                            processed_roi = analyze_roi(
+                                processed,
+                                x=roi_result["x"],
+                                y=roi_result["y"],
+                                width=roi_result["width"],
+                                height=roi_result["height"],
+                            )
+
+                            # Canny Edge Density 계산
+                            processed_roi["edge_density"] = (
+                                np.count_nonzero(
+                                    processed_roi["roi_image"]
+                                )
+                                / processed_roi["area"]
+                                * 100
+                            )
+
+                            show_roi_comparison(
+                                roi_result,
+                                processed_roi,
+                                algorithm,
+                                "Manual ROI - Before / After",
+                            )
+                    
 
                 # ==================================
-                # 오른쪽: 영상처리 결과
+                # 일반 MRI 뷰어 모드
                 # ==================================
 
-                with processed_col:
+            
+                # ==================================
+                # 일반 MRI 뷰어 모드
+                # ==================================
 
-                    if algorithm != "Original":
+                else:
 
-                        st.caption(f"Processed MRI - {algorithm}")
+                    st.caption(
+                        "마우스 휠: 확대/축소 | "
+                        "드래그: 이동 | "
+                        "상단 도구: 초기화"
+                    )
 
-                         # 확대 / 축소 / 이동 가능한 MRI 뷰어
+                    if compare and algorithm != "Original":
+
+                        left, right = st.columns(2)
+
+                        with left:
+                            st.caption("Original MRI")
+
+                            render_zoomable_image(
+                                original,
+                                key=(
+                                    f"original_{selected_case.name}_"
+                                    f"{selected_file.stem}"
+                                ),
+                                contours=contours,
+                            )
+
+                        with right:
+                            st.caption(f"Processed MRI - {algorithm}")
+
+                            render_zoomable_image(
+                                processed,
+                                key=(
+                                    f"processed_{selected_case.name}_"
+                                    f"{selected_file.stem}_{algorithm}"
+                                ),
+                                contours=contours,
+                            )
+
+                    else:
+
+                        st.caption(algorithm)
+
                         render_zoomable_image(
                             processed,
                             key=(
-                                f"roi_processed_{selected_case.name}_"
+                                f"viewer_{selected_case.name}_"
                                 f"{selected_file.stem}_{algorithm}"
                             ),
                             contours=contours,
+                        )
+
+
+                # ==================================
+                # 좌심실 윤곽선 면적 분석
+                # ==================================
+
+                if show_contours:
+
+                    st.divider()
+                    st.subheader("LV Contour Analysis")
+
+                    if contours:
+
+                        areas = calculate_contour_areas(
+                            original.shape,
+                            contours,
+                        )
+
+                        col1, col2, col3 = st.columns(3)
+
+                        col1.metric(
+                            "Endocardium",
+                            f"{areas['inner']:,} px²"
+                            if "inner" in areas else "없음",
+                        )
+
+                        col2.metric(
+                            "Epicardium",
+                            f"{areas['outer']:,} px²"
+                            if "outer" in areas else "없음",
+                        )
+
+                        col3.metric(
+                            "Myocardium",
+                            f"{areas['myocardium']:,} px²"
+                            if "myocardium" in areas else "계산 불가",
+                        )
+
+                        st.caption(
+                            "초록색: 좌심실 내벽 | "
+                            "주황색: 좌심실 외벽"
                         )
 
                     else:
 
-                        st.caption("Processed MRI")
-
                         st.info(
-                            "오른쪽 Analysis Tools에서 "
-                            "CLAHE, Gaussian Blur 또는 "
-                            "Canny Edge를 선택하세요."
+                            "현재 MRI 영상에는 윤곽선 데이터가 없습니다."
                         )
-
+            
                 # ==================================
-                # 아래: ROI 통계
+                # 좌심실 윤곽선 기반 전후 ROI 비교
                 # ==================================
 
-                if roi_result is not None:
+                if show_contours and contours:
 
                     st.divider()
-                    st.subheader("ROI Statistics")
-                    st.caption("원본 MRI의 8비트 밝기값 기준")
+                    st.subheader("LV ROI Quantitative Comparison")
 
-                    col1, col2, col3 = st.columns(3)
+                    # 데이터가 있는 영역만 선택 가능
+                    region_options = {}
 
-                    col1.metric(
-                        "Mean",
-                        f"{roi_result['mean']:.2f}",
+                    if "inner" in contours and "outer" in contours:
+                        region_options["심근 (Myocardium)"] = "myocardium"
+
+                    if "inner" in contours:
+                        region_options["좌심실 내강 (LV Cavity)"] = "inner"
+
+                    if "outer" in contours:
+                        region_options["외벽 내부 (Epicardium)"] = "outer"
+
+                    region_label = st.selectbox(
+                        "분석할 좌심실 영역",
+                        list(region_options.keys()),
                     )
 
-                    col2.metric(
-                        "Std",
-                        f"{roi_result['std']:.2f}",
-                    )
+                    region = region_options[region_label]
 
-                    col3.metric(
-                        "Area",
-                        f"{roi_result['area']} px²",
-                    )
-
-                    col4, col5 = st.columns(2)
-
-                    col4.metric(
-                        "Min",
-                        roi_result["min"],
-                    )
-
-                    col5.metric(
-                        "Max",
-                        roi_result["max"],
-                    )
-
-                    st.caption(
-                        f"ROI 좌표: "
-                        f"x={roi_result['x']}, "
-                        f"y={roi_result['y']}, "
-                        f"width={roi_result['width']}, "
-                        f"height={roi_result['height']}"
-                    )
-
-                    # ==================================
-                    # 선택된 ROI + 히스토그램
-                    # ==================================
-
-                    roi_col, hist_col = st.columns(
-                        [1, 2],
-                        gap="medium",
-                    )
-
-                    with roi_col:
-
-                        st.subheader("Selected ROI")
-
-                        st.image(
-                            roi_result["roi_image"],
-                            clamp=True,
-                            use_container_width=True,
-                        )
-
-                    with hist_col:
-
-                        st.subheader("ROI Histogram")
-
-                        st.bar_chart(
-                            roi_result["histogram"],
-                            x_label="Gray Level (0-255)",
-                            y_label="Pixel Count",
-                            height=260,
-                        )
-                        
-                    # ==================================
-                    # 수동 ROI의 영상처리 전후 비교
-                    # ==================================
-
-                    if algorithm != "Original":
-
-                        processed_roi = analyze_roi(
-                            processed,
-                            x=roi_result["x"],
-                            y=roi_result["y"],
-                            width=roi_result["width"],
-                            height=roi_result["height"],
-                        )
-
-                        # Canny Edge Density 계산
-                        processed_roi["edge_density"] = (
-                            np.count_nonzero(
-                                processed_roi["roi_image"]
-                            )
-                            / processed_roi["area"]
-                            * 100
-                        )
-
-                        show_roi_comparison(
-                            roi_result,
-                            processed_roi,
-                            algorithm,
-                            "Manual ROI - Before / After",
-                        )
-                    
-
-            # ==================================
-            # 일반 MRI 뷰어 모드
-            # ==================================
-
-            
-            # ==================================
-            # 일반 MRI 뷰어 모드
-            # ==================================
-
-            else:
-
-                st.caption(
-                    "마우스 휠: 확대/축소 | "
-                    "드래그: 이동 | "
-                    "상단 도구: 초기화"
-                )
-
-                if compare and algorithm != "Original":
-
-                    left, right = st.columns(2)
-
-                    with left:
-                        st.caption("Original MRI")
-
-                        render_zoomable_image(
-                            original,
-                            key=(
-                                f"original_{selected_case.name}_"
-                                f"{selected_file.stem}"
-                            ),
-                            contours=contours,
-                        )
-
-                    with right:
-                        st.caption(f"Processed MRI - {algorithm}")
-
-                        render_zoomable_image(
-                            processed,
-                            key=(
-                                f"processed_{selected_case.name}_"
-                                f"{selected_file.stem}_{algorithm}"
-                            ),
-                            contours=contours,
-                        )
-
-                else:
-
-                    st.caption(algorithm)
-
-                    render_zoomable_image(
-                        processed,
-                        key=(
-                            f"viewer_{selected_case.name}_"
-                            f"{selected_file.stem}_{algorithm}"
-                        ),
-                        contours=contours,
-                    )
-
-
-            # ==================================
-            # 좌심실 윤곽선 면적 분석
-            # ==================================
-
-            if show_contours:
-
-                st.divider()
-                st.subheader("LV Contour Analysis")
-
-                if contours:
-
-                    areas = calculate_contour_areas(
-                        original.shape,
-                        contours,
-                    )
-
-                    col1, col2, col3 = st.columns(3)
-
-                    col1.metric(
-                        "Endocardium",
-                        f"{areas['inner']:,} px²"
-                        if "inner" in areas else "없음",
-                    )
-
-                    col2.metric(
-                        "Epicardium",
-                        f"{areas['outer']:,} px²"
-                        if "outer" in areas else "없음",
-                    )
-
-                    col3.metric(
-                        "Myocardium",
-                        f"{areas['myocardium']:,} px²"
-                        if "myocardium" in areas else "계산 불가",
-                    )
-
-                    st.caption(
-                        "초록색: 좌심실 내벽 | "
-                        "주황색: 좌심실 외벽"
-                    )
-
-                else:
-
-                    st.info(
-                        "현재 MRI 영상에는 윤곽선 데이터가 없습니다."
-                    )
-            
-            # ==================================
-            # 좌심실 윤곽선 기반 전후 ROI 비교
-            # ==================================
-
-            if show_contours and contours:
-
-                st.divider()
-                st.subheader("LV ROI Quantitative Comparison")
-
-                # 데이터가 있는 영역만 선택 가능
-                region_options = {}
-
-                if "inner" in contours and "outer" in contours:
-                    region_options["심근 (Myocardium)"] = "myocardium"
-
-                if "inner" in contours:
-                    region_options["좌심실 내강 (LV Cavity)"] = "inner"
-
-                if "outer" in contours:
-                    region_options["외벽 내부 (Epicardium)"] = "outer"
-
-                region_label = st.selectbox(
-                    "분석할 좌심실 영역",
-                    list(region_options.keys()),
-                )
-
-                region = region_options[region_label]
-
-                # 원본 윤곽선 ROI 분석
-                original_stats = analyze_contour_roi(
-                    original,
-                    contours,
-                    region,
-                )
-
-                if algorithm == "Original":
-
-                    st.metric(
-                        "선택 영역 면적",
-                        f"{original_stats['area']:,} px²"
-                    )
-
-                    st.info(
-                        "영상처리 알고리즘을 선택하면 "
-                        "처리 전후 ROI 비교 결과가 표시됩니다."
-                    )
-
-                else:
-
-                    # 동일한 영역에서 영상처리 후 분석
-                    processed_stats = analyze_contour_roi(
-                        processed,
+                    # 원본 윤곽선 ROI 분석
+                    original_stats = analyze_contour_roi(
+                        original,
                         contours,
                         region,
                     )
 
-                    show_roi_comparison(
-                        original_stats,
-                        processed_stats,
-                        algorithm,
-                        f"{region_label} - Before / After",
-                    )
+                    if algorithm == "Original":
+
+                        st.metric(
+                            "선택 영역 면적",
+                            f"{original_stats['area']:,} px²"
+                        )
+
+                        st.info(
+                            "영상처리 알고리즘을 선택하면 "
+                            "처리 전후 ROI 비교 결과가 표시됩니다."
+                        )
+
+                    else:
+
+                        # 동일한 영역에서 영상처리 후 분석
+                        processed_stats = analyze_contour_roi(
+                            processed,
+                            contours,
+                            region,
+                        )
+
+                        show_roi_comparison(
+                            original_stats,
+                            processed_stats,
+                            algorithm,
+                            f"{region_label} - Before / After",
+                        )
                     
-            # ==================================
-            # AI Cardiac Segmentation
-            # ==================================
+                # ==================================
+                # AI Cardiac Segmentation
+                # ==================================
 
-            st.divider()
+                st.divider()
 
-            with st.expander("AI Cardiac Segmentation"):
+            with tab_ai:
 
                 st.caption(
                     "사전학습 AI 모델을 이용한 심장 MRI 자동 분할"
@@ -1259,168 +1286,158 @@ elif page == "MRI 뷰어":
 
 
 
-                    render_ai_comment(
-                        case_id=selected_case.name,
-                        frame=selected_file.stem,
-                        dicom_file=selected_file,
-                        image=original,
-                        ai_labels=ai_mask,
-                        contours=expert_contours,
-                        user=user,
-                        role=role,
-                    )
-
-                # ==============================================
-                # CASE-LEVEL AI PERFORMANCE VALIDATION (2D)
-                # ==============================================
-                st.divider()
-                st.subheader("케이스 전체 AI 성능 검증")
-                st.caption(
-                    "현재 케이스에서 전문가 윤곽선이 있는 프레임을 한 번에 평가합니다. "
-                    "정답 윤곽선은 모델 입력에 사용되지 않고, 추론 후 점수 계산에만 사용됩니다."
-                )
-
-                batch_region = st.selectbox(
-                    "일괄 검증할 전문가 영역",
-                    [LV_CAVITY, LV_MYO],
-                    key="ai_batch_region",
-                )
-                batch_class = class_for_expert_region(batch_region)
-                st.caption(f"AI 비교 클래스 (자동 고정): {class_option(batch_class)}")
-                eligible_batch_files = eligible_case_frames(
-                    dicom_files, CONTOUR_DIR, selected_case.name, batch_region
-                )
-                st.caption(
-                    f"검증 대상: {len(eligible_batch_files)}장 / 전체 {len(dicom_files)}장 "
-                    f"· 선택한 클래스: {class_option(batch_class)}"
-                )
-                if st.button(
-                    "선택 케이스 일괄 검증 실행",
-                    disabled=not eligible_batch_files,
-                    key="ai_batch_execute",
-                ):
-                    progress = st.progress(0, text="AI 검증 준비 중")
-                    with st.spinner("전문가가 표시한 프레임들을 AI로 추론하고 비교하는 중..."):
-                        session = get_ai_model()
-                        batch_results = run_case_evaluation(
-                            dicom_files=dicom_files,
-                            contour_root=CONTOUR_DIR,
-                            case_name=selected_case.name,
-                            region=batch_region,
-                            ai_class=int(batch_class),
-                            predict=lambda frame: predict_dicom(frame, session),
-                            load_expert=load_contours,
-                            on_progress=lambda n, total: progress.progress(
-                                n / total, text=f"AI 검증: {n}/{total}장"
-                            ),
-                        )
-                    progress.empty()
-                    st.session_state["ai_batch_results"] = batch_results
-
-                batch_results = st.session_state.get("ai_batch_results")
-                if (
-                    batch_results is not None
-                    and batch_results["case"] == selected_case.name
-                    and batch_results["region"] == batch_region
-                    and batch_results["ai_class"] == int(batch_class)
-                ):
-                    batch_rows = batch_results["rows"]
-                    batch_errors = batch_results["errors"]
-                    if batch_rows:
-                        # Each frame has equal weight (mean 2D Dice across evaluated frames).
-                        mean_dice = float(np.mean([row["Dice"] for row in batch_rows]))
-                        mean_iou = float(np.mean([row["IoU"] for row in batch_rows]))
-                        metric_a, metric_b, metric_c = st.columns(3)
-                        metric_a.metric("평균 Dice (프레임 기준)", f"{mean_dice:.4f}")
-                        metric_b.metric("평균 IoU", f"{mean_iou:.4f}")
-                        metric_c.metric("평가 성공", f"{len(batch_rows)}/{batch_results['eligible_count']}장")
-
-                        st.markdown("**프레임별 평가 결과 (Dice 낮은 순)**")
-                        sorted_rows = sorted(batch_rows, key=lambda row: row["Dice"])
-                        st.dataframe(sorted_rows, use_container_width=True, hide_index=True)
-
-                        # Export ONLY numeric evaluation rows, not patient image data.
-                        import csv
-                        from io import StringIO
-                        csv_buffer = StringIO()
-                        writer = csv.DictWriter(csv_buffer, fieldnames=list(sorted_rows[0].keys()))
-                        writer.writeheader()
-                        writer.writerows(sorted_rows)
-                        st.download_button(
-                            "평가 수치 CSV 저장",
-                            data=csv_buffer.getvalue().encode("utf-8-sig"),
-                            file_name=f"{selected_case.name}_class{batch_class}_dice.csv",
-                            mime="text/csv",
-                            key="ai_batch_download",
-                        )
-
-                        worst, best = sorted_rows[0], sorted_rows[-1]
-                        st.markdown("**상대적으로 성능이 낮은 영상과 높은 영상**")
-                        st.caption(
-                            "아래 최고·최저 사례는 선택한 케이스 내 상대 비교일 뿐, "
-                            "임상적 성공·실패 판정 기준은 아닙니다."
-                        )
-                        preview_tabs = st.tabs(["Dice 낮은 영상", "Dice 높은 영상"])
-                        for tab, row in zip(preview_tabs, [worst, best]):
-                            with tab:
-                                preview_path = selected_case / "DICOM" / row["파일"]
-                                original_preview, _ = load_dicom(preview_path)
-                                preview_contours = load_contours(
-                                    CONTOUR_DIR, selected_case.name, preview_path.stem
-                                )
-                                preview_expert = expert_region_masks(
-                                    original_preview.shape, preview_contours
-                                )[batch_region]
-                                preview_pred = (
-                                    batch_results["predictions"][str(preview_path)] == batch_class
-                                )
-                                st.caption(f"{row['파일']} · Dice {row['Dice']:.4f}")
-                                pcol1, pcol2 = st.columns(2)
-                                with pcol1:
-                                    st.markdown("전문가 윤곽선")
-                                    st.image(
-                                        draw_contours(original_preview, preview_contours),
-                                        use_container_width=True,
-                                    )
-                                with pcol2:
-                                    st.markdown("AI/전문가 일치 비교")
-                                    st.image(
-                                        difference_overlay(
-                                            original_preview, preview_pred, preview_expert
-                                        ),
-                                        use_container_width=True,
-                                    )
+                    if role == GUEST:
+                        st.caption("LLM 참고 코멘트는 담당자만 볼 수 있습니다.")
                     else:
-                        st.warning("이번 일괄 평가에서 성공한 프레임이 없습니다. 아래 오류를 확인하세요.")
+                        render_ai_comment(
+                            case_id=selected_case.name,
+                            frame=selected_file.stem,
+                            dicom_file=selected_file,
+                            image=original,
+                            ai_labels=ai_mask,
+                            contours=expert_contours,
+                            user=user,
+                            role=role,
+                        )
 
-                    if batch_errors:
-                        st.warning(f"검증하지 못한 프레임 {len(batch_errors)}장")
-                        st.dataframe(batch_errors, use_container_width=True, hide_index=True)
-
+                with tab_batch:
+                    # ==============================================
+                    # CASE-LEVEL AI PERFORMANCE VALIDATION (2D)
+                    # ==============================================
                     st.caption(
-                        "Class 1=LV 내강, 2=심근, 3=RV 내강은 해부학적 모양을 근거로 한 "
-                        "잠정 대응입니다. 최종 인덱스 검증 전까지 임상적 해석에 사용하지 마세요. "
-                        "Dice 평균은 검증 가능한 2D 프레임들의 평균이며, 3D 부피·진단 성능을 뜻하지 않습니다."
+                        "현재 케이스에서 전문가 윤곽선이 있는 프레임을 한 번에 평가합니다. "
+                        "정답 윤곽선은 모델 입력에 사용되지 않고, 추론 후 점수 계산에만 사용됩니다."
                     )
+
+                    batch_region = st.selectbox(
+                        "일괄 검증할 전문가 영역",
+                        [LV_CAVITY, LV_MYO],
+                        key="ai_batch_region",
+                    )
+                    batch_class = class_for_expert_region(batch_region)
+                    st.caption(f"AI 비교 클래스 (자동 고정): {class_option(batch_class)}")
+                    eligible_batch_files = eligible_case_frames(
+                        dicom_files, CONTOUR_DIR, selected_case.name, batch_region
+                    )
+                    st.caption(
+                        f"검증 대상: {len(eligible_batch_files)}장 / 전체 {len(dicom_files)}장 "
+                        f"· 선택한 클래스: {class_option(batch_class)}"
+                    )
+                    if st.button(
+                        "선택 케이스 일괄 검증 실행",
+                        disabled=not eligible_batch_files,
+                        key="ai_batch_execute",
+                    ):
+                        progress = st.progress(0, text="AI 검증 준비 중")
+                        with st.spinner("전문가가 표시한 프레임들을 AI로 추론하고 비교하는 중..."):
+                            session = get_ai_model()
+                            batch_results = run_case_evaluation(
+                                dicom_files=dicom_files,
+                                contour_root=CONTOUR_DIR,
+                                case_name=selected_case.name,
+                                region=batch_region,
+                                ai_class=int(batch_class),
+                                predict=lambda frame: predict_dicom(frame, session),
+                                load_expert=load_contours,
+                                on_progress=lambda n, total: progress.progress(
+                                    n / total, text=f"AI 검증: {n}/{total}장"
+                                ),
+                            )
+                        progress.empty()
+                        st.session_state["ai_batch_results"] = batch_results
+
+                    batch_results = st.session_state.get("ai_batch_results")
+                    if (
+                        batch_results is not None
+                        and batch_results["case"] == selected_case.name
+                        and batch_results["region"] == batch_region
+                        and batch_results["ai_class"] == int(batch_class)
+                    ):
+                        batch_rows = batch_results["rows"]
+                        batch_errors = batch_results["errors"]
+                        if batch_rows:
+                            # Each frame has equal weight (mean 2D Dice across evaluated frames).
+                            mean_dice = float(np.mean([row["Dice"] for row in batch_rows]))
+                            mean_iou = float(np.mean([row["IoU"] for row in batch_rows]))
+                            metric_a, metric_b, metric_c = st.columns(3)
+                            metric_a.metric("평균 Dice (프레임 기준)", f"{mean_dice:.4f}")
+                            metric_b.metric("평균 IoU", f"{mean_iou:.4f}")
+                            metric_c.metric("평가 성공", f"{len(batch_rows)}/{batch_results['eligible_count']}장")
+
+                            st.markdown("**프레임별 평가 결과 (Dice 낮은 순)**")
+                            sorted_rows = sorted(batch_rows, key=lambda row: row["Dice"])
+                            st.dataframe(sorted_rows, use_container_width=True, hide_index=True)
+
+                            # Export ONLY numeric evaluation rows, not patient image data.
+                            import csv
+                            from io import StringIO
+                            csv_buffer = StringIO()
+                            writer = csv.DictWriter(csv_buffer, fieldnames=list(sorted_rows[0].keys()))
+                            writer.writeheader()
+                            writer.writerows(sorted_rows)
+                            st.download_button(
+                                "평가 수치 CSV 저장",
+                                data=csv_buffer.getvalue().encode("utf-8-sig"),
+                                file_name=f"{selected_case.name}_class{batch_class}_dice.csv",
+                                mime="text/csv",
+                                key="ai_batch_download",
+                            )
+
+                            worst, best = sorted_rows[0], sorted_rows[-1]
+                            st.markdown("**상대적으로 성능이 낮은 영상과 높은 영상**")
+                            st.caption(
+                                "아래 최고·최저 사례는 선택한 케이스 내 상대 비교일 뿐, "
+                                "임상적 성공·실패 판정 기준은 아닙니다."
+                            )
+                            preview_tabs = st.tabs(["Dice 낮은 영상", "Dice 높은 영상"])
+                            for tab, row in zip(preview_tabs, [worst, best]):
+                                with tab:
+                                    preview_path = selected_case / "DICOM" / row["파일"]
+                                    original_preview, _ = load_dicom(preview_path)
+                                    preview_contours = load_contours(
+                                        CONTOUR_DIR, selected_case.name, preview_path.stem
+                                    )
+                                    preview_expert = expert_region_masks(
+                                        original_preview.shape, preview_contours
+                                    )[batch_region]
+                                    preview_pred = (
+                                        batch_results["predictions"][str(preview_path)] == batch_class
+                                    )
+                                    st.caption(f"{row['파일']} · Dice {row['Dice']:.4f}")
+                                    pcol1, pcol2 = st.columns(2)
+                                    with pcol1:
+                                        st.markdown("전문가 윤곽선")
+                                        st.image(
+                                            draw_contours(original_preview, preview_contours),
+                                            use_container_width=True,
+                                        )
+                                    with pcol2:
+                                        st.markdown("AI/전문가 일치 비교")
+                                        st.image(
+                                            difference_overlay(
+                                                original_preview, preview_pred, preview_expert
+                                            ),
+                                            use_container_width=True,
+                                        )
+                        else:
+                            st.warning("이번 일괄 평가에서 성공한 프레임이 없습니다. 아래 오류를 확인하세요.")
+
+                        if batch_errors:
+                            st.warning(f"검증하지 못한 프레임 {len(batch_errors)}장")
+                            st.dataframe(batch_errors, use_container_width=True, hide_index=True)
+
+                        st.caption(
+                            "Class 1=LV 내강, 2=심근, 3=RV 내강은 해부학적 모양을 근거로 한 "
+                            "잠정 대응입니다. 최종 인덱스 검증 전까지 임상적 해석에 사용하지 마세요. "
+                            "Dice 평균은 검증 가능한 2D 프레임들의 평균이며, 3D 부피·진단 성능을 뜻하지 않습니다."
+                        )
 
 
             # ==================================
             # DICOM Metadata
             # ==================================
 
-            st.divider()
-            st.subheader("DICOM Metadata")
-
-            m1, m2, m3 = st.columns(3)
-
-            m1.metric("Width", metadata["columns"])
-            m2.metric("Height", metadata["rows"])
-            m3.metric("Modality", metadata["modality"])
-
-            st.caption(
-                f"Instance Number: "
-                f"{metadata['instance_number']}"
-            )
+            viewer_tools.render_dicom_details(selected_file)
 
 
 
@@ -1432,13 +1449,15 @@ elif page == "MRI 뷰어":
 # ------------------------------------------
 
 elif page == "케이스 관리":
-    st.header("Case Management")
-    st.info("C 담당 케이스 관리 기능을 연결할 예정입니다.")
+    page_title("케이스 관리", "새 케이스를 접수하고 영상을 저장하거나, 등록된 케이스를 찾습니다.")
+    render_case_admin(user, role, train_dir=TRAIN_DIR)
 
 elif page == "검토 관리":
-    st.header("Review Management")
+    page_title("검토 관리")
     render_review_page(cases, user, role)
 
 elif page == "사용자 관리":
-    st.header("User Management")
+    page_title("사용자 관리")
     render_user_management(user)
+
+page_notice()

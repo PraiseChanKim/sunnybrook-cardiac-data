@@ -10,6 +10,7 @@ apply_action()의 결과(new_status, history_entry)만 저장하면 됩니다.
     검토 중 --request_revision--> 보완 요청(REVISION)
     보완 요청 --resubmit--> 검토 중
     완료 --reopen--> 검토 중   (사유 필수, 이력에 남음)
+    배정·검토 중 --reassign--> 배정   (관리 담당자가 담당 검토자를 바꿈, 기존 메모는 남음)
 """
 
 from __future__ import annotations
@@ -40,7 +41,8 @@ ADMIN = "admin"          # 관리 담당자: 배정·진행 현황
 ROLES = {REGISTRAR, REVIEWER, ADMIN}
 
 # ── 전이 규칙 ─────────────────────────────────────────
-# action: (출발 상태, 도착 상태, 실행 가능한 역할, 담당 검토자 본인만 가능?, 사유 필수?)
+# action: (출발 상태, 도착 상태, 실행 가능한 역할, 담당 검토자 본인만 가능?, 사유 필수?,
+#          추가로 허용하는 출발 상태)
 @dataclass(frozen=True)
 class Rule:
     from_status: str
@@ -48,6 +50,11 @@ class Rule:
     roles: frozenset
     assignee_only: bool = False
     reason_required: bool = False
+    # [재배정 추가] 출발 상태가 여러 개인 동작용. 기본은 비어 있어 기존 규칙은 그대로다.
+    also_from: frozenset = frozenset()
+
+    def allows_from(self, status) -> bool:
+        return status == self.from_status or status in self.also_from
 
 
 RULES: dict[str, Rule] = {
@@ -59,6 +66,8 @@ RULES: dict[str, Rule] = {
     ),
     "resubmit": Rule(REVISION, IN_REVIEW, frozenset({REGISTRAR})),
     "reopen": Rule(COMPLETED, IN_REVIEW, frozenset({ADMIN}), reason_required=True),
+    # [재배정 추가] 새 담당자는 '배정'부터 다시 시작한다. 사유는 선택.
+    "reassign": Rule(ASSIGNED, ASSIGNED, frozenset({ADMIN}), also_from=frozenset({IN_REVIEW})),
 }
 
 ACTION_LABELS = {
@@ -68,6 +77,7 @@ ACTION_LABELS = {
     "request_revision": "보완 요청",
     "resubmit": "보완 후 재제출",
     "reopen": "완료 후 재검토",
+    "reassign": "담당자 변경",
 }
 
 
@@ -105,11 +115,13 @@ def apply_action(
         raise TransitionError(f"알 수 없는 역할입니다: {user_role}")
 
     current = case.get("status")
-    if current != rule.from_status:
+    if not rule.allows_from(current):  # [재배정 추가] also_from도 허용
+        allowed = [rule.from_status] + [s for s in STATUS_LABELS if s in rule.also_from]
+        allowed_text = "·".join(STATUS_LABELS[s] for s in allowed)
         raise TransitionError(
             f"'{STATUS_LABELS.get(current, current)}' 상태에서는 "
             f"'{ACTION_LABELS[action]}'을(를) 할 수 없습니다. "
-            f"('{STATUS_LABELS[rule.from_status]}' 상태에서만 가능)"
+            f"('{allowed_text}' 상태에서만 가능)"
         )
 
     if user_role not in rule.roles:
@@ -125,6 +137,12 @@ def apply_action(
     if action == "assign":
         if not assignee:
             raise TransitionError("배정할 검토 담당자를 선택해야 합니다.")
+        new_assignee = assignee
+    elif action == "reassign":  # [재배정 추가] 지금 담당자와 다른 검토자를 골라야 한다
+        if not assignee:
+            raise TransitionError("새로 맡길 검토 담당자를 선택해야 합니다.")
+        if assignee == case.get("assignee"):
+            raise TransitionError("지금 담당자와 같은 검토 담당자입니다. 다른 담당자를 선택하세요.")
         new_assignee = assignee
 
     entry = {
@@ -144,7 +162,7 @@ def allowed_actions(case: dict, user_uid: str, user_role: str) -> list[str]:
     """화면에 보여줄 버튼 목록. (실제 실행 때도 apply_action에서 다시 검사함)"""
     result = []
     for action, rule in RULES.items():
-        if case.get("status") != rule.from_status or user_role not in rule.roles:
+        if not rule.allows_from(case.get("status")) or user_role not in rule.roles:
             continue
         if rule.assignee_only and case.get("assignee") != user_uid:
             continue

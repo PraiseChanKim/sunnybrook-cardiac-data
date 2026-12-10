@@ -45,7 +45,7 @@ ALGORITHM_KEYS = {"CLAHE": "clahe", "Gaussian Blur": "gaussian_blur", "Canny Edg
 
 # 동작별로 서버에서 다시 확인할 역할
 ACTION_ROLES = {
-    "assign": (ADMIN,), "reopen": (ADMIN,),
+    "assign": (ADMIN,), "reopen": (ADMIN,), "reassign": (ADMIN,),
     "start": (REVIEWER,), "complete": (REVIEWER,), "request_revision": (REVIEWER,),
     "resubmit": (REGISTRAR,),
 }
@@ -148,7 +148,9 @@ def _viewing_preview(case_id: str) -> str:
 
 # ── 버튼 콜백 ────────────────────────────────────────
 def _on_action(case_id, action, uid, role):
-    assignee = st.session_state.get("review_assign_to") if action == "assign" else None
+    assignee = (
+        st.session_state.get("review_assign_to") if action in ("assign", "reassign") else None
+    )
     reason = st.session_state.get("review_reason", "")
 
     def change(case):
@@ -231,11 +233,12 @@ def _action_buttons(case: dict, uid: str, role: str, key: str) -> None:
     actions = allowed_actions(case, uid, role)
     if role == REVIEWER:  # 검토자의 시작·완료는 메모 저장 버튼에 합침
         actions = [a for a in actions if a not in ("start", "complete")]
-    if "assign" in actions:
-        reviewers = list_reviewers()
+    if "assign" in actions or "reassign" in actions:
+        # 담당자 변경이면 지금 담당자는 고를 수 없게 뺀다.
+        reviewers = [r for r in list_reviewers() if r != case.get("assignee")]
+        label = "배정할 검토 담당자" if "assign" in actions else "새로 맡길 검토 담당자"
         if reviewers:
-            st.selectbox("배정할 검토 담당자", reviewers, format_func=_name,
-                         key="review_assign_to")
+            st.selectbox(label, reviewers, format_func=_name, key="review_assign_to")
         else:
             st.text_input("배정할 검토 담당자 UID", key="review_assign_to")
     if any(a in actions for a in ("request_revision", "reopen")):

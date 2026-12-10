@@ -12,7 +12,9 @@ import pytest
 pytest.importorskip("streamlit")
 from streamlit.testing.v1 import AppTest  # noqa: E402
 
+import src.review.review_page as review_page  # noqa: E402
 import src.ui.auth_view as auth_view  # noqa: E402
+from src.backend.review_store import MemoryReviewStore  # noqa: E402
 from src.backend import user_directory, users  # noqa: E402
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -85,12 +87,16 @@ def env(monkeypatch):
     monkeypatch.setattr(users, "require_role", fake_require_role)
     monkeypatch.setattr(users, "set_role", fake_set_role)
     monkeypatch.setattr(user_directory, "list_accounts", lambda **kw: [dict(a) for a in ACCOUNTS])
+    # 첫 화면(MRI 뷰어)의 검토 패널이 실제 Firestore를 읽지 않도록 메모리 저장소를 쓴다.
+    memory = MemoryReviewStore()
+    monkeypatch.setattr(review_page, "get_store", lambda: memory)
+    monkeypatch.setattr(review_page, "list_reviewers", lambda: ["rev1", "rev2"])
     return state
 
 
 def open_page(env):
     at = AppTest.from_file(str(ROOT / "app.py"), default_timeout=60).run()
-    at.sidebar.radio[0].set_value("사용자 관리").run()
+    at.radio(key="nav_page").set_value("사용자 관리").run()
     assert not at.exception, at.exception
     return at
 

@@ -110,7 +110,7 @@ JCloud 서버에 설치하고 항상 실행되게 하는 방법은 [docs/deploy.
 | 문서 | 내용 |
 |---|---|
 | [docs/project-guide.md](docs/project-guide.md) | 과제 기준 (구현 요구사항, 제출 방법, 평가 관련) |
-| [docs/access-policy.md](docs/access-policy.md) | 역할별 접근 범위와 Guest 기준 (방향 확정, 구현 전) |
+| [docs/access-policy.md](docs/access-policy.md) | 역할별 접근 범위와 Guest 기준 |
 | [docs/data.md](docs/data.md) | 데이터 다운로드와 폴더 구조 |
 | [docs/deploy.md](docs/deploy.md) | JCloud 배포 |
 | [docs/conventions.md](docs/conventions.md) | 브랜치, 커밋, PR 규칙 |

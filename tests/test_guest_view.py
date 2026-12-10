@@ -1,0 +1,81 @@
+"""Guest(로그인 없이 둘러보기) 화면 테스트 — docs/access-policy.md 기준."""
+
+from pathlib import Path
+
+import pytest
+
+pytest.importorskip("streamlit")
+from streamlit.testing.v1 import AppTest  # noqa: E402
+
+import src.review.review_page as review_page  # noqa: E402
+from src.backend import auth, users  # noqa: E402
+from src.backend.review_store import Change, MemoryReviewStore  # noqa: E402
+
+ROOT = Path(__file__).resolve().parents[1]
+DATA = list((ROOT / "data").glob("*/*/TrainingDataDICOM"))
+pytestmark = pytest.mark.skipif(not DATA, reason="data/에 Sunnybrook DICOM이 없음")
+CASE_IDS = sorted(p.name for p in DATA[0].iterdir() if p.is_dir())
+
+
+@pytest.fixture
+def store(monkeypatch):
+    memory = MemoryReviewStore()
+    monkeypatch.setattr(review_page, "get_store", lambda: memory)
+    monkeypatch.setattr(review_page, "list_reviewers", lambda: ["rev1"])
+
+    def no_firebase(*args, **kwargs):
+        raise AssertionError("Guest 화면이 Firebase 로그인·역할 조회를 부르면 안 된다")
+
+    monkeypatch.setattr(auth, "sign_in", no_firebase)
+    monkeypatch.setattr(users, "get_role", no_firebase)
+    return memory
+
+
+def complete(store, case_id, memo_text):
+    store.apply(case_id, "rev1", lambda case: Change(
+        "completed", "rev1",
+        memos=[{"memo_id": "m1", "case_id": case_id, "text": memo_text, "by": "rev1", "at": "2026-12-10T03:00:00+00:00",
+                "edits": [], "processing": None}],
+    ))
+
+
+def enter_as_guest():
+    at = AppTest.from_file(str(ROOT / "app.py"), default_timeout=90).run()
+    at.button(key="guest_button").click().run()
+    assert not at.exception, at.exception
+    return at
+
+
+def test_guest_sees_no_cases_until_review_is_done(store):
+    at = enter_as_guest()
+    assert list(at.radio(key="nav_page").options) == ["대시보드", "MRI 뷰어"]
+    assert any("볼 수 있는 케이스가 없습니다" in i.value for i in at.info)
+
+
+def test_guest_reads_completed_case_with_masked_names(store):
+    complete(store, CASE_IDS[1], "윤곽 정합 양호")
+    store.apply(CASE_IDS[0], "admin1", lambda case: Change("in_review", "rev1"))  # 미완료
+    at = enter_as_guest()
+    assert at.radio(key="work_case").options == [CASE_IDS[1]]
+    texts = [m.value for m in at.markdown] + [c.value for c in at.caption]
+    assert any("윤곽 정합 양호" in t for t in texts)
+    assert any("검토 담당자 A" in t for t in texts)
+    assert not any("rev1" in t for t in texts)  # 실제 계정이 드러나지 않는다
+
+
+def test_practice_memo_stays_in_session_only(store):
+    case_id = CASE_IDS[1]
+    complete(store, case_id, "공식 메모")
+    at = enter_as_guest()
+    at.text_area(key=f"practice_input_{case_id}").set_value("연습입니다").run()
+    at.button(key=f"practice_add_{case_id}").click().run()
+    assert not at.exception, at.exception
+    assert any("연습입니다" in m.value for m in at.markdown)
+    assert [m["text"] for m in store.memos] == ["공식 메모"]  # 공식 기록은 그대로
+    assert store.cases[case_id]["status"] == "completed"
+
+
+def test_guest_leaves_with_logout(store):
+    at = enter_as_guest()
+    at.button(key="logout_button").click().run()
+    assert any(b.key == "guest_button" for b in at.button)  # 다시 로그인 화면

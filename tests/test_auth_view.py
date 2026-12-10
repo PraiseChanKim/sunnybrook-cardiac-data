@@ -108,6 +108,30 @@ def test_wrong_password_shows_message(monkeypatch, stored_role):
     submit_login(page, "a@test.com", "bad")
     assert "올바르지 않습니다" in page.error[0].value
     assert PROTECTED not in headers(page)
+    # 이메일은 남고 비밀번호만 지워진다
+    assert page.text_input[0].value == "a@test.com"
+    assert page.text_input[1].value == ""
+    # 다시 화면을 그려도 오류 문구가 사라지지 않는다 (입력칸 위치 고정)
+    page.run()
+    assert "올바르지 않습니다" in page.error[0].value
+
+
+def test_successful_login_clears_error_and_password(monkeypatch, stored_role):
+    answers = iter([AuthError("이메일 또는 비밀번호가 올바르지 않습니다."), USER])
+
+    def sign_in(email, password, **kwargs):
+        answer = next(answers)
+        if isinstance(answer, Exception):
+            raise answer
+        return answer
+
+    monkeypatch.setattr(auth, "sign_in", sign_in)
+    page = new_page().run()
+    submit_login(page, "a@test.com", "bad")
+    submit_login(page, "a@test.com", "pw")
+    assert PROTECTED in headers(page)
+    assert auth_view.LOGIN_ERROR_KEY not in page.session_state
+    assert page.session_state["login_password"] == ""
 
 
 def test_successful_login_opens_page(monkeypatch, stored_role):
@@ -122,7 +146,7 @@ def test_logout_clears_session(stored_role):
     page = new_page(logged_in=True)
     page.session_state["previous_choice"] = "case-1"
     page.run()
-    page.sidebar.button[0].click().run()
+    page.button(key="logout_button").click().run()
     assert PROTECTED not in headers(page)
     assert len(page.text_input) == 2
     assert auth.SESSION_KEY not in page.session_state
@@ -159,5 +183,26 @@ def test_main_app_opens_viewer_for_each_role(stored_role, role):
     page.session_state[auth.SESSION_KEY] = USER
     page.run()
     assert not page.exception
-    assert page.sidebar.radio[0].value == "MRI 뷰어"
-    assert list(page.sidebar.radio[0].options) == auth_view.pages_for(role)
+    nav = page.radio(key="nav_page")  # 상단 메뉴
+    assert nav.value == "MRI 뷰어"
+    assert list(nav.options) == auth_view.pages_for(role)
+    assert len(page.sidebar.radio) == 0  # 사이드바 메뉴는 없다
+
+
+def test_password_reset_button_sends_mail(monkeypatch, stored_role):
+    sent = []
+    monkeypatch.setattr(auth, "send_password_reset", lambda email, **kw: sent.append(email))
+    page = new_page(logged_in=True).run()
+    page.button(key="password_reset_button").click().run()
+    assert sent == [USER.email]
+    assert any("재설정 메일을 보냈습니다" in m.value for m in page.success)
+
+
+def test_password_reset_error_is_shown(monkeypatch, stored_role):
+    def fail(email, **kw):
+        raise AuthError("요청이 너무 많습니다.")
+
+    monkeypatch.setattr(auth, "send_password_reset", fail)
+    page = new_page(logged_in=True).run()
+    page.button(key="password_reset_button").click().run()
+    assert any("요청이 너무 많습니다" in m.value for m in page.error)
