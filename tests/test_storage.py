@@ -340,3 +340,60 @@ def test_real_sunnybrook_files_are_accepted(train_dir):
     assert len(saved) == len(files)
     series = cine.group_case_cine(train_dir, "COPY-01")
     assert cine.series_shape(series) == (1, 20)  # 원본 파일 1~20은 단면 1의 위상 20개
+
+
+# ── 기존 케이스에 보완 영상 추가 (add_case_images) ──
+
+def add(train_dir, files, *, status="revision", actor="reg", case_id="SC-HF-I-01"):
+    case = {"case_id": case_id, "status": status, "assignee": "rev"}
+    return storage.add_case_images(actor, case, files, train_dir=train_dir, db=FakeDB())
+
+
+def existing_case(train_dir, case_id="SC-HF-I-01"):
+    folder = train_dir / case_id / "DICOM"
+    folder.mkdir(parents=True)
+    (folder / "UP-00003.dcm").write_bytes(b"earlier upload")
+    return folder
+
+
+@pytest.mark.parametrize("status", ["received", "revision", None])
+def test_add_images_to_received_or_revision_case(train_dir, status):
+    folder = existing_case(train_dir)
+
+    saved = add(train_dir, [("a.dcm", dicom_bytes()), ("b.dcm", dicom_bytes())], status=status)
+
+    assert saved == [folder / "UP-00004.dcm", folder / "UP-00005.dcm"]
+    assert (folder / "UP-00003.dcm").read_bytes() == b"earlier upload"
+    assert leftovers(train_dir) == []
+
+
+@pytest.mark.parametrize("status", ["assigned", "in_review", "completed"])
+def test_add_images_refused_while_reviewing_or_done(train_dir, status):
+    folder = existing_case(train_dir)
+
+    with pytest.raises(StorageError, match="검토가 진행 중이거나 끝난 케이스"):
+        add(train_dir, [("a.dcm", dicom_bytes())], status=status)
+    assert [p.name for p in folder.iterdir()] == ["UP-00003.dcm"]
+
+
+def test_add_images_needs_existing_case_folder(train_dir):
+    with pytest.raises(StorageError, match="영상 폴더가 없습니다"):
+        add(train_dir, [("a.dcm", dicom_bytes())])
+    assert not (train_dir / "SC-HF-I-01").exists()
+
+
+def test_add_images_role_check(train_dir):
+    existing_case(train_dir)
+    assert len(add(train_dir, [("a.dcm", dicom_bytes())], actor="boss")) == 1
+    for actor in ("rev", "odd", "nobody"):
+        with pytest.raises(PermissionDenied):
+            # 역할 확인이 먼저라 상태·폴더 정보를 알려 주지 않는다
+            add(train_dir, [("a.dcm", dicom_bytes())], actor=actor, status="completed")
+
+
+def test_add_images_checks_files_and_case_id(train_dir):
+    existing_case(train_dir)
+    with pytest.raises(StorageError, match="DICOM 파일이 아닙니다"):
+        add(train_dir, [("bad.dcm", b"not dicom")])
+    with pytest.raises(StorageError):
+        add(train_dir, [("a.dcm", dicom_bytes())], case_id="../SC-HF-I-01")

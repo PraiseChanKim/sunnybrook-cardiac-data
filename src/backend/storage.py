@@ -296,3 +296,49 @@ def _move_into_existing(staged_dicom: Path, target_dir: Path, names: list[str], 
         raise
 
     return moved
+
+
+# ==========================================
+# 4. 기존 케이스에 보완 영상 추가
+# ==========================================
+
+# 영상을 더할 수 있는 상태: 아직 배정 전(접수)이거나, 검토자가 보완을 요청했을 때
+ADDABLE_STATUSES = (cases.RECEIVED, cases.REVISION)
+
+
+def add_case_images(
+    actor_uid: str,
+    case: dict,
+    files: list[tuple[str, bytes]],
+    *,
+    train_dir,
+    db=None,
+) -> list[Path]:
+    """이미 등록된 케이스에 보완 영상을 추가한다. (등록 담당자 '보완 영상 추가')
+
+    case: {"case_id", "status", ...} 케이스 문서. 상태가 없으면 '접수'로 본다.
+    접수·보완 요청 상태에서만 추가할 수 있고, 케이스 영상 폴더가 이미 있어야 한다.
+    나머지(파일 검사, 새 번호로 저장, 덮어쓰기 방지)는 save_case_dicoms와 같다.
+
+    Raises:
+        users.PermissionDenied: 등록 담당자·관리자가 아닐 때
+        StorageError: 상태가 맞지 않거나, 케이스 폴더가 없거나, 저장에 실패했을 때
+
+    상태는 넘겨받은 case로 검사한다. 화면에서 방금 읽은 케이스 문서를 넘긴다.
+    """
+
+    db = db if db is not None else get_db()
+    # 상태·폴더를 알려 주기 전에 역할부터 확인한다. (save_case_dicoms에서 한 번 더 확인)
+    users.require_role(actor_uid, users.REGISTRAR, users.ADMIN, db=db)
+
+    case = case or {}
+    status = case.get("status") or cases.RECEIVED
+    if status not in ADDABLE_STATUSES:
+        raise StorageError("검토가 진행 중이거나 끝난 케이스에는 영상을 추가할 수 없습니다.")
+
+    case_id = case.get("case_id")
+    case_dir = case_dicom_dir(train_dir, case_id).parent
+    if not case_dir.is_dir():
+        raise StorageError("이 케이스의 영상 폴더가 없습니다. 먼저 케이스 등록에서 영상을 올리세요.")
+
+    return save_case_dicoms(actor_uid, case_id, files, train_dir=train_dir, db=db)

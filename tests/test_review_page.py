@@ -86,6 +86,27 @@ def test_admin_assigns_and_reviewer_writes_in_viewer(env):
     assert memo["by"] == "rev1" and memo["processing"]["algorithm"] == "clahe"
 
 
+def test_admin_reassigns_case_to_another_reviewer(env):
+    at = run_as(env, "admin1")
+    at.selectbox(key="review_assign_to").set_value("rev1").run()
+    at.button(key="panel_act_assign").click().run()
+    cid = first_case()
+
+    # 배정하면 목록 순서가 바뀌므로 방금 배정한 케이스를 다시 고른다.
+    radio = at.radio(key="work_case")
+    radio.set_value(radio.options.index(cid)).run()
+
+    # 배정된 케이스에는 '담당자 변경'이 보이고, 지금 담당자(rev1)는 고를 수 없다.
+    box = at.selectbox(key="review_assign_to")
+    assert "rev1" not in box.options
+    box.set_value("rev2").run()
+    at.button(key="panel_act_reassign").click().run()
+    assert not at.exception, at.exception
+    assert store().cases[cid]["assignee"] == "rev2"
+    assert store().cases[cid]["status"] == "assigned"
+    assert store().history[-1]["action"] == "reassign"
+
+
 def test_other_reviewer_cannot_see_unfinished_case(env):
     # 다른 검토자에게 배정되어 아직 끝나지 않은 케이스는 보이지 않는다 (docs/access-policy.md)
     at = run_as(env, "admin1")
