@@ -308,7 +308,7 @@ def render_review_panel(case_id: str, image_name: str, algorithm: str, params: d
                 st.write(m["text"])
                 st.caption(f"{_name(m['by'])} · {_hhmm(m['at'])} · "
                            f"{describe_processing(m)}{_memo_badges(m)}")
-    st.caption("업무 목록·전체 이력·요약 리포트는 '검토 관리' 메뉴에서 볼 수 있어요.")
+    st.caption("전체 메모·이력·요약 리포트는 옆의 '이력'·'리포트' 탭에서 볼 수 있어요.")
 
 
 # ── 검토 관리 페이지 ──────────────────────────────────

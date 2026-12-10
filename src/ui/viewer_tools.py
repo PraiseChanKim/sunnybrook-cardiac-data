@@ -21,7 +21,7 @@ from src.imaging import dicom_info, lv_function, viewing
 from src.review.review_status import REVISION
 from src.ui import help_content
 from src.ui.cine_view import load_case_series, load_slice_pngs
-from src.ui.layout import badge_html
+from src.ui import ui_kit
 
 LEVEL_KEY = "view_level"
 WIDTH_KEY = "view_width"
@@ -53,7 +53,7 @@ def render_case_header(where, case_id: str, state: dict | None, *, slice_count: 
         _HEADER_CSS
         + '<div class="case-head">'
         + f'<span class="case-id">{html.escape(case_id)}</span>'
-        + badge_html(rows["상태"], case_info.STATUS_TONES.get(status, "muted"))
+        + ui_kit.status_html(status)
         + "".join(f'<span class="meta">{html.escape(m)}</span>' for m in meta if m)
         + "</div>",
         unsafe_allow_html=True,
@@ -192,24 +192,28 @@ def _on_topup(actor_uid: str, case: dict, train_dir: str, key: str) -> None:
     st.session_state[UPLOAD_MSG_KEY] = ("success", f"영상 {len(saved)}장을 추가했습니다.")
 
 
-def render_case_activity(case_id: str, state: dict | None, *, store, user, role: str,
-                         names: dict[str, str], train_dir) -> None:
-    """보완 요청 사유(있으면), 보완 영상 추가(등록·관리 담당자), 처리 이력."""
-    state = state or {"case_id": case_id, "status": "received", "assignee": None}
+def _history(store, case_id: str) -> list[dict] | None:
     try:
-        history = store.list_history(case_id)
+        return store.list_history(case_id)
     except ReviewStoreError as error:
         st.caption(str(error))
-        return
+        return None
 
-    request = case_timeline.latest_revision_request(history)
-    if request and state.get("status") == REVISION and role != access.GUEST:
-        who = names.get(request["by"], "검토 담당자")
-        st.warning(
-            f"**보완 요청** · {who} · {case_timeline.format_kst(request['at'])}\n\n"
-            f"{request['reason']}",
-            icon=":material/assignment_return:",
-        )
+
+def render_case_requests(case_id: str, state: dict | None, *, store, user, role: str,
+                         names: dict[str, str], train_dir) -> None:
+    """검토 탭 아래: 재검토 요청 사유(있으면)와 보완 영상 추가(등록·관리 담당자)."""
+    state = state or {"case_id": case_id, "status": "received", "assignee": None}
+    if state.get("status") == REVISION and role != access.GUEST:
+        history = _history(store, case_id)
+        request = case_timeline.latest_revision_request(history or [])
+        if request:
+            who = names.get(request["by"], "검토 담당자")
+            st.warning(
+                f"**재검토 요청** · {who} · {case_timeline.format_kst(request['at'])}\n\n"
+                f"{request['reason']}",
+                icon=":material/assignment_return:",
+            )
 
     if role in (users.REGISTRAR, users.ADMIN) and state.get("status") in storage.ADDABLE_STATUSES:
         with st.expander("보완 영상 추가", expanded=state.get("status") == REVISION):
@@ -223,14 +227,58 @@ def render_case_activity(case_id: str, state: dict | None, *, store, user, role:
             if state.get("status") == REVISION:
                 st.caption("영상을 보충한 뒤 위의 '보완 후 재제출'을 누르세요.")
 
+
+def render_case_history(case_id: str, *, store, role: str, names: dict[str, str]) -> None:
+    """이력 탭: 상태 변경 기록 (Guest는 이름을 가리고 사유를 뺀다)."""
+    history = _history(store, case_id)
+    if history is None:
+        return
     rows = case_timeline.timeline(history, names, mask=role == access.GUEST)
-    with st.expander(f"처리 이력 {len(rows)}건"):
-        if not rows:
-            st.caption("아직 상태 변경 기록이 없습니다.")
-        for row in rows:
-            line = f"`{row['at']}` **{row['action_label']}** · {row['from_label']} → {row['to_label']} · {row['who']}"
-            if row.get("assignee") and row["action_label"] in ("담당자 배정", "담당자 변경"):
-                line += f" → {row['assignee']}"
-            st.markdown(line)
-            if row.get("reason"):
-                st.caption(f"사유: {row['reason']}")
+    if not rows:
+        st.caption("아직 상태 변경 기록이 없습니다.")
+    for row in rows:
+        line = f"`{row['at']}` **{row['action_label']}** · {row['from_label']} → {row['to_label']} · {row['who']}"
+        if row.get("assignee") and row["action_label"] in ("담당자 배정", "담당자 변경"):
+            line += f" → {row['assignee']}"
+        st.markdown(line)
+        if row.get("reason"):
+            st.caption(f"사유: {row['reason']}")
+
+
+def render_case_report(case_id: str, *, store, user, role: str) -> None:
+    """리포트 탭: 요약 리포트와 전체 메모. 내가 쓴 메모는 여기서 고칠 수 있다 (검토 관리 메뉴를 대신함)."""
+    from src.review import review_page
+    from src.review.review_memo import can_write_memo, describe_processing
+    from src.review.review_report import build_report, report_to_markdown
+
+    try:
+        case = store.get_case(case_id)
+        memos = store.list_memos(case_id)
+        history = store.list_history(case_id)
+    except ReviewStoreError as error:
+        st.error(str(error))
+        return
+    name = review_page._name
+    rep = build_report(case, memos, history, generated_by=name(user.uid))
+    m1, m2 = st.columns(2)
+    m1.metric("메모", f"{rep['memo_count']}개")
+    m2.metric("검토 소요", rep["review_time"] or "-")
+    if rep["algorithms"]:
+        st.caption("사용한 처리: " + ", ".join(f"{k} {n}회" for k, n in rep["algorithms"].items()))
+    md = report_to_markdown(rep)
+    st.download_button("리포트 내려받기 (.md)", md, file_name=f"report_{case_id}.md", mime="text/markdown",
+                       key=f"report_dl_{case_id}", icon=":material/download:", width="stretch")
+    st.caption(rep["disclaimer"])
+    for m in reversed(memos):
+        with st.container(border=True):
+            st.write(m["text"])
+            st.caption(f"{name(m['by'])} · {review_page._hhmm(m['at'])} · {describe_processing(m)}"
+                       + (f" · 수정 {len(m['edits'])}회" if m["edits"] else ""))
+            if m["by"] == user.uid and can_write_memo(case, user.uid, role):
+                with st.expander("수정하기"):
+                    st.text_area("새 내용", value=m["text"], key=f"review_edit_{m['memo_id']}")
+                    st.button("수정 저장", key=f"review_save_{m['memo_id']}", on_click=review_page._on_edit,
+                              args=(case_id, m["memo_id"], user.uid, role))
+            for e in m["edits"]:
+                tag = " (완료 후 수정)" if e.get("after_completion") else ""
+                st.caption(f"↳ {review_page._hhmm(e['at'])}{tag} 이전 내용: {e['old_text']}")

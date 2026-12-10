@@ -39,23 +39,28 @@ def complete(store, case_id, memo_text):
     ))
 
 
-def enter_as_guest():
+def enter_as_guest(page=None):
     at = AppTest.from_file(str(ROOT / "app.py"), default_timeout=90).run()
     at.button(key="guest_button").click().run()
+    if page:
+        at.radio(key="nav_page").set_value(page).run()
     assert not at.exception, at.exception
     return at
 
 
 def test_guest_sees_no_cases_until_review_is_done(store):
     at = enter_as_guest()
-    assert list(at.radio(key="nav_page").options) == ["대시보드", "MRI 뷰어"]
+    assert list(at.radio(key="nav_page").options) == ["둘러보기", "케이스"]
+    texts = [m.value for m in at.markdown]
+    assert any("아직 검토가 끝난 케이스가 없습니다" in t for t in texts)  # 둘러보기
+    at.radio(key="nav_page").set_value("케이스").run()
     assert any("볼 수 있는 케이스가 없습니다" in i.value for i in at.info)
 
 
 def test_guest_reads_completed_case_with_masked_names(store):
     complete(store, CASE_IDS[1], "윤곽 정합 양호")
     store.apply(CASE_IDS[0], "admin1", lambda case: Change("in_review", "rev1"))  # 미완료
-    at = enter_as_guest()
+    at = enter_as_guest("케이스")
     assert at.radio(key="work_case").options == [CASE_IDS[1]]
     texts = [m.value for m in at.markdown] + [c.value for c in at.caption]
     assert any("윤곽 정합 양호" in t for t in texts)
@@ -66,7 +71,7 @@ def test_guest_reads_completed_case_with_masked_names(store):
 def test_practice_memo_stays_in_session_only(store):
     case_id = CASE_IDS[1]
     complete(store, case_id, "공식 메모")
-    at = enter_as_guest()
+    at = enter_as_guest("케이스")
     at.text_area(key=f"practice_input_{case_id}").set_value("연습입니다").run()
     at.button(key=f"practice_add_{case_id}").click().run()
     assert not at.exception, at.exception

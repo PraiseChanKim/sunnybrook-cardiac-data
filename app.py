@@ -44,15 +44,15 @@ from src.ui.ai_comment_view import render_ai_comment
 from src.ui.auth_view import require_login
 from src.ui.auth_view import ROLE_LABELS
 from src.backend.access import GUEST
-from src.ui.case_admin_view import render_case_admin
 from src.ui.guest_view import render_guest_panel
-from src.ui.dashboard_view import FOCUS_KEY, render_dashboard
-from src.ui.layout import page_notice, page_title, render_top_bar
-from src.review.review_page import render_review_page, render_review_panel
+from src.ui.assign_view import render_assign
+from src.ui.home_view import render_explore, render_intake, render_my_work
+from src.ui.layout import CASE_PAGE, page_key, page_notice, render_top_bar
+from src.ui.ui_kit import FOCUS_KEY, STATUS_NAMES
+from src.review.review_page import render_review_panel
 from src.review.review_page import get_store as get_review_store
 from src.backend.access import can_view_case, require_view
 from src.backend.worklist import build_worklist
-from src.review.review_status import STATUS_LABELS
 from src.ui.cine_view import cine_state_key, load_case_series, render_cine_player
 from src.backend.review_store import ReviewStoreError
 from src.backend.users import PermissionDenied
@@ -363,19 +363,38 @@ if TRAIN_DIR.exists():
 else:
     cases = []
 
-# ------------------------------------------
-# Dashboard
-# ------------------------------------------
-
-if page == "대시보드":
-    page_title("대시보드", f"{ROLE_LABELS[role]} 기준 · 볼 수 있는 케이스만 셉니다")
-    render_dashboard([case.name for case in cases], user, role)
+# 화면마다 key가 다른 칸에 그린다: 메뉴를 바꾸면 새 화면이 살짝 올라오며 나타난다.
+# (아래 케이스 화면이 길어 with 블록 대신 열어 두고, 스크립트가 끝나면 그대로 닫힌다)
+st.container(key=page_key(page)).__enter__()
+case_ids = [case.name for case in cases]
 
 # ------------------------------------------
-# MRI Viewer
+# 역할별 첫 화면
 # ------------------------------------------
 
-elif page == "MRI 뷰어":
+if page == "배정":
+    render_assign(case_ids, user, train_dir=TRAIN_DIR)
+
+elif page == "내 업무":
+    render_my_work(case_ids, user, train_dir=TRAIN_DIR)
+
+elif page == "접수":
+    render_intake(case_ids, user, role, train_dir=TRAIN_DIR)
+
+elif page == "둘러보기":
+    render_explore(case_ids, user, train_dir=TRAIN_DIR, contour_dir=CONTOUR_DIR)
+
+elif page == "사용자":
+    render_user_management(user)
+
+# ------------------------------------------
+# 케이스 작업 공간 (모든 역할 공통)
+# ------------------------------------------
+
+elif page == CASE_PAGE:
+    # 영상 작업 화면은 넓게 쓴다
+    st.markdown('<style>[data-testid="stMainBlockContainer"] { max-width: 1680px; }</style>',
+                unsafe_allow_html=True)
 
     if not cases:
         st.error(
@@ -458,7 +477,7 @@ elif page == "MRI 뷰어":
             range(len(listed)),
             format_func=lambda i: listed[i][0].name,
             captions=[
-                f"{title} · {STATUS_LABELS.get(status or 'received', '접수')}"
+                f"{title} · {STATUS_NAMES.get(status or 'received', '검토 전')}"
                 for _, title, status in listed
             ],
             key="work_case",
@@ -538,9 +557,13 @@ elif page == "MRI 뷰어":
 
     # Analysis Tools
     with tool_col:
-        # 검토 칸을 위에 두고, 영상 분석 옵션은 그 아래에 둔다.
-        review_box = st.container()
-        activity_box = st.container()  # 보완 요청 사유 · 보완 영상 추가 · 처리 이력
+        # 검토 · 이력 · 리포트 탭 (예전 '검토 관리' 메뉴의 기능을 여기로 옮겼다). 영상 분석 옵션은 그 아래.
+        side_tabs = st.tabs(["검토", "이력"] if role == GUEST else ["검토", "이력", "리포트"],
+                            key="side_tabs")
+        review_box = side_tabs[0].container()
+        activity_box = side_tabs[0].container()  # 재검토 요청 사유 · 보완 영상 추가
+        history_box = side_tabs[1]
+        report_box = side_tabs[2] if len(side_tabs) > 2 else None
         st.divider()
         st.markdown("**영상 분석**")
 
@@ -605,11 +628,18 @@ elif page == "MRI 뷰어":
     # 화면 이름: 담당자는 검토 칸이 읽어 둔 이름 목록, Guest는 가린 이름을 쓴다.
     display_names = {} if role == GUEST else st.session_state.get("review_names", {})
     with activity_box:
-        viewer_tools.render_case_activity(
+        viewer_tools.render_case_requests(
             selected_case.name, case_states.get(selected_case.name),
             store=get_review_store(), user=user, role=role,
             names=display_names, train_dir=TRAIN_DIR,
         )
+    with history_box:
+        viewer_tools.render_case_history(
+            selected_case.name, store=get_review_store(), role=role, names=display_names)
+    if report_box is not None:
+        with report_box:
+            viewer_tools.render_case_report(
+                selected_case.name, store=get_review_store(), user=user, role=role)
     viewer_tools.render_case_header(
         header_box, selected_case.name, case_states.get(selected_case.name),
         slice_count=slice_count, phase_count=phase_count, role=role, names=display_names,
@@ -1443,21 +1473,5 @@ elif page == "MRI 뷰어":
 
     except Exception as error:
         st.error(f"MRI 처리 오류: {error}")
-
-# ------------------------------------------
-# Team B / C Integration Placeholders
-# ------------------------------------------
-
-elif page == "케이스 관리":
-    page_title("케이스 관리", "새 케이스를 접수하고 영상을 저장하거나, 등록된 케이스를 찾습니다.")
-    render_case_admin(user, role, train_dir=TRAIN_DIR)
-
-elif page == "검토 관리":
-    page_title("검토 관리")
-    render_review_page(cases, user, role)
-
-elif page == "사용자 관리":
-    page_title("사용자 관리")
-    render_user_management(user)
 
 page_notice()

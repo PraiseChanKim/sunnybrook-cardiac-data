@@ -50,11 +50,11 @@ def env(monkeypatch):
     return state
 
 
-def run_as(env, uid, page="MRI 뷰어", at=None):
+def run_as(env, uid, page="케이스", at=None):
     env["uid"] = uid
     at = at or AppTest.from_file(str(ROOT / "app.py"), default_timeout=90)
     at.run()
-    if page != "MRI 뷰어":
+    if at.radio(key="nav_page").value != page:
         at.radio(key="nav_page").set_value(page).run()
     assert not at.exception, at.exception
     return at
@@ -147,24 +147,36 @@ def test_server_role_recheck_blocks_stale_role(env):
     assert any("권한" in e.value for e in at.error)
 
 
-def test_review_page_full_flow_and_report(env):
-    at = run_as(env, "admin1", page="검토 관리")
-    at.selectbox(key="review_assign_to").set_value("rev1").run()
-    at.button(key="page_act_assign").click().run()
-    cid = first_case()
+def test_assign_page_then_review_memo_edit_and_report_in_workspace(env):
+    # 관리 담당자 첫 화면 '배정': 검토자를 고르고 케이스를 골라 배정하기
+    at = run_as(env, "admin1", page="배정")
+    cid = sorted(p.name for p in DATA[0].iterdir() if p.is_dir())[0]
+    at.button(key="rv_rev1").click().run()
+    at.checkbox(key=f"asg_pick_{cid}").check().run()
+    at.button(key="asg_act_btn").click().run()
+    assert not at.exception, at.exception
+    assert store().cases[cid] == {"case_id": cid, "status": "assigned", "assignee": "rev1"}
 
-    at = run_as(env, "rev1", page="검토 관리")
-    assert at.toggle(key="review_only_mine").value is True
-    at.text_area(key="review_new_memo").set_value("확인 완료").run()
-    at.button(key="page_save_done").click().run()
-    assert store().cases[cid]["status"] == "completed"
+    # 검토 담당자: 첫 화면 '내 업무'에서 케이스를 열고 메모를 남긴다
+    at = run_as(env, "rev1", page="내 업무")
+    at.button(key=f"mine_open_{cid}").click().run()
+    assert at.radio(key="nav_page").value == "케이스"
+    case_list = at.radio(key="work_case")
+    assert case_list.options[case_list.index] == cid
+    at.text_area(key="review_new_memo").set_value("확인 중").run()
+    at.button(key="panel_save").click().run()
+    memo = store().memos[-1]
 
-    # 완료 후에도 추가 메모 가능 (완료 후 추가 표시)
-    at.text_area(key="review_new_memo").set_value("다시 보니 추가 소견").run()
-    at.button(key="page_save").click().run()
-    assert store().memos[-1]["after_completion"] is True
-    assert [m.label for m in at.metric][:2] == ["현재 상태", "메모"]
+    # 리포트 탭에서 내 메모를 고친다 (예전 '검토 관리' 메뉴 기능)
+    at.text_area(key=f"review_edit_{memo['memo_id']}").set_value("윤곽 정합 양호").run()
+    at.button(key=f"review_save_{memo['memo_id']}").click().run()
+    assert store().memos[-1]["text"] == "윤곽 정합 양호"
+    assert [m.label for m in at.metric][-2:] == ["메모", "검토 소요"]
     assert any(d.proto.label == "리포트 내려받기 (.md)" for d in at.get("download_button"))
+
+    at.text_area(key="review_new_memo").set_value("검토 끝").run()
+    at.button(key="panel_save_done").click().run()
+    assert store().cases[cid]["status"] == "completed"
 
 
 def test_revision_and_registrar_resubmit_in_viewer(env):
