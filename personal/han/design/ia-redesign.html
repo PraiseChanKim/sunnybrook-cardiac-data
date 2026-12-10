@@ -261,7 +261,8 @@
   .cw-head .title { display: flex; align-items: baseline; gap: 14px; flex-wrap: wrap; }
   .cw-head .title b { font-size: 26px; font-weight: 700; letter-spacing: -0.01em; }
   .cw-head .title .st { font-size: 15px; font-weight: 600; }
-  .cw-head .title .meta { font-size: 13px; color: var(--sub); }
+  .cw-head .title .meta { font-size: 13px; color: var(--sub); flex-basis: 100%; }
+  .cw-head .title .todo { font-size: 13px; color: var(--text); padding-left: 12px; border-left: 2px solid var(--brand); }
   .cw-nav { display: flex; align-items: center; gap: 14px; font-size: 14px; color: var(--sub); white-space: nowrap; }
   .cw-nav button { background: none; border: 0; color: var(--link); font-weight: 600; cursor: pointer; padding: 2px 4px; }
   .cw-nav button:disabled { color: var(--muted); cursor: default; }
@@ -272,7 +273,7 @@
   /* 왼쪽 목록 */
   .cw-search { width: 100%; background: transparent; border: 0; border-bottom: 1px solid var(--line); padding: 6px 0 7px; font-size: 14px; outline: none; margin-bottom: 10px; }
   .cw-search:focus { border-bottom-color: var(--brand); }
-  .mini-tabs { display: flex; flex-wrap: wrap; gap: 2px 12px; margin-bottom: 8px; font-size: 13px; }
+  .mini-tabs { display: flex; flex-wrap: nowrap; gap: 16px; margin-bottom: 8px; font-size: 14px; font-variant-numeric: tabular-nums; }
   .mini-tabs button { position: relative; background: none; border: 0; padding: 4px 0 6px; color: var(--sub); cursor: pointer; }
   .mini-tabs button i { display: inline-block; width: 7px; height: 7px; border-radius: 2px; margin-right: 5px; vertical-align: 1px; }
   .mini-tabs button::after { content: ""; position: absolute; left: 0; right: 0; bottom: 0; height: 2px; border-radius: 2px; background: var(--brand); transform: scaleX(0); transition: transform 240ms cubic-bezier(.2,.8,.2,1); }
@@ -313,6 +314,19 @@
   .loc .row b { font-weight: 600; font-variant-numeric: tabular-nums; }
   .loc .row button { background: none; border: 0; color: var(--link); cursor: pointer; font-size: 15px; padding: 0 6px; }
   .loc .note { font-size: 12px; color: var(--muted); margin-top: 10px; line-height: 1.6; }
+  .loc .opt { padding: 9px 0; border-bottom: 1px solid rgba(74,71,66,.4); }
+  .loc .opt label { display: flex; justify-content: space-between; margin: 0 0 6px; font-size: 13px; color: var(--sub); }
+  .loc .opt label b { color: var(--text); font-weight: 600; font-variant-numeric: tabular-nums; }
+  .loc input[type=range] { width: 100%; accent-color: var(--btn); }
+  .loc .algos { display: flex; flex-wrap: wrap; gap: 4px 14px; font-size: 14px; }
+  .loc .algos button { background: none; border: 0; color: var(--sub); padding: 2px 0 4px; cursor: pointer; border-bottom: 2px solid transparent; }
+  .loc .algos button.on { color: var(--text); font-weight: 600; border-bottom-color: var(--brand); }
+  .loc .chk { display: flex; gap: 8px; align-items: center; font-size: 14px; padding: 7px 0; }
+  .loc .flash { font-size: 13px; color: var(--text); padding: 8px 10px; border-left: 2px solid var(--brand); background: var(--soft); margin-bottom: 8px; animation: row-in 260ms ease both; }
+  .memo.link { cursor: pointer; transition: background 160ms ease; border-radius: 6px; padding-left: 8px; padding-right: 8px; margin: 0 -8px; }
+  .memo.link:hover { background: var(--hover); }
+  .memo.link .go { color: var(--link); opacity: 0; transition: opacity 160ms ease; }
+  .memo.link:hover .go { opacity: 1; }
   .ef-row { display: flex; gap: 34px; margin: 4px 0 14px; }
   .ef-row div { font-size: 12px; color: var(--sub); }
   .ef-row b { display: block; font-size: 24px; color: var(--text); font-variant-numeric: tabular-nums; }
@@ -492,7 +506,7 @@
   <!-- ================= 공통: 케이스 작업 공간 ================= -->
   <section class="view" id="v-case">
     <div class="cw-head">
-      <div class="title"><b id="cwId"></b><span class="st" id="cwSt"></span><span class="meta" id="cwMeta"></span></div>
+      <div class="title"><b id="cwId"></b><span class="st" id="cwSt"></span><span class="todo" id="cwTodo"></span><span class="meta" id="cwMeta"></span></div>
       <div class="cw-nav"><button id="cwPrev">← 이전</button><span class="pos" id="cwPos"></span><button id="cwNext">다음 →</button></div>
     </div>
     <div class="cw">
@@ -511,7 +525,7 @@
         <div id="cwCenter">
           <div data-pane="img">
             <div class="tool-row">
-              <span class="mode"><button class="on">재생</button> · <button>분석</button></span>
+              <span class="mode" id="cwMode"><button class="on" data-m="play">재생</button> · <button data-m="ana">분석</button></span>
               <span class="sp"></span>
               <span class="tl">밝기·대비 ▾</span><span class="tl">윤곽선 표시</span><span class="tl">PNG 저장</span>
             </div>
@@ -524,13 +538,7 @@
                   <span class="ph" id="cwPh">위상 1 / 20 · ED</span>
                 </div>
               </div>
-              <div class="loc">
-                <div class="row"><span>단면 (심장 위 → 아래)</span><span><button>‹</button><b id="cwSlice">6 / 12</b><button>›</button></span></div>
-                <div class="row"><span>분석할 위상</span><b>1 / 20</b></div>
-                <div class="row"><span>전문가 윤곽</span><b style="color:var(--link)">위상 1 · 8</b></div>
-                <div class="row"><span>속도</span><b>0.5x</b></div>
-                <div class="note">Space 재생/정지 · ←/→ 한 위상 · '분석'을 고르면 영상처리(CLAHE 등)·ROI 옵션이 이 자리에 나옵니다.</div>
-              </div>
+              <div class="loc" id="cwLoc"></div>
             </div>
           </div>
           <div data-pane="lv" hidden>
@@ -923,11 +931,12 @@
   // ================= 케이스 작업 공간 =================
   const ME = { reviewer: "김검토" };  // 시안에서 검토 담당자 = 김검토
   const MEMOS = {
-    "SC-HF-I-01": [{ by: "김검토", at: "12-10 14:20", text: "중간 단면 윤곽 정합 양호. 기저부는 약간 흐림.", proc: "CLAHE (clip 2.0)" },
-                   { by: "김검토", at: "12-10 13:05", text: "ED·ES 위상 확인함.", proc: "원본" }],
-    "SC-N-02": [{ by: "이검토", at: "12-07 16:30", text: "정상 범위 수축. EF 60% 내외로 보임.", proc: "원본" }],
-    "SC-HYP-01": [{ by: "김검토", at: "12-10 15:00", text: "기저부 위상 3~6 흐림.", proc: "Gaussian Blur (σ 1.0)" }],
-    "SC-HF-NI-03": [{ by: "이검토", at: "12-09 11:12", text: "심근 경계 뚜렷.", proc: "Canny" }],
+    // 메모마다 쓸 때의 단면 · 위상 · 영상처리 설정을 같이 저장한다 (누르면 그 시점으로 돌아감)
+    "SC-HF-I-01": [{ by: "김검토", at: "12-10 14:20", text: "중간 단면 윤곽 정합 양호. 기저부는 약간 흐림.", proc: "CLAHE (clip 2.0)", sl: 6, ph: 8, algo: "CLAHE", val: 2.0 },
+                   { by: "김검토", at: "12-10 13:05", text: "ED·ES 위상 확인함.", proc: "원본", sl: 6, ph: 1, algo: "원본" }],
+    "SC-N-02": [{ by: "이검토", at: "12-07 16:30", text: "정상 범위 수축. EF 60% 내외로 보임.", proc: "원본", sl: 5, ph: 1, algo: "원본" }],
+    "SC-HYP-01": [{ by: "김검토", at: "12-10 15:00", text: "기저부 위상 3~6 흐림.", proc: "Gaussian Blur (σ 1.0)", sl: 1, ph: 4, algo: "Gaussian Blur", val: 1.0 }],
+    "SC-HF-NI-03": [{ by: "이검토", at: "12-09 11:12", text: "심근 경계 뚜렷.", proc: "Canny (50 / 150)", sl: 7, ph: 8, algo: "Canny", val: 50 }],
   };
   const REASON = { "SC-HYP-01": { by: "김검토", at: "12-10 15:02", text: "기저부 단면 위상 3~6이 흐립니다. 재촬영본을 올려 주세요." } };
   const DOTC = { wait: "rgba(255,255,255,.3)", doing: "var(--btn)", rev: "var(--deep)", done: "var(--link)" };
@@ -951,7 +960,8 @@
     const groups = cwGroups();
     if (!groups.find(g => g[0] === cwTab)) cwTab = groups[0][0];
     document.getElementById("cwTabs").innerHTML = groups.map(([k, label, dot, list]) =>
-      `<button data-k="${k}" class="${k === cwTab ? "on" : ""}"><i style="background:${DOTC[dot]}"></i>${label} ${list.length}</button>`).join("");
+      `<button data-k="${k}" class="${k === cwTab ? "on" : ""}" title="${label}"><i style="background:${DOTC[dot]}"></i>${list.length}</button>`).join("")
+      + `<span style="margin-left:auto;font-size:12px;color:var(--muted);align-self:center">${groups.find(g => g[0] === cwTab)[1]}</span>`;
     document.querySelectorAll("#cwTabs button").forEach(b => b.onclick = () => { cwTab = b.dataset.k; cwCase = null; cwList(true); });
     const list = groups.find(g => g[0] === cwTab)[3];
     if (!list.find(c => c[0] === cwCase)) cwCase = list.length ? list[0][0] : null;
@@ -962,19 +972,31 @@
     box.querySelectorAll(".cw-item").forEach(el => el.onclick = () => { cwCase = el.dataset.id; cwList(); });
     cwRender(list);
   }
+  // 머리글에 붙는 "지금 내가 할 일" (없으면 숨김)
+  function todoText([id, , st, assignee]) {
+    if (role === "reviewer" && assignee === ME.reviewer) return { assigned: "메모를 남기면 검토가 시작됩니다", in_review: "메모를 남기고 검토를 완료하세요", revision: "등록 담당자의 보완을 기다리는 중" }[st] || "";
+    if (role === "registrar") return { revision: "사유를 보고 영상을 보충한 뒤 재제출하세요", received: "영상이 제대로 들어갔는지 확인하세요" }[st] || "";
+    if (role === "admin") return { received: "배정 화면에서 검토 담당자를 정하세요", revision: "등록 담당자의 보완을 기다리는 중" }[st] || "";
+    if (role === "guest") return "영상과 공식 메모를 보고 연습 메모를 남겨 보세요";
+    return "";
+  }
   function who(name) { return role === "guest" && name ? "검토 담당자 " + ({ "김검토": "A", "이검토": "B" }[name] || "C") : (name || "미배정"); }
   function cwRender(list) {
     const c = cwCase && byId(cwCase);
     const idx = list.findIndex(x => x[0] === cwCase);
     document.getElementById("cwId").textContent = c ? c[0] : "케이스 없음";
     document.getElementById("cwSt").innerHTML = c ? STATUS(c[2]) : "";
+    document.getElementById("cwTodo").textContent = c ? todoText(c) : "";
+    document.getElementById("cwTodo").style.display = c && todoText(c) ? "" : "none";
     document.getElementById("cwMeta").textContent = c ? `${group(c[0])} · cine MRI · 단면 ${c[1]} × 위상 20 · 담당 ${who(c[3])}` : "";
     document.getElementById("cwPos").textContent = c ? `${idx + 1} / ${list.length}` : "";
     const prev = document.getElementById("cwPrev"), next = document.getElementById("cwNext");
     prev.disabled = idx <= 0; next.disabled = idx < 0 || idx >= list.length - 1;
     prev.onclick = () => { cwCase = list[idx - 1][0]; cwList(); };
     next.onclick = () => { cwCase = list[idx + 1][0]; cwList(); };
-    document.getElementById("cwSlice").textContent = c ? `${Math.ceil(c[1] / 2)} / ${c[1]}` : "-";
+    view = { mode: "play", sl: c ? Math.ceil(c[1] / 2) : 1, ph: 1, algo: "원본", val: null, flash: "" };
+    document.getElementById("cwImg").style.filter = "";
+    renderLoc();
     cwSide(c);
   }
 
@@ -988,8 +1010,8 @@
     if (!c) { box.innerHTML = ""; return; }
     const [id, , st, assignee] = c;
     const memos = MEMOS[id] || [];
-    const memoHtml = (canEdit) => memos.map(m => `<div class="memo"><div>${m.text}</div>
-        <div class="m">${who(m.by)} · ${m.at} · ${m.proc}${canEdit && m.by === ME.reviewer ? ' · <a style="color:var(--link);cursor:pointer">수정</a>' : ""}</div></div>`).join("")
+    const memoHtml = (canEdit) => memos.map((m, i) => `<div class="memo link" data-i="${i}" title="이 메모를 쓸 때의 영상으로 이동"><div>${m.text}</div>
+        <div class="m">${who(m.by)} · ${m.at} · 단면 ${m.sl} · 위상 ${m.ph} · ${m.proc}${canEdit && m.by === ME.reviewer ? ' · <a style="color:var(--link);cursor:pointer" onclick="event.stopPropagation()">수정</a>' : ""} <span class="go">· 이 시점 보기 →</span></div></div>`).join("")
         || `<div class="sub" style="font-size:13px">아직 메모가 없습니다.</div>`;
     // 등록 담당자는 검토가 끝난 케이스의 메모만 본다 (2026-12-10 결정)
     const memoHidden = role === "registrar" && st !== "completed";
@@ -1009,15 +1031,10 @@
           html = `<div class="notice">${who(assignee)} 담당 · 검토 완료된 케이스라 읽기만 할 수 있습니다.</div>` + memoHtml(false);
         }
       } else if (role === "admin") {
-        const line = {
-          received: `<b>검토 담당자 ▾</b><span class="sub">에게</span><button>배정하기</button>`,
-          assigned: `<b>${who(assignee)} ▾</b><span class="sub">에게</span><button>변경하기</button>`,
-          in_review: `<b>${who(assignee)} ▾</b><span class="sub">에게</span><button>변경하기</button>`,
-          revision: `<span class="sub">등록 담당자의 보완을 기다리는 중</span>`,
-          completed: `<input class="cw-search" style="width:150px;margin:0" placeholder="다시 여는 사유"><button>다시 열기</button>`,
-        }[st];
-        html = `<div class="who-line">관리 담당자는 메모를 쓰지 않고, 배정·담당자 변경·다시 열기만 합니다.</div>
-          <div class="acts" style="align-items:center">${line}</div>` + (st === "revision" && REASON[id] ? `<div class="notice rev"><small>재검토 요청 · ${REASON[id].by} · ${REASON[id].at}</small>${REASON[id].text}</div>` : "") + memoHtml(false);
+        html = `<div class="who-line">${who(assignee)} · 메모는 읽기만 합니다</div>`
+          + (st === "revision" && REASON[id] ? `<div class="notice rev"><small>재검토 요청 · ${REASON[id].by} · ${REASON[id].at}</small>${REASON[id].text}</div>` : "")
+          + memoHtml(false)
+          + `<div class="acts" style="margin-top:16px"><button onclick="document.querySelectorAll('#nav a')[0].click()">${st === "completed" ? "다시 열기는" : "배정 · 담당자 변경은"} 배정 화면에서 처리 →</button></div>`;
       } else if (role === "registrar") {
         if (st === "revision") {
           html = `<div class="notice rev"><small>재검토 요청 · ${REASON[id].by} · ${REASON[id].at}</small>${REASON[id].text}</div>
@@ -1049,6 +1066,50 @@
          <div class="acts" style="justify-content:flex-start"><button>리포트 내려받기 (.md)</button></div>` + memoHtml(role === "reviewer");
     }
     box.innerHTML = `<div class="pane-in">${html}</div>`;
+    box.querySelectorAll(".memo.link").forEach(el => el.onclick = () => jumpTo(memos[+el.dataset.i]));
+  }
+
+  // 영상 옆 칸: 재생일 때는 위치만, 분석일 때는 영상처리·ROI 옵션
+  const ALGOS = { "원본": null, "CLAHE": ["Clip Limit", 1, 10, 0.5], "Gaussian Blur": ["Sigma", 0, 5, 0.5], "Canny": ["Low Threshold", 0, 250, 5] };
+  let view = { mode: "play", sl: 6, ph: 1, algo: "원본", val: null, flash: "" };
+  function renderLoc() {
+    const c = cwCase && byId(cwCase);
+    const total = c ? c[1] : 12;
+    document.querySelectorAll("#cwMode button").forEach(b => b.classList.toggle("on", b.dataset.m === view.mode));
+    const flash = view.flash ? `<div class="flash">${view.flash}</div>` : "";
+    let html;
+    if (view.mode === "play") {
+      html = flash + `<div class="row"><span>단면</span><span><button data-d="-1">‹</button><b>${view.sl} / ${total}</b><button data-d="1">›</button></span></div>
+        <div class="row"><span>전문가 윤곽</span><b style="color:var(--link)">위상 1 · 8</b></div>
+        <div class="note">↑/↓ 단면 · Space 재생/정지 · ←/→ 한 위상<br>'분석'을 누르면 이 자리에 영상처리·ROI 옵션이 나옵니다.</div>`;
+    } else {
+      const spec = ALGOS[view.algo];
+      const val = view.val ?? (spec ? spec[1] + (spec[2] - spec[1]) / 5 : null);
+      html = flash + `<div class="opt"><label>분석할 위상<b>단면 ${view.sl} · 위상 ${view.ph}</b></label><input type="range" min="1" max="20" value="${view.ph}" id="locPh"></div>
+        <div class="opt"><label>영상처리</label><div class="algos">${Object.keys(ALGOS).map(a => `<button class="${a === view.algo ? "on" : ""}" data-a="${a}">${a}</button>`).join("")}</div></div>
+        ${spec ? `<div class="opt"><label>${spec[0]}<b>${val}</b></label><input type="range" min="${spec[1]}" max="${spec[2]}" step="${spec[3]}" value="${val}" id="locVal"></div>` : ""}
+        <div class="chk"><input type="checkbox" checked> 원본 / 결과 나란히 비교</div>
+        <div class="chk"><input type="checkbox"> ROI 고르기 (평균·표준편차·히스토그램)</div>
+        <div class="note">메모를 저장하면 지금 위상과 이 설정이 메모에 함께 남습니다.</div>`;
+    }
+    const box = document.getElementById("cwLoc");
+    box.innerHTML = html;
+    box.querySelectorAll("[data-d]").forEach(b => b.onclick = () => { view.sl = Math.min(total, Math.max(1, view.sl + +b.dataset.d)); view.flash = ""; renderLoc(); });
+    box.querySelectorAll("[data-a]").forEach(b => b.onclick = () => { view.algo = b.dataset.a; view.val = null; view.flash = ""; renderLoc(); });
+    const ph = box.querySelector("#locPh"); if (ph) ph.oninput = e => { view.ph = +e.target.value; box.querySelector(".opt label b").textContent = `단면 ${view.sl} · 위상 ${view.ph}`; };
+    const v = box.querySelector("#locVal"); if (v) v.oninput = e => { view.val = +e.target.value; e.target.previousElementSibling.querySelector("b").textContent = view.val; };
+  }
+  document.querySelectorAll("#cwMode button").forEach(b => b.onclick = () => { view.mode = b.dataset.m; view.flash = ""; renderLoc(); });
+  // 메모를 누르면: 그 메모를 쓸 때의 단면·위상·영상처리로 영상이 바뀐다
+  function jumpTo(m) {
+    document.querySelector('#cwCenterTabs button[data-p="img"]').click();
+    view = { mode: m.algo === "원본" ? "play" : "ana", sl: m.sl, ph: m.ph, algo: m.algo, val: m.val ?? null,
+             flash: `메모 시점으로 이동 · 단면 ${m.sl} · 위상 ${m.ph} · ${m.proc}` };
+    document.getElementById("cwImg").src = m.ph >= 5 && m.ph <= 11 ? FR[1] : FR[0];
+    document.getElementById("cwFill").style.width = ((m.ph - 1) / 19 * 100) + "%";
+    document.getElementById("cwPh").textContent = `위상 ${m.ph} / 20${m.ph === 1 ? " · ED" : m.ph === 8 ? " · ES" : ""}`;
+    document.getElementById("cwImg").style.filter = m.algo === "CLAHE" ? "contrast(1.35)" : m.algo === "Gaussian Blur" ? "blur(1px)" : m.algo === "Canny" ? "grayscale(1) contrast(3) brightness(.7)" : "";
+    renderLoc();
   }
 
   // 가운데 탭 · 재생(시안용 흉내)
