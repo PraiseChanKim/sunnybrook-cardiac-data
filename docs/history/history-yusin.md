@@ -65,6 +65,18 @@
 - 저장은 한울의 `users.set_role()`을 그대로 사용 (변경자·변경 시각 기록)
 - `app.py` 사용자 관리 메뉴에 화면 연결, `tests/test_user_admin.py` 테스트 4개 추가
 
+**2026-12-10 | 팀원 yusin**
+
+**AI 결과 판정 (LLM 코멘트 아래)**
+
+- `src/review/review_ai.py` 추가: AI 분할 결과를 승인 / 수정 필요 / 거절로 판정하는 규칙
+  - 수정 필요·거절은 이유 필수, 다른 케이스의 AI 결과나 잘못된 형식은 저장 전에 거절
+  - 전문가 윤곽과 비교한 부위별 Dice를 판정과 함께 메모에 저장
+- `review_page.render_ai_verdict()` 추가: 담당 검토자만 판정 칸이 보이고, 판정은 검토 메모로 저장 (배정 상태면 자동으로 검토 시작)
+- 팀원 han의 `ai_comment_view.py` LLM 코멘트 아래에 판정 칸 연결 (호출 1줄)
+- 메모 목록에 AI 판정 표시, 요약 리포트에 판정별 건수·Dice 평균·수정 필요·거절 사례 추가
+- `tests/test_review_ai.py`, `tests/test_ai_verdict.py` 테스트 추가 (전체 232 passed)
+
 ---
 
 ## 작성 규칙
