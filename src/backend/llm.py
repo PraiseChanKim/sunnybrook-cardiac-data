@@ -29,7 +29,10 @@ import requests
 SECRETS_PATH = Path(__file__).resolve().parents[2] / ".streamlit" / "secrets.toml"
 API_URL = "https://generativelanguage.googleapis.com/v1beta/interactions"
 
-MAX_ATTEMPTS = 3
+# 될 때까지 부른다: 아래 모델을 차례로, 모델마다 최대 MAX_ATTEMPTS번
+DEFAULT_MODELS = ("gemini-3.1-flash-lite", "gemini-3.5-flash-lite")
+MAX_ATTEMPTS = 30
+MAX_WAIT_SECONDS = 8  # 한도 초과·서버 오류 뒤 기다리는 시간의 상한
 TIMEOUT_SECONDS = 30
 MAX_ITEMS = 3  # possibilities, check_points 최대 개수
 
@@ -143,6 +146,11 @@ class _FormatError(Exception):
 class LLMConfig:
     api_key: str
     model: str
+    fallbacks: tuple[str, ...] = ()
+
+    @property
+    def models(self) -> tuple[str, ...]:
+        return tuple(dict.fromkeys((self.model, *self.fallbacks)))
 
 
 # 영상처리·성능 검증 탭의 공통 앞부분 (personal/han/design/llm-prompts.md)
@@ -288,7 +296,8 @@ def load_config() -> LLMConfig:
     model = str(section.get("model", "")).strip()
     if not api_key or not model:
         raise LLMError("secrets.toml의 [gemini] api_key와 model을 채워 주세요.")
-    return LLMConfig(api_key, model)
+    models = tuple(dict.fromkeys((*DEFAULT_MODELS, model)))
+    return LLMConfig(api_key, models[0], models[1:])
 
 
 def validate_opinion(data, metrics: dict | None = None) -> dict:
@@ -417,67 +426,87 @@ def request_opinion(
     instruction: 생략하면 수치의 kind에 맞는 지금 요청 문구 (instruction_for)
     반환: {"opinion", "model", "instruction", "metrics", "attempts", "requested_at"}
 
-    형식 오류, 연결 실패, 호출 한도 초과, 서버 오류는 MAX_ATTEMPTS번까지 다시 부른다.
-    키나 요청이 잘못된 경우는 다시 부르지 않는다.
+    형식 오류, 연결 실패, 호출 한도 초과, 서버 오류가 나면 config.models를 번갈아 부르며
+    모델마다 MAX_ATTEMPTS번까지 다시 부른다. 모델을 쓸 수 없으면(400, 404 등) 그 모델은 빼고,
+    키가 잘못됐으면(401, 403) 다시 부르지 않는다.
     """
     if instruction is None:
         instruction = instruction_for(metrics)
     parts = _build_input(metrics, instruction)  # 보낼 수치가 없거나 종류를 모르면 여기서 멈춘다
     schema = response_schema(kind_of(metrics))
     config = config or load_config()
-    feedback = None
     failure = "의견을 만들지 못했습니다."
 
-    for attempt in range(1, MAX_ATTEMPTS + 1):
-        request_parts = parts
-        if feedback:
-            note = f"이전 응답의 형식이 틀렸습니다: {feedback} 형식을 지켜 다시 답하세요."
-            request_parts = parts + [{"type": "text", "text": note}]
+    # 모델을 번갈아 부른다 (3.1 lite, 3.5 lite, 3.1 lite, ...). 한 모델이 몰려 있어도 다른 모델이 바로 답할 수 있고,
+    # 한 모델을 연달아 불러 분당 한도에 걸리는 것도 줄어든다. 모델마다 최대 MAX_ATTEMPTS번.
+    live = list(config.models)
+    tries = {model: 0 for model in live}
+    feedback = {model: None for model in live}
+    total = 0
+    rounds = 0
+    while live:
+        rounds += 1
+        waited_for = False  # 이번 바퀴에 기다려야 하는 실패(한도, 서버, 연결)가 있었는지
+        for model in list(live):
+            if tries[model] >= MAX_ATTEMPTS:
+                live.remove(model)
+                continue
+            tries[model] += 1
+            total += 1
+            request_parts = parts
+            if feedback[model]:
+                note = f"이전 응답의 형식이 틀렸습니다: {feedback[model]} 형식을 지켜 다시 답하세요."
+                request_parts = parts + [{"type": "text", "text": note}]
 
-        try:
-            response = post(
-                API_URL,
-                headers={"x-goog-api-key": config.api_key},
-                json={
-                    "model": config.model,
-                    "input": request_parts,
-                    "response_format": {
-                        "type": "text",
-                        "mime_type": "application/json",
-                        "schema": schema,
+            try:
+                response = post(
+                    API_URL,
+                    headers={"x-goog-api-key": config.api_key},
+                    json={
+                        "model": model,
+                        "input": request_parts,
+                        "response_format": {
+                            "type": "text",
+                            "mime_type": "application/json",
+                            "schema": schema,
+                        },
                     },
-                },
-                timeout=TIMEOUT_SECONDS,
-            )
-        except requests.RequestException:
-            failure = "LLM 서버에 연결할 수 없습니다."
-        else:
+                    timeout=TIMEOUT_SECONDS,
+                )
+            except requests.RequestException:
+                failure = "LLM 서버에 연결할 수 없습니다."
+                waited_for = True
+                continue
             status = response.status_code
             if status == 200:
                 try:
                     opinion = _parse_response(response.json(), metrics)
                 except (ValueError, _FormatError) as error:
-                    feedback = str(error)
+                    feedback[model] = str(error)
                     failure = "LLM 응답이 약속한 형식이 아닙니다."
                     continue  # 형식 오류는 기다리지 않고 바로 다시 부른다.
                 return {
                     "opinion": opinion,
-                    "model": config.model,
+                    "model": model,
                     "instruction": instruction,
                     "metrics": metrics,
-                    "attempts": attempt,
+                    "attempts": total,
                     "requested_at": (now or datetime.now(timezone.utc)).isoformat(),
                 }
+            if status in (401, 403):
+                raise LLMError(f"LLM 요청이 거절되었습니다. (HTTP {status}) API 키를 확인하세요.")
             if status == 429:
                 failure = "LLM 호출 한도를 넘었습니다. 잠시 후 다시 시도하세요."
+                waited_for = True
             elif status >= 500:
                 failure = "LLM 서버에 오류가 있습니다."
+                waited_for = True
             else:
-                raise LLMError(
-                    f"LLM 요청이 거절되었습니다. (HTTP {status}) API 키와 모델 이름을 확인하세요."
-                )
+                # 모델을 쓸 수 없거나 요청을 받지 않는다: 같은 모델로 다시 불러도 같으니 빼고 다른 모델로 간다
+                failure = f"LLM 요청이 거절되었습니다. (HTTP {status}) 모델 이름을 확인하세요."
+                live.remove(model)
+        live = [model for model in live if tries[model] < MAX_ATTEMPTS]
+        if live and waited_for:
+            sleep(min(2**rounds, MAX_WAIT_SECONDS))
 
-        if attempt < MAX_ATTEMPTS:
-            sleep(2**attempt)
-
-    raise LLMError(f"{failure} ({MAX_ATTEMPTS}번 시도)")
+    raise LLMError(f"{failure} (모델 {len(config.models)}개, 모두 {total}번 시도)")

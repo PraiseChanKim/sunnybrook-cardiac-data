@@ -137,6 +137,34 @@ def test_rejected_request_is_not_retried(status):
     assert "test-key" not in str(error.value)
 
 
+def test_models_take_turns_until_one_answers():
+    config = LLMConfig("test-key", "a", ("b",))
+    waits = []
+    post = FakePost(FakeResponse(503), FakeResponse(429), FakeResponse(503), ok())
+    result = llm.request_opinion(METRICS, config=config, post=post, sleep=waits.append)
+    assert [c[1]["json"]["model"] for c in post.calls] == ["a", "b", "a", "b"]
+    assert result["model"] == "b" and result["attempts"] == 4
+    assert waits == [2]
+
+
+def test_each_model_is_tried_at_most_max_attempts():
+    config = LLMConfig("test-key", "a", ("b",))
+    post = FakePost(*[FakeResponse(503)] * (2 * llm.MAX_ATTEMPTS))
+    waits = []
+    with pytest.raises(LLMError, match="60번"):
+        llm.request_opinion(METRICS, config=config, post=post, sleep=waits.append)
+    models = [c[1]["json"]["model"] for c in post.calls]
+    assert models.count("a") == models.count("b") == llm.MAX_ATTEMPTS
+    assert max(waits) <= llm.MAX_WAIT_SECONDS
+
+
+def test_unavailable_model_moves_on_at_once():
+    config = LLMConfig("test-key", "a", ("b",))
+    post = FakePost(FakeResponse(404), ok())
+    result = llm.request_opinion(METRICS, config=config, post=post, sleep=lambda s: None)
+    assert result["model"] == "b" and len(post.calls) == 2
+
+
 @pytest.mark.parametrize("metrics", [{}, {"structures": {}}, None])
 def test_nothing_is_sent_without_metrics(metrics):
     post = FakePost()
@@ -150,7 +178,9 @@ def test_load_config_reads_gemini_section(monkeypatch, tmp_path):
     path.write_text('[gemini]\napi_key = "k"\nmodel = "m"\n', encoding="utf-8")
     monkeypatch.setattr(llm, "SECRETS_PATH", path)
     monkeypatch.setattr("streamlit.secrets", {})
-    assert llm.load_config() == LLMConfig("k", "m")
+    config = llm.load_config()
+    assert config.api_key == "k"
+    assert config.models == (*llm.DEFAULT_MODELS, "m")
 
 
 @pytest.mark.parametrize(
