@@ -42,6 +42,9 @@ from src.imaging.image_processing import (
 )
 from src.ui.ai_comment_view import render_ai_comment
 from src.ui.auth_view import require_login
+from src.ui.auth_view import ROLE_LABELS
+from src.ui.case_admin_view import render_case_admin
+from src.ui.dashboard_view import FOCUS_KEY, render_dashboard
 from src.ui.layout import page_notice, page_title, render_top_bar
 from src.review.review_page import render_review_page, render_review_panel
 from src.review.review_page import get_store as get_review_store
@@ -361,19 +364,8 @@ else:
 # ------------------------------------------
 
 if page == "대시보드":
-    page_title("대시보드")
-
-    col1, col2, col3 = st.columns(3)
-
-    col1.metric("로컬 MRI 케이스", len(cases))
-    col2.metric("영상처리 알고리즘", "3종")
-    col3.metric("개발 상태", "진행 중")
-
-    st.subheader("구현된 기능")
-    st.success("DICOM 영상 로딩")
-    st.success("CLAHE / Gaussian Blur / Canny Edge")
-
-    st.info("Firebase 및 검토 관리 기능은 추후 연동 예정입니다.")
+    page_title("대시보드", f"{ROLE_LABELS[role]} 기준 · 볼 수 있는 케이스만 셉니다")
+    render_dashboard([case.name for case in cases], user, role)
 
 # ------------------------------------------
 # MRI Viewer
@@ -446,6 +438,13 @@ elif page == "MRI 뷰어":
             st.stop()
 
         st.markdown(f"**{WORKLIST_TITLES.get(role, '케이스')}**")
+        # 대시보드에서 케이스를 눌러 들어왔으면 그 케이스를 고른 상태로 연다
+        focus = st.session_state.pop(FOCUS_KEY, None)
+        listed_names = [path.name for path, _, _ in listed]
+        if focus in listed_names:
+            st.session_state["work_case"] = listed_names.index(focus)
+        elif st.session_state.get("work_case", 0) >= len(listed):
+            st.session_state["work_case"] = 0  # 목록이 줄어들면 첫 케이스로
         picked = st.radio(
             "케이스",
             range(len(listed)),
@@ -1413,8 +1412,8 @@ elif page == "MRI 뷰어":
 # ------------------------------------------
 
 elif page == "케이스 관리":
-    page_title("케이스 관리")
-    st.info("C 담당 케이스 관리 기능을 연결할 예정입니다.")
+    page_title("케이스 관리", "새 케이스를 접수하고 영상을 저장하거나, 등록된 케이스를 찾습니다.")
+    render_case_admin(user, role, train_dir=TRAIN_DIR)
 
 elif page == "검토 관리":
     page_title("검토 관리")
