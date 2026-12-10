@@ -428,7 +428,7 @@
 
   /* AI: 단면 × 위상 Dice */
   .heat { display: grid; gap: 3px; margin-top: 6px; }
-  .heat .c { height: 22px; border-radius: 3px; font-size: 10px; color: rgba(255,255,255,.75); display: grid; place-content: center; cursor: pointer; font-variant-numeric: tabular-nums; }
+  .heat .c { height: 34px; border-radius: 3px; font-size: 10px; color: rgba(255,255,255,.75); display: grid; place-content: center; cursor: pointer; font-variant-numeric: tabular-nums; }
   .heat .c:hover { outline: 1px solid var(--text); }
   .heat .c.cur { outline: 2px solid var(--text); }
   .heat .lab { font-size: 11px; color: var(--muted); display: grid; place-content: center; }
@@ -683,7 +683,7 @@
     <div class="step-pane" data-step="2" hidden>
       <div class="ana">
         <div class="card-head center" style="padding:4px 0 18px"><div class="seg" id="anaSeg"><span class="ind"></span>
-          <button class="on" data-tab="img" data-dot="none">영상</button><button data-tab="lv" data-dot="none">좌심실 기능</button><button data-tab="ai" data-dot="none">AI 분할</button>
+          <button class="on" data-tab="img" data-dot="wait">영상</button><button data-tab="lv" data-dot="doing">좌심실 기능</button><button data-tab="ai" data-dot="rev">AI 분할</button><button data-tab="val" data-dot="done">성능 검증</button>
         </div></div>
         <div id="cwCenter">
           <!-- 영상: 왼쪽 영상(처리하면 원본/결과 나란히), 오른쪽 옵션을 늘 펼쳐 둔다 -->
@@ -747,7 +747,12 @@
               </div>
               <div class="loc" id="aiLoc"></div>
             </div>
-            <div class="work-title" style="margin-top:30px">케이스 전체 검증 · 단면 × 위상 Dice</div>
+          </div>
+
+          <!-- 성능 검증: 케이스 전체 -->
+          <div data-pane="val" hidden>
+            <div class="lv-top" id="valTop"></div>
+            <div class="work-title">단면 × 위상 Dice · 칸을 누르면 'AI 분할' 탭의 그 프레임으로</div>
             <div class="heat" id="aiHeat"></div>
             <div class="under" style="max-width:none"><span class="sub" id="aiSum"></span><span class="sp"></span><button class="text-btn">케이스 전체 다시 계산</button></div>
           </div>
@@ -1370,7 +1375,7 @@
     const seg = document.getElementById("anaSeg");
     if (!seg.place) seg.place = initSeg(seg, key => anaGo(key));
     requestAnimationFrame(() => seg.place(false));
-    if (anaTab === "img") renderImg(); else if (anaTab === "lv") renderLv(c); else renderAi(c);
+    if (anaTab === "img") renderImg(); else if (anaTab === "lv") renderLv(c); else if (anaTab === "ai") renderAi(c); else renderVal(c);
   }
   // 영상 탭: 처리하지 않으면 한 장, 처리하면 원본 / 결과 나란히. 옵션은 늘 펼쳐 둔다
   function renderImg() {
@@ -1474,7 +1479,9 @@
     box.querySelectorAll("[data-ph]").forEach(b => b.onclick = () => { view.ph = +b.dataset.ph; renderAi(c); });
     box.querySelectorAll("[data-d]").forEach(b => b.onclick = () => { view.sl = Math.min(c[1], Math.max(1, view.sl + +b.dataset.d)); renderAi(c); });
     box.querySelectorAll("[data-m]").forEach(b => b.onclick = () => { view.method = +b.dataset.m; renderAi(c); });
-    // 케이스 전체: 단면 × (ED, ES)
+  }
+  // 성능 검증 탭: 케이스 전체 단면 × (ED, ES)
+  function renderVal(c) {
     const heat = document.getElementById("aiHeat"), n = c[1];
     heat.style.gridTemplateColumns = `40px repeat(${n}, minmax(0, 1fr))`;
     let all = [];
@@ -1482,9 +1489,11 @@
       const dv = diceOf(i + 1, p, view.method); all.push([dv, i + 1, p]);
       return `<div class="c ${i + 1 === view.sl && p === view.ph ? "cur" : ""}" data-s="${i + 1}" data-p="${p}" style="background:hsl(358 100% 68% / ${((dv - 0.5) / 0.47 * 0.85 + 0.08).toFixed(2)})" title="단면 ${i + 1} · ${p === 1 ? "ED" : "ES"} · Dice ${dv.toFixed(2)}">${dv.toFixed(2)}</div>`;
     }).join("")).join("") + `<div></div>` + Array.from({ length: n }, (_, i) => `<div class="lab">${i + 1}</div>`).join("");
-    heat.querySelectorAll(".c").forEach(el => el.onclick = () => { view.sl = +el.dataset.s; view.ph = +el.dataset.p; renderAi(c); });
+    heat.querySelectorAll(".c").forEach(el => el.onclick = () => { view.sl = +el.dataset.s; view.ph = +el.dataset.p; anaGo("ai"); });
     const mean = all.reduce((a, x) => a + x[0], 0) / all.length, worst = all.sort((a, b) => a[0] - b[0])[0];
-    document.getElementById("aiSum").innerHTML = `평균 Dice <b style="color:var(--text)">${mean.toFixed(2)}</b> · 가장 낮은 곳 단면 ${worst[1]} ${worst[2] === 1 ? "ED" : "ES"} (${worst[0].toFixed(2)}) · 칸을 누르면 그 프레임으로`;
+    document.getElementById("aiSum").innerHTML = `${METHODS[view.method][0]} 기준 · 전문가 윤곽이 있는 ED · ES 위상만 비교합니다`;
+    document.getElementById("valTop").innerHTML = `<div class="lv-n"><b>${mean.toFixed(2)}</b>평균 Dice</div><div class="lv-n"><b>${(all.reduce((a, x) => a + x[0] / (2 - x[0]), 0) / all.length).toFixed(2)}</b>평균 IoU</div>
+      <div class="lv-n"><b>${all.filter(x => x[0] >= 0.8).length} / ${all.length}</b>Dice 0.8 이상</div><div class="lv-n"><b>단면 ${worst[1]} ${worst[2] === 1 ? "ED" : "ES"}</b>가장 낮은 곳 (${worst[0].toFixed(2)})</div>`;
   }
 
   // 메모를 누르면: 2단계로 돌아가 그 메모를 쓸 때의 단면·위상·영상처리로 맞춘다
