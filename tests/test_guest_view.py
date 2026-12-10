@@ -10,6 +10,7 @@ from streamlit.testing.v1 import AppTest  # noqa: E402
 import src.review.review_page as review_page  # noqa: E402
 from src.backend import auth, users  # noqa: E402
 from src.backend.review_store import Change, MemoryReviewStore  # noqa: E402
+from tests.component_helpers import MOUNTS, install, send  # noqa: E402
 
 ROOT = Path(__file__).resolve().parents[1]
 DATA = list((ROOT / "data").glob("*/*/TrainingDataDICOM"))
@@ -19,6 +20,7 @@ CASE_IDS = sorted(p.name for p in DATA[0].iterdir() if p.is_dir())
 
 @pytest.fixture
 def store(monkeypatch):
+    install(monkeypatch)
     memory = MemoryReviewStore()
     monkeypatch.setattr(review_page, "get_store", lambda: memory)
     monkeypatch.setattr(review_page, "list_reviewers", lambda: ["rev1"])
@@ -72,23 +74,21 @@ def test_guest_reads_completed_case_with_masked_names(store):
     complete(store, CASE_IDS[1], "윤곽 정합 양호")
     store.apply(CASE_IDS[0], "admin1", lambda case: Change("in_review", "rev1"))  # 미완료
     at = enter_as_guest("케이스")
-    keys = [b.key for b in at.button if b.key and b.key.startswith("pick_open_")]
-    assert keys == [f"pick_open_{CASE_IDS[1]}"]  # 공개된 완료 케이스만
+    assert [r["id"] for r in MOUNTS["ui_pick"]["data"]["rows"]] == [CASE_IDS[1]]  # 공개된 완료 케이스만
     at = open_as_guest(CASE_IDS[1], 3)  # 3단계 '연습': 공식 메모와 연습 메모
-    texts = [m.value for m in at.markdown] + [c.value for c in at.caption]
-    assert any("윤곽 정합 양호" in t for t in texts)
-    assert any("검토 담당자 A" in t for t in texts)
-    assert not any("rev1" in t for t in texts)  # 실제 계정이 드러나지 않는다
+    items = MOUNTS["ui_memos_official"]["data"]["items"]
+    assert [i["text"] for i in items] == ["윤곽 정합 양호"]
+    assert items[0]["by"] == "검토 담당자 A" and not items[0]["own"]
+    assert "rev1" not in str(MOUNTS)  # 실제 계정이 드러나지 않는다
 
 
 def test_practice_memo_stays_in_session_only(store):
     case_id = CASE_IDS[1]
     complete(store, case_id, "공식 메모")
-    at = open_as_guest(case_id, 3)
-    at.text_area(key=f"practice_input_{case_id}").set_value("연습입니다").run()
-    at.button(key=f"practice_add_{case_id}").click().run()
+    at = open_as_guest(case_id, 2)
+    send(at, "ui_strip", "memo_save", {"text": "연습입니다"})
     assert not at.exception, at.exception
-    assert any("연습입니다" in m.value for m in at.markdown)
+    assert [i["text"] for i in MOUNTS["ui_strip"]["data"]["items"]] == ["연습입니다"]
     assert [m["text"] for m in store.memos] == ["공식 메모"]  # 공식 기록은 그대로
     assert store.cases[case_id]["status"] == "completed"
 
@@ -109,6 +109,6 @@ def test_ai_verdict_memo_is_hidden_from_guest(store):
                         "at": "2026-12-10T04:00:00+00:00", "edits": [], "processing": None,
                         "ai": {"verdict": "reject"}})
     at = open_as_guest(case_id, 3)
-    texts = [m.value for m in at.markdown] + [c.value for c in at.caption]
-    assert any("공식 메모" in t for t in texts)
+    texts = [i["text"] for i in MOUNTS["ui_memos_official"]["data"]["items"]]
+    assert texts == ["공식 메모"]  # 판정 메모는 Guest에게 보이지 않는다
     assert not any("AI 거절" in t for t in texts)  # 판정 메모는 Guest에게 보이지 않는다

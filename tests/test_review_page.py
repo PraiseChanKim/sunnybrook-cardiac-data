@@ -15,6 +15,7 @@ from streamlit.testing.v1 import AppTest  # noqa: E402
 import src.review.review_page as review_page  # noqa: E402
 import src.ui.auth_view as auth_view  # noqa: E402
 from src.backend.review_store import MemoryReviewStore  # noqa: E402
+from tests.component_helpers import MOUNTS, install, send  # noqa: E402
 
 ROOT = Path(__file__).resolve().parents[1]
 DATA = list((ROOT / "data").glob("*/*/TrainingDataDICOM"))
@@ -45,6 +46,7 @@ def env(monkeypatch):
     monkeypatch.setattr(auth_view, "require_login", fake_login)
     monkeypatch.setattr(review_page, "check_role", fake_check_role)
     monkeypatch.setattr(review_page, "list_reviewers", lambda: ["rev1", "rev2"])
+    install(monkeypatch)
     memory = MemoryReviewStore()  # 테스트마다 새 저장소 (실제 Firestore를 쓰지 않음)
     monkeypatch.setattr(review_page, "get_store", lambda: memory)
     return state
@@ -92,17 +94,16 @@ def assign(env, cid, to="rev1"):
 
 def write_memo(at, text):
     """검토 담당자: 2단계 아래 메모 칸에 쓰고 저장하기."""
-    at.text_input(key="review_new_memo").set_value(text).run()
-    at.button(key="strip_save").click().run()
+    assert send(at, "ui_strip", "memo_save", {"text": text})
     assert not at.exception, at.exception
 
 
 def test_case_page_starts_with_pick_table(env):
     at = run_as(env, "admin1")
-    keys = [b.key for b in at.button]
-    assert f"pick_open_{all_cases()[0]}" in keys  # 1단계: 케이스 고르기 표
-    at.button(key=f"pick_open_{all_cases()[0]}").click().run()
+    assert all_cases()[0] in [r["id"] for r in MOUNTS["ui_pick"]["data"]["rows"]]  # 1단계: 케이스 고르기 표
+    assert send(at, "ui_pick", "open_case", {"case_id": all_cases()[0]})  # 줄을 누르면 열린다
     assert at.session_state["case_step"] == 2 and not at.exception
+    assert not send(at, "ui_pick", "open_case", {"case_id": "없는 케이스"})  # 목록에 없는 케이스는 무시
 
 
 def test_admin_assigns_and_reviewer_writes_in_viewer(env):
@@ -146,9 +147,11 @@ def test_admin_reassigns_case_to_another_reviewer(env):
 def test_other_reviewer_cannot_see_unfinished_case(env):
     # 다른 검토자에게 배정되어 아직 끝나지 않은 케이스는 보이지 않는다 (docs/access-policy.md)
     assign(env, all_cases()[0])
+    MOUNTS.clear()
     at = run_as(env, "rev2")
-    assert "strip_save" not in [b.key for b in at.button]
+    assert "ui_pick" not in MOUNTS and "ui_strip" not in MOUNTS
     assert any("볼 수 있는 케이스가 없습니다" in i.value for i in at.info)
+
 
 
 def test_reviewer_completes_in_review_step_and_others_read_only(env):
@@ -157,13 +160,15 @@ def test_reviewer_completes_in_review_step_and_others_read_only(env):
     at = open_step(run_as(env, "rev1"), cid, 2)
     write_memo(at, "검토 끝")
     at = open_step(at, cid, 3)
-    at.button(key="decide_complete").click().run()  # 아래 이동 줄의 판정 버튼
+    assert MOUNTS["ui_pager"]["data"]["decide"]["canComplete"]
+    send(at, "ui_pager", "decide", {"action": "complete"})  # 아래 이동 줄의 판정 버튼
     assert store().cases[cid]["status"] == "completed"
 
     at = run_as(env, "rev2")
-    assert [k for k in (b.key for b in at.button) if k and k.startswith("pick_open_")] == [f"pick_open_{cid}"]
+    assert [r["id"] for r in MOUNTS["ui_pick"]["data"]["rows"]] == [cid]
     at = open_step(at, cid, 2)
-    assert "strip_save" not in [b.key for b in at.button]  # 완료된 다른 사람 케이스는 읽기만
+    assert not MOUNTS["ui_strip"]["data"]["writable"]  # 완료된 다른 사람 케이스는 읽기만
+    assert not send(at, "ui_strip", "memo_save", {"text": "안 됨"}) or len(store().memos) == 1
 
 
 def test_server_role_recheck_blocks_stale_role(env):
@@ -172,8 +177,7 @@ def test_server_role_recheck_blocks_stale_role(env):
     assign(env, cid)
     at = open_step(run_as(env, "rev1"), cid, 2)
     env["server_roles"]["rev1"] = "registrar"  # 서버에서 역할이 바뀐 상황
-    at.text_input(key="review_new_memo").set_value("저장되면 안 됨").run()
-    at.button(key="strip_save").click().run()
+    send(at, "ui_strip", "memo_save", {"text": "저장되면 안 됨"})
     assert store().memos == []
     assert any("권한" in e.value for e in at.error)
 
@@ -198,10 +202,12 @@ def test_assign_page_then_review_memo_edit_and_report_in_workspace(env):
 
     # 3단계 검토하기: 내 메모를 고친다
     at = open_step(at, cid, 3)
-    at.button(key=f"edit_{memo['memo_id']}").click().run()
-    at.text_input(key=f"review_edit_{memo['memo_id']}").set_value("윤곽 정합 확인").run()
-    at.button(key=f"edit_save_{memo['memo_id']}").click().run()
+    items = MOUNTS["ui_memos_review"]["data"]["items"]
+    assert items[0]["own"] and items[0]["by"]  # 내 메모만 수정, 삭제 가능
+    send(at, "ui_memos_review", "memo_edit", {"memo_id": memo["memo_id"], "text": "윤곽 정합 확인"})
     assert store().memos[-1]["text"] == "윤곽 정합 확인"
+    send(at, "ui_memos_review", "memo_delete", {"memo_id": memo["memo_id"]})
+    assert store().memos == []
     assert [m.label for m in at.metric][-2:] == ["메모", "검토 소요"]
     assert any(d.proto.label == "리포트 내려받기 (.md)" for d in at.get("download_button"))
 
@@ -213,7 +219,7 @@ def test_revision_and_registrar_resubmit_in_viewer(env):
     at = open_step(run_as(env, "rev1"), cid, 2)
     write_memo(at, "영상 흐림")
     at = open_step(at, cid, 3)
-    at.button(key="decide_revision").click().run()
+    send(at, "ui_pager", "decide", {"action": "revision_toggle"})
     at.text_input(key="review_reason").set_value("재촬영 필요").run()
     at.button(key="revision_send").click().run()
     assert store().cases[cid]["status"] == "revision"
@@ -232,7 +238,7 @@ def test_viewer_shows_case_header_tools_and_lv_function(env):
     cid = all_cases()[0]
     at = open_step(run_as(env, "admin1"), cid, 2)
     text = " ".join(m.value for m in at.markdown)
-    assert f'<div class="case-title">{cid}</div>' in text  # 가운데 큰 케이스 머리글
+    assert MOUNTS["ui_head"]["data"]["caseId"] == cid  # 가운데 큰 케이스 머리글
     assert "영상 출처" in text  # 하단 안내
     assert "박출률 (EF)" in text and "정상" not in text  # 좌심실 기능 탭 (정상 범위 표시 없음)
     assert any(d.proto.label == "PNG 저장" for d in at.get("download_button"))

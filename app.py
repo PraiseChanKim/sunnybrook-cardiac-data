@@ -456,12 +456,15 @@ elif page == CASE_PAGE:
         st.session_state[case_steps.STEP_KEY] = 1
     step = case_steps.current_step()
 
+    # 화면 틀(컴포넌트)이 보낸 이벤트를 Python에서 처리할 때 쓰는 값
+    case_steps.configure(uid=user.uid, role=role, case_ids=order, case_id=picked_id)
     case_steps.render_steps(step, role, picked_id is not None)
 
     if step == 1:
         if role == GUEST:  # Guest는 둘러보기에서 고른다
             st.session_state[case_steps.STEP_KEY] = 1
-        case_steps.render_pick(ordered_states, names=names_for_list, train_dir=TRAIN_DIR)
+        case_steps.render_pick(ordered_states, names=names_for_list, train_dir=TRAIN_DIR,
+                               contour_dir=CONTOUR_DIR, role=role)
         page_notice()
         st.stop()
 
@@ -482,6 +485,7 @@ elif page == CASE_PAGE:
     # 케이스의 모든 DICOM 파일 (케이스 성능 검증 탭에서 씀)
     dicom_files = sorted(frame.path for frames in series.values() for frame in frames)
     positions = case_steps.frame_index(series)
+    case_steps.configure(uid=user.uid, role=role, case_ids=order, positions=positions, case_id=selected_case.name)
     case_state = case_states.get(selected_case.name) or {"case_id": selected_case.name}
     display_names = {} if role == GUEST else st.session_state.get("review_names", {})
     first_phase_count = len(next(iter(series.values())))
@@ -547,8 +551,11 @@ elif page == CASE_PAGE:
             case_now = store.get_case(selected_case.name)
         except ReviewStoreError:
             memos_now, case_now = [], case_state
-        case_steps.render_pager(3, role, decide=case_steps.decide_buttons(
-            selected_case.name, case_now, memos_now, user, role))
+        next_idx = order.index(selected_case.name) + 1 if selected_case.name in order else len(order)
+        case_steps.render_pager(3, role, case_id=selected_case.name,
+                                next_case=order[next_idx] if next_idx < len(order) else None,
+                                decide=case_steps.decide_buttons(
+                                    selected_case.name, case_now, memos_now, user, role))
         page_notice()
         st.stop()
 
@@ -1555,6 +1562,6 @@ elif page == CASE_PAGE:
     # 2단계 아래: 보면서 바로 쓰는 메모 (그때의 프레임·처리 설정이 함께 저장된다)
     case_steps.render_memo_strip(selected_case.name, store=store, user=user, role=role,
                                  positions=positions, names=display_names)
-    case_steps.render_pager(2, role)
+    case_steps.render_pager(2, role, case_id=selected_case.name)
 
 page_notice()

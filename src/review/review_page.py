@@ -130,8 +130,10 @@ def remember_viewing(case_id: str, image_name: str, algorithm: str, params: dict
     }
 
 
-def _viewing_record(case_id: str) -> dict | None:
-    v = st.session_state.get("review_viewing")
+def _viewing_record(case_id: str, state=None) -> dict | None:
+    # [han 수정 2026-12-10] state를 넘기면 그 세션 값을 쓴다 (케이스 화면 이벤트 처리와 테스트용)
+    state = st.session_state if state is None else state
+    v = state["review_viewing"] if "review_viewing" in state else None
     if not v or v["case_id"] != case_id:
         return None
     # [han 수정 2026-12-10] 원본으로 보고 쓴 메모도 어느 프레임인지 남긴다 (메모 → 그 시점으로 이동)

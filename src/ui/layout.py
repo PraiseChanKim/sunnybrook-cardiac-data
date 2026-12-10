@@ -38,16 +38,20 @@ html, body, [data-testid="stAppViewContainer"], p, li, label, input, textarea, b
 [data-testid="stIconMaterial"], .material-symbols-rounded { font-family: "Material Symbols Rounded" !important; }
 
 /* 본문은 최대 1320px로 가운데, 좌우 여백 40px. 상단 바도 같은 폭이라 로고와 본문 왼쪽 끝이 맞는다 */
-[data-testid="stMainBlockContainer"] { padding-top: 14px; padding-left: 40px; padding-right: 40px;
+[data-testid="stMainBlockContainer"] { padding-top: 0; padding-left: 40px; padding-right: 40px;
   max-width: 1320px; margin: 0 auto; }
 /* Streamlit 기본 머리줄(빈 띠)을 숨겨 위쪽 빈 공간을 없앤다. 상단 바가 그 자리를 쓴다 */
 [data-testid="stHeader"] { display: none; }
 [data-testid="stAppViewContainer"] > section, [data-testid="stMain"] { padding-top: 0 !important; }
 
+/* 스타일만 담은 빈 칸은 높이가 0이어도 칸 사이 간격(16px)을 만든다: 숨긴다 */
+.stElementContainer:has(style:only-child) { display: none; }
+
 /* 상단 바 */
-.st-key-top_bar { border-bottom: 1px solid rgba(74, 71, 66, 0.7); padding-bottom: 2px; margin-bottom: 8px; }
+.st-key-top_bar { border-bottom: 1px solid rgba(74, 71, 66, 0.75); margin-bottom: 0; min-height: 57px;
+  background: rgb(33, 32, 29); box-shadow: 0 0 0 100vmax rgb(33, 32, 29); clip-path: inset(0 -100vmax); }
 .top-brand { display: flex; align-items: center; gap: 8px; height: 42px; white-space: nowrap; }
-.top-brand b { font-size: 17px; font-weight: 700; }
+.top-brand b { font-size: 16px; font-weight: 700; }
 
 /* 메뉴: 라디오 버튼을 탭처럼 보이게 (동그라미 숨김). 고른 메뉴 밑줄이 가운데서 펼쳐진다 */
 .st-key-nav_page [role="radiogroup"] { gap: 2px; flex-wrap: nowrap; }

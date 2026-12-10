@@ -88,6 +88,10 @@ model = "gemini-3.5-flash-lite"
 
 설명은 교육용 참고이며 진단이 아닙니다.
 
+## 화면 틀 (custom component)
+
+케이스 화면의 단계 표시, 머리글, 1단계 표, 메모 목록과 입력 줄, 아래 이동 줄은 시안(`personal/han/design/ia-redesign.html`)과 똑같이 보이게 Streamlit custom component(v2, 빌드 없는 HTML/CSS/JS)로 그립니다 (`src/ui/components/`). JS는 화면을 그리고 누른 것을 `{id, type, payload}` 이벤트로 넘기기만 하고, 상태 변경, 권한 확인, 저장은 모두 Python(`case_events.py`, `src/review/`)에서 합니다. 앱은 계속 Python과 Streamlit 앱입니다.
+
 ## 테스트
 저장소 루트에서 가상환경을 켠 상태로 실행합니다.
 
