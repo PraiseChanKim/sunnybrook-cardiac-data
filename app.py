@@ -43,7 +43,9 @@ from src.imaging.image_processing import (
 from src.ui.ai_comment_view import render_ai_comment
 from src.ui.auth_view import require_login
 from src.ui.auth_view import ROLE_LABELS
+from src.backend.access import GUEST
 from src.ui.case_admin_view import render_case_admin
+from src.ui.guest_view import render_guest_panel
 from src.ui.dashboard_view import FOCUS_KEY, render_dashboard
 from src.ui.layout import page_notice, page_title, render_top_bar
 from src.review.review_page import render_review_page, render_review_panel
@@ -344,7 +346,7 @@ user, role = require_login()
 page = render_top_bar(user, role)
 
 # 역할별 업무 목록 제목
-WORKLIST_TITLES = {"reviewer": "내 업무", "admin": "전체 케이스", "registrar": "케이스"}
+WORKLIST_TITLES = {"reviewer": "내 업무", "admin": "전체 케이스", "registrar": "케이스", "guest": "검토가 끝난 케이스"}
 
 # ------------------------------------------
 # Local Dataset
@@ -581,7 +583,10 @@ elif page == "MRI 뷰어":
 
     # 영상을 보면서 바로 검토 상태·메모를 남기는 패널 (C 담당 검토 기능)
     with review_box:
-        render_review_panel(selected_case.name, selected_file.stem, algorithm, params, user, role)
+        if role == GUEST:
+            render_guest_panel(selected_case.name, case_states.get(selected_case.name))
+        else:
+            render_review_panel(selected_case.name, selected_file.stem, algorithm, params, user, role)
 
     # Load and process the selected MRI
     try:
@@ -1240,16 +1245,19 @@ elif page == "MRI 뷰어":
 
 
 
-                    render_ai_comment(
-                        case_id=selected_case.name,
-                        frame=selected_file.stem,
-                        dicom_file=selected_file,
-                        image=original,
-                        ai_labels=ai_mask,
-                        contours=expert_contours,
-                        user=user,
-                        role=role,
-                    )
+                    if role == GUEST:
+                        st.caption("LLM 참고 코멘트는 담당자만 볼 수 있습니다.")
+                    else:
+                        render_ai_comment(
+                            case_id=selected_case.name,
+                            frame=selected_file.stem,
+                            dicom_file=selected_file,
+                            image=original,
+                            ai_labels=ai_mask,
+                            contours=expert_contours,
+                            user=user,
+                            role=role,
+                        )
 
                 with tab_batch:
                     # ==============================================

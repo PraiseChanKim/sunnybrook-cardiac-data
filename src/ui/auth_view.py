@@ -11,7 +11,7 @@ import time
 
 import streamlit as st
 
-from src.backend import auth, users
+from src.backend import access, auth, users
 from src.backend.auth import AuthError, AuthUser
 from src.backend.firebase_client import FirebaseConfigError
 
@@ -22,13 +22,25 @@ ROLE_LABELS = {
     users.REGISTRAR: "등록 담당자",
     users.REVIEWER: "검토 담당자",
     users.ADMIN: "관리 담당자",
+    access.GUEST: "Guest",
 }
 
 PAGES_BY_ROLE = {
     users.REGISTRAR: ("대시보드", "MRI 뷰어", "케이스 관리"),
     users.REVIEWER: ("대시보드", "MRI 뷰어", "검토 관리"),
     users.ADMIN: ("대시보드", "MRI 뷰어", "케이스 관리", "검토 관리", "사용자 관리"),
+    # 로그인 없이 둘러보기: 검토가 끝난 케이스만 읽는다 (docs/access-policy.md)
+    access.GUEST: ("대시보드", "MRI 뷰어"),
 }
+
+GUEST_KEY = "guest_mode"
+# Guest는 Firebase 계정이 없다. uid가 없으므로 Firestore에 쓰는 기능은 화면에서 막는다.
+GUEST_USER = AuthUser(uid=None, email="Guest", id_token="", refresh_token="")
+
+
+def _enter_as_guest() -> None:
+    st.session_state.pop(LOGIN_ERROR_KEY, None)
+    st.session_state[GUEST_KEY] = True
 
 logger = logging.getLogger(__name__)
 
@@ -64,6 +76,7 @@ _LOGIN_CSS = """
 .login-brand h1 { margin: 0; padding: 0; font-size: 26px; font-weight: 700; }
 .login-tagline { text-align: center; opacity: 0.6; font-size: 15px; margin: 4px 0 28px;
   animation: login-rise 420ms 60ms cubic-bezier(0.2, 0.8, 0.2, 1) both; }
+.login-or { text-align: center; opacity: 0.45; font-size: 13px; margin: 14px 0 6px; }
 .login-heading { text-align: center; font-size: 18px; font-weight: 600; margin: 20px 0 4px; }
 [data-testid="InputInstructions"] { display: none; }  /* "Press Enter to submit form" 안내 숨김 */
 [data-testid="stForm"] { border: none; padding: 0;
@@ -112,6 +125,11 @@ def _login_form() -> None:
     if error:
         st.error(error, icon=":material/error:")
 
+    st.markdown('<p class="login-or">또는</p>', unsafe_allow_html=True)
+    st.button("Guest로 둘러보기", on_click=_enter_as_guest, width="stretch",
+              icon=":material/visibility:", key="guest_button")
+    st.caption("검토가 끝난 케이스와 검토 기록을 읽고, 연습 메모를 써 볼 수 있습니다.")
+
 
 def _current_role(uid: str) -> str | None:
     """역할을 읽는다. 화면을 조작할 때마다 DB를 읽지 않도록 잠시 보관한다."""
@@ -131,6 +149,9 @@ def _current_role(uid: str) -> str | None:
 
 def require_login() -> tuple[AuthUser, str]:
     """로그인했고 역할이 있는 사용자만 통과시킨다. 아니면 화면 실행을 멈춘다."""
+    if st.session_state.get(GUEST_KEY):
+        return GUEST_USER, access.GUEST
+
     user = auth.current_user()
     if user is None:
         _login_form()
@@ -161,4 +182,5 @@ def render_account(user: AuthUser, role: str, where=None) -> None:
     where = st.sidebar if where is None else where
     where.text(user.email)
     where.caption(ROLE_LABELS[role])
-    where.button("로그아웃", on_click=_sign_out, key="logout_button")
+    label = "나가기" if role == access.GUEST else "로그아웃"
+    where.button(label, on_click=_sign_out, key="logout_button")
