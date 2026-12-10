@@ -1,6 +1,9 @@
 import base64
+import json
 import os
 import random
+import shutil
+import subprocess
 from pathlib import Path
 
 import numpy as np
@@ -20,6 +23,9 @@ CONTOUR_ROOTS = list(DATA_ROOT.glob("*/*/TrainingDataContours"))
 
 # SC-HF-I-01의 실제 방향. 법선이 기저부 쪽(오른쪽·뒤·위)을 향한다.
 ORIENTATION = [-0.105, 0.346, -0.932, -0.733, -0.660, -0.163]
+
+# 플레이어 HTML 테스트용 2x2 PNG
+TINY_PNG = cine_view.encode_png_base64(np.zeros((2, 2), np.uint8))
 
 
 def header(name, depth, trigger, orientation=ORIENTATION, instance=0):
@@ -191,6 +197,128 @@ def test_player_html():
     assert "37.5" in html
     with pytest.raises(ValueError):
         cine_view.build_player_html([])
+
+
+def test_player_uses_team_colors_and_round_button():
+    html = cine_view.build_player_html([TINY_PNG] * 3, [True, False, True])
+
+    assert f"background: {cine_view.ACCENT_COLOR}" in html  # 재생 버튼
+    assert f"accent-color: {cine_view.ACCENT_COLOR}" in html  # 슬라이더
+    assert f"background: {cine_view.CONTOUR_DOT_COLOR}" in html  # 윤곽 위상 점
+    assert cine_view.ACCENT_COLOR == "#d0393e"
+    assert cine_view.CONTOUR_DOT_COLOR == "#ff999c"
+    # 예전 색(초록 점, 다른 빨강)은 남아 있지 않아야 한다.
+    assert "rgb(0, 220, 120)" not in html
+    assert "rgb(207, 66, 80)" not in html
+
+    # 지름 36px 원형 버튼, 아이콘은 ▶ / ❚❚
+    assert "width: 36px; height: 36px" in html
+    assert "border-radius: 50%; cursor: pointer" in html
+    assert "&#9654;" in html and "&#10074;&#10074;" in html
+
+
+def test_player_default_speed_is_half():
+    html = cine_view.build_player_html([TINY_PNG] * 2)
+
+    assert cine_view.SPEEDS == (0.5, 1.0, 2.0)
+    assert cine_view.DEFAULT_SPEED == 0.5
+    assert '<option value="0.5" selected>0.5x</option>' in html
+    assert '<option value="1.0">1x</option>' in html
+    assert '<option value="2.0">2x</option>' in html
+    assert html.count(" selected") == 1
+
+
+def test_state_key_format_and_escaping():
+    assert cine_view.cine_state_key("SC-HF-I-01", 3) == "cine:SC-HF-I-01:3"
+    assert cine_view.cine_state_key("SC-HF-I-01 · 단면 3", "3") == "cine:SC-HF-I-01 · 단면 3:3"
+
+    # state_key가 없으면 null로 넣어 저장·복원을 하지 않는다.
+    assert "const stateKey = null;" in cine_view.build_player_html([TINY_PNG])
+
+    html = cine_view.build_player_html([TINY_PNG], state_key="cine:CASE:2")
+    assert 'const stateKey = "cine:CASE:2";' in html
+    assert "sessionStorage" in html
+
+    # 제목 등에서 온 키에 </script>가 있어도 스크립트가 끊기지 않아야 한다.
+    html = cine_view.build_player_html([TINY_PNG], state_key="cine:</script><b>&:1")
+    assert html.count("</script>") == 1
+    assert "\\u003c/script\\u003e\\u003cb\\u003e\\u0026" in html
+
+
+# 플레이어 스크립트를 가짜 DOM에서 돌려 sessionStorage 저장·복원을 확인하는 node 스크립트
+NODE_HARNESS = r"""
+const fs = require("fs");
+const [scriptPath, storagePath, action] = process.argv.slice(2);
+const storage = JSON.parse(fs.readFileSync(storagePath, "utf8"));
+const elements = {};
+function el(id) {
+  if (!elements[id]) {
+    elements[id] = { id, value: id === "speed" ? "0.5" : "", innerHTML: "", textContent: "",
+                     src: "", listeners: {},
+                     addEventListener(type, fn) { this.listeners[type] = fn; } };
+  }
+  return elements[id];
+}
+global.document = { getElementById: el };
+global.Image = function () {};
+global.window = { sessionStorage: {
+  getItem: k => (k in storage ? storage[k] : null),
+  setItem: (k, v) => { storage[k] = String(v); },
+} };
+global.setInterval = () => 1;
+global.clearInterval = () => {};
+eval(fs.readFileSync(scriptPath, "utf8"));
+if (action) {  // 슬라이더를 action 위상으로 옮긴다
+  el("slider").value = action;
+  el("slider").listeners.input();
+}
+console.log(JSON.stringify({ label: el("label").textContent, storage }));
+"""
+
+
+def run_player_script(tmp_path, html, storage, action=""):
+    script = html.split("<script>", 1)[1].split("</script>", 1)[0]
+    (tmp_path / "player.js").write_text(script, encoding="utf-8")
+    (tmp_path / "storage.json").write_text(json.dumps(storage), encoding="utf-8")
+    (tmp_path / "harness.js").write_text(NODE_HARNESS, encoding="utf-8")
+    result = subprocess.run(
+        ["node", str(tmp_path / "harness.js"), str(tmp_path / "player.js"),
+         str(tmp_path / "storage.json"), action],
+        capture_output=True, text=True, timeout=30, check=True,
+    )
+    return json.loads(result.stdout)
+
+
+@pytest.mark.skipif(shutil.which("node") is None, reason="node가 없음")
+def test_player_script_saves_and_restores_phase(tmp_path):
+    key = "cine:CASE:2"
+    html = cine_view.build_player_html([TINY_PNG] * 5, start_phase=2, state_key=key)
+
+    # 처음 열면 start_phase에서 시작하고 그 위상을 저장한다.
+    first = run_player_script(tmp_path, html, {})
+    assert first["label"].startswith("위상 2 / 5")
+    assert first["storage"] == {key: "2"}
+
+    # 슬라이더로 위상을 바꾸면 저장된다.
+    moved = run_player_script(tmp_path, html, first["storage"], action="4")
+    assert moved["storage"][key] == "4"
+
+    # 다시 그리면(rerun) 저장된 위상에서 시작한다.
+    again = run_player_script(tmp_path, html, moved["storage"])
+    assert again["label"].startswith("위상 4 / 5")
+
+    # 범위 밖이거나 잘못된 값은 무시하고 start_phase를 쓴다.
+    for bad in ("9", "0", "abc"):
+        result = run_player_script(tmp_path, html, {key: bad})
+        assert result["label"].startswith("위상 2 / 5")
+
+    # 다른 단면 키는 건드리지 않는다.
+    other = run_player_script(tmp_path, html, {"cine:CASE:3": "5"})
+    assert other["storage"] == {"cine:CASE:3": "5", key: "2"}
+
+    # state_key가 없으면 저장하지 않는다.
+    plain = cine_view.build_player_html([TINY_PNG] * 5, start_phase=2)
+    assert run_player_script(tmp_path, plain, {key: "4"})["storage"] == {key: "4"}
 
 
 @pytest.mark.skipif(not DICOM_ROOTS, reason="data/에 Sunnybrook DICOM이 없음")
