@@ -120,10 +120,9 @@ def test_guest_edits_and_deletes_only_own_practice_memo(store):
 
 def test_guest_leaves_with_logout(store):
     at = enter_as_guest()
-    assert at.button(key="guest_exit_button").label == "Guest"
-    at.button(key="guest_exit_button").click().run()  # 한 번 누르면 '로그아웃 →'으로 바뀐다
-    assert at.button(key="guest_exit_button").label == "로그아웃 →"
-    at.button(key="guest_exit_button").click().run()
+    # 한 번 누르면 '로그아웃 →'로 바뀌고 바깥을 누르면 풀리는 것은 화면(컴포넌트)이 한다. 나가는 것은 두 번째 누름의 이벤트
+    assert MOUNTS["ui_guest_exit"]["ctx"]["role"] == "guest"
+    send(at, "ui_guest_exit", "guest_logout")
     assert any(b.key == "guest_button" for b in at.button)  # 다시 로그인 화면
 
 

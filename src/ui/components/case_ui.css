@@ -5,7 +5,7 @@
   --link: #ff999c; --pale: hsl(358 100% 90%); --deep: hsl(358 58% 40%); --soft: hsl(358 100% 68% / 0.12); }
 * { box-sizing: border-box; }
 .cu { color: var(--text); font-size: 15px; line-height: 1.55; font-family: "Pretendard Variable", Pretendard, -apple-system, "Apple SD Gothic Neo", sans-serif; }
-button, input { font: inherit; color: inherit; }
+button, input, select { font: inherit; color: inherit; }
 button { cursor: pointer; }
 [hidden] { display: none !important; }
 @media (prefers-reduced-motion: reduce) { * { animation: none !important; transition: none !important; } }
@@ -107,7 +107,7 @@ tbody.enter tr { animation: row-in 260ms cubic-bezier(.2,.8,.2,1) both; animatio
 .pager .nx .minor { color: var(--sub); }
 .pager .pos { font-variant-numeric: tabular-nums; }
 .pager .hidden { visibility: hidden; }
-.toast { position: fixed; left: 50%; bottom: 80px; transform: translate(-50%, 12px); opacity: 0; pointer-events: none; background: var(--field); color: var(--text); font-size: 14px; padding: 10px 18px; border-radius: 10px; border: 1px solid var(--line); transition: opacity 200ms ease, transform 200ms ease; z-index: 50; }
+.toast { position: fixed; left: 50%; bottom: 28px; transform: translate(-50%, 12px); opacity: 0; pointer-events: none; background: var(--field); color: var(--text); font-size: 14px; padding: 10px 18px; border-radius: 10px; border: 1px solid var(--line); transition: opacity 200ms ease, transform 200ms ease; z-index: 50; }
 .toast.on { opacity: 1; transform: translate(-50%, 0); }
 
 /* 3단계: 해당 영상, 가운데, 이력과 리포트 (시안 .rv3) */
@@ -140,6 +140,7 @@ tbody.enter tr { animation: row-in 260ms cubic-bezier(.2,.8,.2,1) both; animatio
 .sp-row .chk { margin: 0; padding: 0; color: var(--text); font-size: 14px; display: flex; gap: 8px; align-items: center; cursor: pointer; }
 .sp-row.done .chk { color: var(--muted); text-decoration: line-through; }
 .sp-row .src { font-size: 12px; color: var(--muted); white-space: nowrap; }
+.sp-row .text-btn { font-size: 12px; }
 .synth .raw { margin-top: 10px; font-size: 13px; color: var(--sub); }
 .synth .raw summary { cursor: pointer; color: var(--link); font-size: 12px; }
 .synth .raw-one { padding: 10px 0; border-bottom: 1px solid rgba(74,71,66,.4); line-height: 1.7; }
@@ -186,6 +187,8 @@ tbody.enter tr { animation: row-in 260ms cubic-bezier(.2,.8,.2,1) both; animatio
 .flow .gap.slow span { color: var(--brand); font-weight: 600; }
 .flag { display: grid; grid-template-columns: auto 1fr auto; gap: 12px; align-items: baseline; padding: 10px 0 10px 12px; border-left: 2px solid var(--deep); margin-bottom: 8px; font-size: 14px; }
 .flag span { color: var(--sub); font-size: 13px; }
+.flag em { font-style: normal; color: var(--link); font-size: 13px; opacity: 0; transition: opacity 160ms ease; }
+.flag.link { cursor: pointer; } .flag.link:hover { background: var(--hover); } .flag.link:hover em { opacity: 1; }
 .who-now { font-size: 14px; margin-bottom: 10px; } .who-now b { margin-left: 6px; }
 .who-now small { display: block; font-size: 12px; color: var(--muted); margin-top: 2px; }
 .act-line { display: flex; align-items: center; gap: 8px; }
@@ -215,3 +218,19 @@ tbody.enter tr { animation: row-in 260ms cubic-bezier(.2,.8,.2,1) both; animatio
 .tb nav a.on { color: var(--text); font-weight: 600; }
 .tb nav a::before { content: ""; width: 8px; height: 8px; border-radius: 2px; flex: none; background: var(--tc); opacity: .55; transition: opacity 200ms ease; }
 .tb nav a.on::before, .tb nav a:hover::before { opacity: 1; }
+
+/* Guest 계정 버튼 (시안 .tool.account, 누르면 .armed) */
+.tool { height: 34px; display: flex; align-items: center; gap: 6px; padding: 0 12px; border-radius: 8px; font-size: 14px; color: var(--sub);
+  border: 1px solid transparent; background: transparent; cursor: pointer; white-space: nowrap; }
+.tool:hover { background: var(--hover); color: var(--text); }
+.tool.account { border-color: var(--line); color: var(--text); }
+.tool.account.armed { border-color: var(--btn); color: var(--link); }
+svg.i { width: 18px; height: 18px; flex: none; }
+
+/* 좁은 화면: 로고 글자, 메뉴 안쪽 여백, 계정 글자를 차례로 줄여 로고, 메뉴, 도구가 겹치지 않게 한다 */
+.tb { min-width: 0; }
+.tb nav { min-width: 0; overflow: visible; }
+@media (max-width: 1100px) { .tb { gap: 20px; } .tb nav a { padding: 0 10px; } }
+@media (max-width: 860px) { .tb { gap: 12px; } .tb .brand .bt { display: none; } .tb nav a { padding: 0 8px; } }
+@media (max-width: 560px) { .tb nav a { padding: 0 6px; font-size: 14px; gap: 5px; } .tb nav a::before { display: none; } }
+@media (max-width: 720px) { .tool:not(.armed) .who { display: none; } .tool { padding: 0 9px; } }

@@ -256,12 +256,11 @@ elif page == CASE_PAGE:
             pass
     names_for_list = {} if role == GUEST else st.session_state.get("review_names", {})
     local_ids = {case.name: case for case in viewable_cases}
-    ordered_states = [
-        state for group in build_worklist(
-            [case_states.get(name, {"case_id": name}) for name in local_ids], user.uid, role)
-        for state in group["cases"]
-    ]
+    # [han 수정 2026-12-10] 시안 cwGroups 순서 (관리 담당자: 검토 전, 검토 중, 재검토 요청, 검토 완료)
+    ordered_states = case_steps.ordered_states(
+        [case_states.get(name, {"case_id": name}) for name in local_ids], user.uid, role)
     order = [state["case_id"] for state in ordered_states]
+    guest_names = case_steps.masked_assignees(ordered_states, role)
 
     # 첫 화면(내 업무·접수·둘러보기)에서 케이스를 눌러 들어왔으면 1단계를 건너뛰고 2단계부터
     focus = st.session_state.pop(FOCUS_KEY, None)
@@ -274,7 +273,9 @@ elif page == CASE_PAGE:
     step = case_steps.current_step()
 
     # 화면 틀(컴포넌트)이 보낸 이벤트를 Python에서 처리할 때 쓰는 값
-    case_steps.configure(uid=user.uid, role=role, case_ids=order, case_id=picked_id)
+    case_steps.configure(uid=user.uid, role=role, case_ids=order, case_id=picked_id, names=names_for_list,
+                         train_dir=TRAIN_DIR)
+    case_steps.render_toast()  # 저장, 배정 같은 결과는 시안처럼 화면 아래 가운데에 잠깐 보인다
     case_steps.render_steps(step, role, picked_id is not None)
 
     if step == 1:
@@ -302,14 +303,15 @@ elif page == CASE_PAGE:
     # 케이스의 모든 DICOM 파일 (케이스 성능 검증 탭에서 씀)
     dicom_files = sorted(frame.path for frames in series.values() for frame in frames)
     positions = case_steps.frame_index(series)
-    case_steps.configure(uid=user.uid, role=role, case_ids=order, positions=positions, case_id=selected_case.name)
     case_state = case_states.get(selected_case.name) or {"case_id": selected_case.name}
     display_names = {} if role == GUEST else st.session_state.get("review_names", {})
+    case_steps.configure(uid=user.uid, role=role, case_ids=order, positions=positions, case_id=selected_case.name,
+                         names=display_names, train_dir=TRAIN_DIR, case_state=case_state)
     first_phase_count = len(next(iter(series.values())))
 
     case_steps.render_header(
         selected_case.name, case_state, order, slice_count=slice_count, phase_count=first_phase_count,
-        role=role, uid=user.uid, names=display_names,
+        role=role, uid=user.uid, names=display_names, masked=guest_names,
     )
     # 지금 보는 시점 (2단계 위젯이 3단계에서 지워져도 되살린다)
     ctx = st.session_state.get(case_steps.CTX_KEY) or {}
@@ -349,15 +351,17 @@ elif page == CASE_PAGE:
             selected_case.name, case_state, store=store, user=user, role=role, positions=positions,
             names=display_names, snapshot=snap_image, snapshot_caption=snap_caption,
             back_label="영상 분석에서 다시 보기", case_states=case_states, ef=ef_text, train_dir=TRAIN_DIR,
+            snapshot_file=snap_file, dicom_files=dicom_files, ai_model=get_ai_model, contour_dir=CONTOUR_DIR,
+            markers=markers, masked=guest_names,
         )
         try:
             memos_now = store.list_memos(selected_case.name)
             case_now = store.get_case(selected_case.name)
         except ReviewStoreError:
             memos_now, case_now = [], case_state
-        next_idx = order.index(selected_case.name) + 1 if selected_case.name in order else len(order)
+        # 검토를 끝내면 같은 묶음의 다음 케이스로 (시안 caseList)
         case_steps.render_pager(3, role, case_id=selected_case.name,
-                                next_case=order[next_idx] if next_idx < len(order) else None,
+                                next_case=case_steps.next_in_group(ordered_states, selected_case.name, user.uid, role),
                                 decide=case_steps.decide_buttons(
                                     selected_case.name, case_now, memos_now, user, role))
         page_notice()

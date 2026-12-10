@@ -13,7 +13,7 @@ import streamlit as st
 
 from src.backend.auth import AuthUser
 from src.backend import access
-from src.ui.auth_view import ROLE_LABELS, _sign_out, pages_for, render_account
+from src.ui.auth_view import ROLE_LABELS, pages_for, render_account
 from src.ui.help_content import DATA_SOURCE
 from src.ui.help_view import render_help
 
@@ -57,14 +57,25 @@ html, body, [data-testid="stAppViewContainer"], p, li, label, input, textarea, b
 .st-key-nav_hidden { display: none; }
 .st-key-top_bar { position: relative; gap: 0; }
 .st-key-top_bar > div > .stElementContainer:has(iframe), .st-key-top_bar .stElementContainer:has([data-testid="stCustomComponentV2"]) { margin: 0; }
-.st-key-guest_exit button { border-color: rgba(74,71,66,.75); }
-.st-key-guest_exit.armed button, .st-key-guest_exit_armed button { border-color: #d0393e; color: #ff999c; }
+
+/* 상단 바는 한 줄 (로고 · 메뉴 | 도움말 · 계정). 좁아져도 겹치지 않고 서로 자리를 나눠 쓴다 */
+.st-key-top_bar { display: flex; flex-direction: row; flex-wrap: nowrap; align-items: center; }
+.st-key-top_bar > div:has(.st-key-nav_hidden) { display: none; }
+.st-key-top_bar > .stElementContainer { flex: 1 1 0; min-width: 0; }
+.st-key-top_bar > div:has(.st-key-top_tools) { flex: 0 0 auto; width: auto; min-width: 0; }
 
 /* 도움말, 계정: 오른쪽 끝에 한 덩어리 (시안 .tool: 높이 34, 안쪽 여백 12, 글자 14, 아이콘 18) */
-.st-key-top_tools { position: absolute; right: 0; top: 11px; justify-content: flex-end; width: auto !important; z-index: 3; gap: 6px !important; }
+.st-key-top_tools { position: static; justify-content: flex-end; width: auto !important; z-index: 3; gap: 6px !important; flex-wrap: nowrap; }
+.st-key-top_tools [data-testid="stPopover"] > div { display: flex; }  /* 줄 높이 때문에 버튼 위에 생기는 빈 틈을 없앤다 */
 .st-key-top_tools button { height: 34px; min-height: 34px; padding: 0 12px; gap: 6px; border-radius: 8px; font-size: 14px; }
 .st-key-top_tools button p { white-space: nowrap; font-size: 14px; font-weight: 400; }
-.st-key-top_tools button [data-testid="stIconMaterial"] { font-size: 18px; width: 18px; height: 18px; }
+/* 아이콘은 시안의 선 아이콘(두께 2)으로 바꾼다 */
+.st-key-top_tools button [data-testid="stIconMaterial"] { font-size: 0; width: 18px; height: 18px; flex: none; display: inline-block; background: currentColor;
+  -webkit-mask: var(--icon) center / contain no-repeat; mask: var(--icon) center / contain no-repeat; }
+.st-key-help_menu { --icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2'%3E%3Ccircle cx='12' cy='12' r='9'/%3E%3Cpath d='M9.5 9a2.5 2.5 0 1 1 3.5 2.3c-.6.3-1 .9-1 1.6V14M12 17h.01'/%3E%3C/svg%3E"); }
+.st-key-account_menu { --icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2'%3E%3Ccircle cx='12' cy='8' r='4'/%3E%3Cpath d='M4 21a8 8 0 0 1 16 0'/%3E%3C/svg%3E"); }
+.st-key-top_tools [data-testid="stPopoverButton"] > div { margin: 0 !important; gap: 0; }
+.st-key-top_tools [data-testid="stPopoverButton"] span:has(> [data-testid="stIconMaterial"]) { width: 18px; height: 18px; display: inline-flex; }
 /* 시안 버튼에는 아래 화살표가 없다 */
 .st-key-top_tools [data-testid="stPopoverButton"] > div > div[aria-hidden="true"] { display: none; }
 .st-key-top_tools [data-testid="stPopoverButton"] > div > div:first-child span { gap: 6px; }
@@ -72,6 +83,32 @@ html, body, [data-testid="stAppViewContainer"], p, li, label, input, textarea, b
 .st-key-help_menu button:hover { background: rgba(237,235,232,.05); color: rgb(237,235,232); }
 .st-key-account_menu button { border: 1px solid rgba(74,71,66,.75); background: transparent; color: rgb(237,235,232); }
 .st-key-account_menu button p::after { content: var(--role); margin-left: 6px; font-size: 12px; color: #ff999c; }
+.st-key-guest_exit { width: auto !important; }
+.st-key-guest_exit .stElementContainer { width: auto; }
+
+/* 좁은 화면: 글자를 줄이고 접어서 로고, 메뉴, 도구가 겹치지 않게 한다 (시안은 이때 글자가 세로로 깨진다) */
+@media (max-width: 720px) {
+  .st-key-top_tools button { padding: 0 9px; }
+  .st-key-top_tools button p { display: none; }
+}
+
+/* 팝오버(도움말, 계정) 안쪽: 시안과 같은 바탕, 테두리, 글자 크기 */
+[data-testid="stPopoverBody"] { background: rgb(33, 32, 29); border: 1px solid rgba(74, 71, 66, 0.75); border-radius: 12px;
+  box-shadow: 0 12px 32px rgba(0, 0, 0, 0.45); padding: 18px 20px; }
+[data-testid="stPopoverBody"] [data-testid="stMarkdownContainer"] strong { display: block; font-size: 12px; font-weight: 400; letter-spacing: .04em;
+  color: rgba(237, 235, 232, 0.42); margin: 14px 0 6px; }
+[data-testid="stPopoverBody"] [data-testid="stMarkdownContainer"] li { font-size: 14px; color: rgb(237, 235, 232); line-height: 1.55; margin: 2px 0; }
+[data-testid="stPopoverBody"] [data-testid="stMarkdownContainer"] ul { padding-left: 18px; margin: 0 0 6px; }
+[data-testid="stPopoverBody"] [data-testid="stCaptionContainer"], [data-testid="stPopoverBody"] [data-testid="stCaptionContainer"] p { font-size: 12px; color: rgba(237, 235, 232, 0.42); }
+[data-testid="stPopoverBody"] [data-testid="stTabs"] [role="tablist"] { border: 0; box-shadow: none; gap: 6px; margin-bottom: 8px; }
+[data-testid="stPopoverBody"] [data-testid="stTabs"] [role="tab"] { padding: 5px 14px; font-size: 14px; color: rgba(237, 235, 232, 0.62); background: none; height: auto; position: relative; }
+[data-testid="stPopoverBody"] [data-testid="stTabs"] [role="tab"] p { font-size: 14px; font-weight: 400; color: inherit; }
+[data-testid="stPopoverBody"] [data-testid="stTabs"] [role="tab"][aria-selected="true"] { color: rgb(237, 235, 232); }
+[data-testid="stPopoverBody"] [data-testid="stTabs"] [role="tab"][aria-selected="true"] p { font-weight: 600; }
+[data-testid="stPopoverBody"] [data-testid="stTabs"] [role="tab"][aria-selected="true"]::after { content: ""; position: absolute; left: 14px; right: 14px; bottom: -2px; height: 2px; border-radius: 2px; background: #ff5a5f; }
+[data-testid="stPopoverBody"] [data-testid="stTabs"] [role="tab"] .react-aria-SelectionIndicator, [data-testid="stPopoverBody"] [data-testid="stTabs"] [role="tablist"]::after { display: none; }
+[data-testid="stPopoverBody"] .help-keys kbd { background: transparent; border: 1px solid rgba(74, 71, 66, 0.75); color: rgba(237, 235, 232, 0.62); }
+[data-testid="stPopoverBody"] button { font-size: 14px; }
 
 /* 글 입력 칸: 회색 바탕 상자 대신 밑줄만 (시안의 입력 칸 모양) */
 [data-testid="stTextInputRootElement"], [data-testid="stTextAreaRootElement"],
@@ -93,18 +130,6 @@ html, body, [data-testid="stAppViewContainer"], p, li, label, input, textarea, b
 @media (prefers-reduced-motion: reduce) { * { animation: none !important; transition: none !important; } }
 </style>
 """
-
-
-GUEST_EXIT_KEY = "guest_exit_armed"
-
-
-def _guest_exit() -> None:
-    """Guest 버튼: 한 번 누르면 '로그아웃 →'으로 바뀌고, 한 번 더 누르면 나간다."""
-    if st.session_state.get(GUEST_EXIT_KEY):
-        st.session_state.pop(GUEST_EXIT_KEY, None)
-        _sign_out()
-    else:
-        st.session_state[GUEST_EXIT_KEY] = True
 
 
 def render_top_bar(user: AuthUser, role: str) -> str:
@@ -135,10 +160,9 @@ def render_top_bar(user: AuthUser, role: str) -> str:
                 with st.popover("도움말", icon=":material/help:"):
                     render_help(role)
             if guest:
-                armed = st.session_state.get(GUEST_EXIT_KEY, False)
-                with st.container(key="guest_exit_armed" if armed else "guest_exit", width="content"):
-                    st.button("로그아웃 →" if armed else "Guest", key="guest_exit_button",
-                              icon=None if armed else ":material/account_circle:", on_click=_guest_exit)
+                # Guest 버튼: 누르면 '로그아웃 →'로 바뀌고, 한 번 더 누르면 나간다. 바깥을 누르면 원래대로 (시안, 컴포넌트가 그린다)
+                with st.container(key="guest_exit", width="content"):
+                    case_ui.mount("guest_exit", {}, key="ui_guest_exit", ctx={"role": role})
             else:
                 with st.container(key="account_menu", width="content"):
                     with st.popover(user.email or ROLE_LABELS[role], icon=":material/account_circle:"):

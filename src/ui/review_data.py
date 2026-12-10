@@ -12,6 +12,7 @@ from src.backend import access, case_timeline, users
 from src.review.review_ai import AI_VERDICTS
 from src.review.review_report import build_report, report_to_markdown
 
+LOW_DICE = 0.80  # 확인할 점으로 알리는 AI Dice 기준 (시안과 같은 값)
 DICE_NAMES = {"dice_lv_cavity": "좌심실 내강", "dice_lv_myocardium": "좌심실 심근"}
 
 
@@ -58,13 +59,14 @@ def left_data(snapshot_url: str | None, caption: str, case: dict, *, uid, role, 
 
 # ── 가운데 ──────────────────────────────────────────
 def llm_block(points: list[dict], checked: dict, case_id: str, read_only: bool) -> dict:
+    """LLM 참고 모음. points의 "go"는 '보기 ↗'를 눌렀을 때 갈 곳의 번호 (없으면 버튼을 그리지 않는다)."""
     if not points:
         return {"t": "synth", "empty": True}
     items, raw, seen = [], [], set()
     for p in points:
         key = f"{case_id}|{p['text']}"
         items.append({"key": key, "text": p["text"], "src": f"{p['kind']}, {p['where']}",
-                      "checked": bool(checked.get(key))})
+                      "checked": bool(checked.get(key)), "go": p.get("go")})
         if p.get("summary") and (p["kind"], p["where"], p["summary"]) not in seen:
             seen.add((p["kind"], p["where"], p["summary"]))
             raw.append({"kind": p["kind"], "where": p["where"], "summary": p["summary"]})
@@ -86,8 +88,12 @@ def verdict_block(ai: dict | None, view: dict | None, writable: bool) -> dict:
             "options": [[k, v] for k, v in AI_VERDICTS.items()]}
 
 
-def flow_blocks(case: dict, history: list[dict], memos: list[dict]) -> list[dict]:
-    """관리 담당자 '기록': 진행 흐름(단계마다 시각, 사이 걸린 시간, 가장 오래 걸린 구간)과 확인할 점."""
+def flow_blocks(case: dict, history: list[dict], memos: list[dict], low_dice: dict | None = None) -> list[dict]:
+    """관리 담당자 '기록': 진행 흐름(단계마다 시각, 사이 걸린 시간, 가장 오래 걸린 구간)과 확인할 점.
+
+    low_dice: 케이스에서 AI Dice가 가장 낮은 프레임 {"text": "단면 3 ED, 0.74", "dice": 0.74, "go": 이동 번호}.
+    기준(LOW_DICE)보다 낮을 때만 첫 줄로 보인다.
+    """
     steps = sorted((h for h in history if h.get("action") not in ("publish", "unpublish", "memo_delete")),
                    key=lambda h: h.get("at") or "")
     rows = list(reversed(case_timeline.timeline(steps, {}, mask=False)))
@@ -111,6 +117,9 @@ def flow_blocks(case: dict, history: list[dict], memos: list[dict]) -> list[dict
             parts.append({"gap": "진행 중", "cls": "wait"})
         parts.append({"node": nxt, "when": "대기", "done": False})
     flags = []
+    if low_dice and low_dice["dice"] < LOW_DICE:
+        flags.append({"title": f"AI Dice가 기준({LOW_DICE:.2f})보다 낮은 단면이 있습니다", "text": low_dice["text"],
+                      "go": low_dice.get("go")})
     request = case_timeline.latest_revision_request(history)
     if request:
         flags.append({"title": "재검토 요청이 있었습니다", "text": request.get("reason", "")})
@@ -123,7 +132,8 @@ def flow_blocks(case: dict, history: list[dict], memos: list[dict]) -> list[dict
 def center_data(*, case: dict, memos_items: list[dict], role: str, uid: str | None, history: list[dict],
                 names: dict[str, str], llm_points: list[dict], checked: dict, case_id: str,
                 memos: list[dict], verdict: dict | None, revision_open: bool,
-                practice_items: list[dict] | None = None, official_items: list[dict] | None = None) -> dict:
+                practice_items: list[dict] | None = None, official_items: list[dict] | None = None,
+                low_dice: dict | None = None) -> dict:
     """가운데 칸: {"title", "blocks": [...]}. 시안 renderWork와 같은 순서와 문구."""
     status, assignee = case.get("status"), case.get("assignee")
     who = lambda u: names.get(u, (u or "")[:8]) if u else "미배정"  # noqa: E731
@@ -155,7 +165,7 @@ def center_data(*, case: dict, memos_items: list[dict], role: str, uid: str | No
             blocks += [{"t": "notice", "parts": [_text(f"{who(assignee)} 담당, 검토 완료된 케이스라 읽기만 할 수 있습니다.")]},
                        {"t": "memos", "items": memos_items}]
     elif role == users.ADMIN:
-        blocks += flow_blocks(case, history, memos)
+        blocks += flow_blocks(case, history, memos, low_dice)
         blocks += [{**llm_block(llm_points, checked, case_id, True), "gap": 30},
                    {"t": "wt", "text": f"검토 메모 {len(memos_items)}개 (읽기 전용)", "gap": 30},
                    {"t": "memos", "items": memos_items}]
@@ -168,12 +178,13 @@ def center_data(*, case: dict, memos_items: list[dict], role: str, uid: str | No
                                "small": f"재검토 요청, {who(request.get('by'))}, {req_at}",
                                "parts": [_text(request.get("reason", ""))]})
             blocks += [{"t": "slot"},  # 이 자리에 보완 영상 올리는 칸 (Streamlit)이 들어간다
-                       {"t": "acts", "buttons": [{"id": "resubmit", "label": "재제출하기"}]},
+                       {"t": "acts", "buttons": [{"id": "topup", "label": "영상 추가하기", "minor": True},
+                                                 {"id": "resubmit", "label": "재제출하기"}]},
                        {"t": "notice", "parts": [_text("검토 중인 케이스의 메모는 검토가 끝나면 볼 수 있습니다.")]}]
         elif hidden:
             title = "보완: 배정을 기다리는 케이스" if status == "received" else f"보완: {who(assignee)} 검토 중"
             if status == "received":
-                blocks.append({"t": "slot"})
+                blocks += [{"t": "slot"}, {"t": "acts", "buttons": [{"id": "topup", "label": "영상 추가하기", "minor": True}]}]
             blocks.append({"t": "notice", "parts": [_text(
                 "검토 중인 케이스의 메모는 검토가 끝나면 볼 수 있습니다. 등록 담당자는 영상 확인과 보완만 합니다.")]})
         else:
@@ -219,13 +230,14 @@ def admin_data(case: dict, *, reviewers: list[tuple[str, str]], loads: dict[str,
     now = {"who": names.get(assignee, (assignee or "")[:8]) if assignee else "",
            "load": loads.get(assignee, "")}
     others = [[u, n] for u, n in reviewers if u != assignee]
+    topup = status in ("received", "revision")  # 보완 영상은 접수, 재검토 요청 상태에서만 더할 수 있다 (storage.ADDABLE_STATUSES)
     if status == "received":
-        return {"mode": "assign", "options": others, "loads": loads}
+        return {"mode": "assign", "options": others, "loads": loads, "topup": topup}
     if status in ("assigned", "in_review"):
-        return {"mode": "change", "now": now, "options": others, "loads": loads}
+        return {"mode": "change", "now": now, "options": others, "loads": loads, "topup": topup}
     if status == "completed":
-        return {"mode": "reopen", "now": now, "label": "검토"}
-    return {"mode": "wait", "now": now, "label": "검토", "note": "등록 담당자의 보완을 기다리는 중"}
+        return {"mode": "reopen", "now": now, "label": "검토", "topup": topup}
+    return {"mode": "wait", "now": now, "label": "검토", "note": "등록 담당자의 보완을 기다리는 중", "topup": topup}
 
 
 def reviewer_loads(case_states: dict[str, dict]) -> dict[str, str]:
