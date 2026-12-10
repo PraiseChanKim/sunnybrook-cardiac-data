@@ -378,6 +378,7 @@
   .cw-head2 .line { display: inline-flex; align-items: center; gap: 14px; margin-top: 8px; font-size: 14px; color: var(--sub); }
   .cw-head2 .line .sep { width: 1px; height: 13px; background: var(--line); }
   .cw-head2 .line .st { font-weight: 600; }
+  .cw-head2 #cwMeta { white-space: pre; }  /* 가운뎃점 대신 공백 두 칸으로 구분 */
   .cw-head2 .line .todo { color: var(--text); }
 
   .ana { max-width: 1240px; margin: 0 auto; }
@@ -391,6 +392,7 @@
   .ov .ai { fill: none; stroke: var(--pale); stroke-width: .7; stroke-dasharray: 2 1.4; }
   .views .under { display: flex; align-items: center; gap: 14px; max-width: 460px; margin-top: 18px; font-size: 13px; }
   .views .under .sp, .under .sp { flex: 1; }
+  .under { display: flex; align-items: center; gap: 14px; margin-top: 18px; font-size: 13px; }  /* 오른쪽 끝 버튼 */
   .under .text-btn { font-size: 14px; }
   .dcm { max-width: 460px; display: grid; grid-template-columns: 1fr 1fr; gap: 0 24px; font-size: 13px; overflow: hidden; max-height: 0; opacity: 0;
     transition: max-height 320ms ease, opacity 200ms ease, margin 200ms ease; }
@@ -1353,7 +1355,7 @@
     const todo = todoText(c);
     document.getElementById("cwTodo").textContent = todo;
     document.getElementById("cwTodo").style.display = todo ? "" : "none";
-    document.getElementById("cwMeta").textContent = `${group(c[0])} · cine MRI · 단면 ${c[1]} × 위상 20 · 담당 ${who(c[3])}`;
+    document.getElementById("cwMeta").textContent = `${group(c[0])}  cine MRI  단면 ${c[1]} × 위상 20, 담당 ${who(c[3])}`;
     document.getElementById("cwPos").textContent = `${idx + 1} / ${list.length}`;
     const prev = document.getElementById("cwPrev"), next = document.getElementById("cwNext");
     prev.disabled = idx <= 0; next.disabled = idx < 0 || idx >= list.length - 1;
