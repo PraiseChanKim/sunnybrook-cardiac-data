@@ -5,7 +5,7 @@
   --link: #ff999c; --pale: hsl(358 100% 90%); --deep: hsl(358 58% 40%); --soft: hsl(358 100% 68% / 0.12); }
 * { box-sizing: border-box; }
 .cu { color: var(--text); font-size: 15px; line-height: 1.55; font-family: "Pretendard Variable", Pretendard, -apple-system, "Apple SD Gothic Neo", sans-serif; }
-button, input { font: inherit; color: inherit; }
+button, input, select { font: inherit; color: inherit; }
 button { cursor: pointer; }
 [hidden] { display: none !important; }
 @media (prefers-reduced-motion: reduce) { * { animation: none !important; transition: none !important; } }
