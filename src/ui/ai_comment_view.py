@@ -14,16 +14,14 @@ import streamlit as st
 from google.api_core.exceptions import GoogleAPICallError
 
 from src.backend import analysis, cases, comparison, llm, users
-from src.backend.case_timeline import format_kst
 from src.backend.firebase_client import FirebaseConfigError
 from src.review.review_page import render_ai_verdict
 
 ALGORITHM_NAME = "ai_cine_mobileunetv2"
 DISCLAIMER = (
-    "교육용 참고 설명입니다. LLM은 영상을 보지 않고 아래 수치만 받습니다. "
+    "LLM은 영상을 보지 않고 수치 정보를 토대로 아래 답변을 작성합니다. "
     "진단이나 판정이 아니며, 판단은 검토자가 영상을 보고 합니다."
 )
-SENT_NOTE = "LLM에 보내는 것: 아래 수치뿐 (영상, 환자 정보는 보내지 않음)"
 STRUCTURE_LABELS = {
     "lv_cavity": "좌심실 내강",
     "lv_myocardium": "좌심실 심근",
@@ -105,10 +103,6 @@ def _show_metrics(structures: dict, explanations: dict | None = None) -> None:
             row["LLM 설명"] = explanations.get(name, "-")
         rows.append(row)
     st.dataframe(rows, hide_index=True, use_container_width=True)
-    st.caption(
-        f"겹침 구분은 Dice 기준값으로 앱이 정합니다 "
-        f"({comparison.OVERLAP_HIGH} 이상 큼, {comparison.OVERLAP_LOW} 미만 작음)."
-    )
 
 
 def _show(saved: dict) -> None:
@@ -123,7 +117,6 @@ def _show(saved: dict) -> None:
         for point in opinion["check_points"]:
             st.markdown(f"- {point}")
     st.caption(f"한계: {opinion['limitations']}")
-    st.caption(f"{saved['model']}, {format_kst(saved['requested_at'])} (한국 시각)")
 
 
 def render_ai_comment(
@@ -169,7 +162,6 @@ def render_ai_comment(
         payload["frame"] = frame_info
     if case_summary:
         payload["case_validation"] = case_summary
-    st.caption(SENT_NOTE)
 
     try:
         saved = _saved_opinion(user.uid, case_id, frame, payload)

@@ -94,8 +94,7 @@ def test_reviewer_creates_comment_and_sees_it(backend):
     assert payload["structures"]["lv_cavity"]["expert_available"] is True
     assert payload["frame"]["phase_label"] == "ED"  # 영상 대신 프레임 위치를 수치로
     assert "요약 문장" in texts(at.markdown) and "좁게 칠했을 수 있습니다" in texts(at.markdown)
-    assert "진단이나 판정이 아니며" in texts(at.caption)
-    assert "영상, 환자 정보는 보내지 않음" in texts(at.caption)
+    assert "영상을 보지 않고 수치 정보를 토대로" in texts(at.caption)
 
 
 def test_old_format_comment_is_not_shown(backend, monkeypatch):

@@ -1639,7 +1639,7 @@
     const box = document.getElementById("llmBox"), [id, , , assignee] = c;
     const key = `${id}_${view.sl}_${view.ph}`, hist = LLMC[key] || [], op = hist[hist.length - 1];
     const canAsk = role === "reviewer" && assignee === ME.reviewer;
-    const head = `<div class="llm-head"><span class="work-title">LLM 참고 코멘트</span><span class="disc">교육용 참고 설명입니다. LLM은 영상을 보지 않고 아래 수치만 받습니다. 진단이나 판정이 아니며, 판단은 검토자가 영상을 보고 합니다.</span></div>`;
+    const head = `<div class="llm-head"><span class="work-title">LLM 참고 코멘트</span><span class="disc">LLM은 영상을 보지 않고 수치 정보를 토대로 아래 답변을 작성합니다. 진단이나 판정이 아니며, 판단은 검토자가 영상을 보고 합니다.</span></div>`;
     if (role === "guest") { box.innerHTML = head + `<div class="sub">LLM 코멘트는 담당 검토자와 관리 담당자만 볼 수 있습니다.</div>`; return; }
     const m = frameMetrics(), text = op && op !== "loading" ? op : null;
     const fmt = n => Math.round(n).toLocaleString();
@@ -1659,11 +1659,8 @@
     const showBtn = assignee && role !== "registrar";
     const btn = !showBtn ? "" : canAsk ? `<button class="text-btn" id="llmAsk">${text ? "다시 받기" : "LLM 설명 받기"}</button>` : (!text ? `<span class="sub">설명 받기는 담당 검토자만 할 수 있습니다.</span>` : "");
     box.innerHTML = head + `<div class="lr lr-h"><span>부위</span><span>앱이 계산한 수치</span><span>겹침</span><span>LLM 설명</span></div>${rows}${after}
-      <div class="llm-foot"><span>겹침 구분은 Dice 기준값으로 앱이 정합니다 (0.85 이상 큼, 0.70 미만 작음).<br>
-        LLM에 보내는 것: 위 수치, 프레임 위치, 케이스 검증 요약뿐 (영상, 환자 정보 없음) <button class="text-btn" id="llmJson">보내는 수치 보기 ▾</button>
-        ${text ? `<br>Gemini, ${text.at} (한국 시각)${hist.length > 1 ? `, 이전 설명 ${hist.length - 1}개 보관` : ""}` : ""}</span>${btn}</div>
-      <pre class="llm-json" id="llmJsonBox">${JSON.stringify(sentJson(c, m), null, 2)}</pre>`;
-    box.querySelector("#llmJson").onclick = e => { const o = box.querySelector("#llmJsonBox").classList.toggle("open"); e.target.textContent = o ? "보내는 수치 접기 ▴" : "보내는 수치 보기 ▾"; };
+      <div class="llm-foot"><span></span>${btn}</div>
+      `;
     const ask = box.querySelector("#llmAsk");
     if (ask) ask.onclick = () => {
       const keep = hist.slice(); LLMC[key] = [...keep, "loading"]; renderLlm(c);
