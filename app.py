@@ -48,7 +48,7 @@ from src.review.review_page import get_store as get_review_store
 from src.backend.access import can_view_case, require_view
 from src.backend.worklist import build_worklist
 from src.review.review_status import STATUS_LABELS
-from src.ui.cine_view import load_case_series, render_cine_player
+from src.ui.cine_view import cine_state_key, load_case_series, render_cine_player
 from src.backend.review_store import ReviewStoreError
 from src.backend.users import PermissionDenied
 from src.ui.user_admin_view import render_user_management
@@ -480,6 +480,7 @@ elif page == "MRI 뷰어":
             "단면 (심장 위 → 아래)",
             list(series),
             format_func=lambda n: f"단면 {n} / {slice_count}",
+            index=(slice_count - 1) // 2,  # 처음에는 심장 가운데 단면 (좌심실이 잘 보임)
             key=f"slice_{selected_case.name}",
         )
         slice_frames = series[selected_slice]
@@ -653,6 +654,7 @@ elif page == "MRI 뷰어":
                     size=480,
                     start_phase=selected_phase,
                     title=f"{selected_case.name} · 단면 {selected_slice}/{slice_count}",
+                    state_key=cine_state_key(selected_case.name, selected_slice),
                 )
                 st.caption(
                     "재생은 이 단면의 위상 전체를 반복합니다. "
