@@ -121,13 +121,14 @@ def get_or_create_opinion(
     actor_uid: str,
     case_id: str,
     record_id: str,
-    images: list[tuple[str, bytes]],
     *,
     refresh: bool = False,
     db=None,
     request=llm.request_opinion,
 ) -> dict:
     """저장된 의견이 있으면 돌려주고, 없으면 LLM을 불러 저장한다.
+
+    LLM에는 분석 결과에 저장된 수치만 보낸다 (영상은 보내지 않는다).
 
     refresh=True면 새로 만든다. 이전 의견은 인용될 수 있으므로 지우지 않는다.
     요청 문구가 바뀐 경우에도 새로 만든다. LLM 호출 실패는 llm.LLMError.
@@ -148,7 +149,7 @@ def get_or_create_opinion(
         if saved:
             return saved[-1]
 
-    result = request(images, snapshot.to_dict()["metrics"])
+    result = request(snapshot.to_dict()["metrics"])
     opinion_id = f"opinion_{uuid.uuid4().hex[:12]}"
     opinion = {
         **result,

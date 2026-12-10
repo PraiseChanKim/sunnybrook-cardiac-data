@@ -7,14 +7,19 @@ from src.backend import llm
 from src.backend.llm import LLMConfig, LLMError
 
 CONFIG = LLMConfig(api_key="test-key", model="test-model")
-PNG = b"\x89PNG\r\n\x1a\nfake"
-IMAGES = [("원본", PNG)]
+METRICS = {
+    "structures": {"lv_cavity": {"expert_available": True, "dice": 0.9, "overlap": "high"}},
+    "frame": {"slice": 1, "slice_count": 10, "phase": 1, "phase_count": 20, "phase_label": "ED"},
+}
 
 OPINION = {
-    "summary": "두 결과가 대체로 비슷합니다.",
-    "structures": [{"name": "lv_cavity", "agreement": "good", "comment": "경계가 유사"}],
-    "check_points": ["심첨부 단면 확인"],
-    "limitations": "한 장만 비교했습니다.",
+    "summary": "좌심실 내강의 Dice는 0.9입니다.",
+    "structures": [{"name": "lv_cavity", "explanation": "겹친 면적이 대부분입니다."}],
+    "possibilities": [
+        {"statement": "AI가 전문가보다 조금 좁게 칠했을 수 있습니다.", "basis": "dice=0.9"}
+    ],
+    "check_points": ["내강 경계"],
+    "limitations": "한 프레임의 수치만 보았습니다.",
 }
 
 
@@ -50,8 +55,7 @@ class FakePost:
 
 def ask(post, waits=None, **kwargs):
     waits = [] if waits is None else waits
-    kwargs.setdefault("images", IMAGES)
-    kwargs.setdefault("metrics", {"lv_cavity": {"expert_available": True, "dice": 0.9}})
+    kwargs.setdefault("metrics", METRICS)
     return llm.request_opinion(config=CONFIG, post=post, sleep=waits.append, **kwargs)
 
 
@@ -66,7 +70,9 @@ def test_success_returns_opinion_and_sends_key_in_header():
     assert url == llm.API_URL and "test-key" not in url
     assert kwargs["headers"] == {"x-goog-api-key": "test-key"}
     assert kwargs["json"]["response_format"]["mime_type"] == "application/json"
-    assert [p["type"] for p in kwargs["json"]["input"]] == ["text", "text", "image"]
+    # 영상은 보내지 않는다: 요청 문구와 수치가 담긴 텍스트 하나뿐
+    assert [p["type"] for p in kwargs["json"]["input"]] == ["text"]
+    assert '"dice": 0.9' in kwargs["json"]["input"][0]["text"]
 
 
 @pytest.mark.parametrize(
@@ -76,6 +82,14 @@ def test_success_returns_opinion_and_sends_key_in_header():
         ok(opinion={"summary": "항목 부족"}),
         ok(opinion={**OPINION, "structures": [{"name": "aorta"}]}),
         ok(opinion={**OPINION, "structures": OPINION["structures"] * 2}),
+        # 수치에 없는 부위를 말함
+        ok(opinion={**OPINION, "structures": [{"name": "rv_cavity", "explanation": "x"}]}),
+        # 가능성이 아니라 단정
+        ok(opinion={**OPINION, "possibilities": [{"statement": "AI가 좁게 칠했다.", "basis": "dice=0.9"}]}),
+        # 판정하는 말
+        ok(opinion={**OPINION, "summary": "AI 분할이 양호합니다."}),
+        ok(opinion={**OPINION, "check_points": ["비정상 소견 확인"]}),
+        ok(opinion={**OPINION, "possibilities": OPINION["possibilities"] * 4}),
         ok(status="incomplete"),
         FakeResponse(body=None),
     ],
@@ -90,10 +104,10 @@ def test_bad_format_is_retried_with_feedback(bad):
     assert "형식이 틀렸습니다" in post.calls[1][1]["json"]["input"][-1]["text"]
 
 
-def test_structure_without_expert_is_always_unknown():
-    metrics = {"lv_cavity": {"expert_available": False, "ai_area_px": 10}}
-    result = ask(FakePost(ok()), metrics=metrics)  # 모델은 good이라고 답함
-    assert result["opinion"]["structures"][0]["agreement"] == "unknown"
+def test_prompt_limits_llm_to_explanation_and_possibilities():
+    text = llm.DEFAULT_INSTRUCTION
+    assert "영상은 보내지 않았습니다" in text
+    assert "판정하지 마세요" in text and "가능성으로만" in text
 
 
 def test_bad_format_gives_up_after_max_attempts():
@@ -123,11 +137,11 @@ def test_rejected_request_is_not_retried(status):
     assert "test-key" not in str(error.value)
 
 
-@pytest.mark.parametrize("images", [[], [("DICOM", b"DICM....")]])
-def test_only_png_images_are_sent(images):
+@pytest.mark.parametrize("metrics", [{}, {"structures": {}}, None])
+def test_nothing_is_sent_without_metrics(metrics):
     post = FakePost()
     with pytest.raises(LLMError):
-        ask(post, images=images)
+        ask(post, metrics=metrics)
     assert post.calls == []
 
 

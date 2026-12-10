@@ -1328,6 +1328,20 @@ elif page == CASE_PAGE:
                             contours=expert_contours,
                             user=user,
                             role=role,
+                            # LLM에는 영상 대신 이 프레임의 위치와 케이스 검증 요약 수치만 보낸다
+                            frame_info={
+                                "slice": int(selected_slice),
+                                "slice_count": slice_count,
+                                "phase": int(selected_phase),
+                                "phase_count": phase_count,
+                                "phase_label": (markers or {}).get(selected_phase),
+                            },
+                            batch_results=(
+                                st.session_state.get("ai_batch_results")
+                                if (st.session_state.get("ai_batch_results") or {}).get("case")
+                                == selected_case.name
+                                else None
+                            ),
                         )
 
                 with tab_batch:
