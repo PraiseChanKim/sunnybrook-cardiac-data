@@ -153,8 +153,12 @@ def require_login() -> tuple[AuthUser, str]:
     return user, role
 
 
-def render_account(user: AuthUser, role: str) -> None:
-    """사이드바에 로그인한 사용자와 로그아웃 버튼을 표시한다."""
-    st.sidebar.text(user.email)
-    st.sidebar.caption(ROLE_LABELS[role])
-    st.sidebar.button("로그아웃", on_click=_sign_out)
+def render_account(user: AuthUser, role: str, where=None) -> None:
+    """로그인한 사용자와 로그아웃 버튼을 표시한다.
+
+    where: 그릴 곳. 기본은 사이드바이고, 상단 바의 계정 메뉴에서는 st(현재 위치)를 넘긴다.
+    """
+    where = st.sidebar if where is None else where
+    where.text(user.email)
+    where.caption(ROLE_LABELS[role])
+    where.button("로그아웃", on_click=_sign_out, key="logout_button")

@@ -55,7 +55,7 @@ def run_as(env, uid, page="MRI 뷰어", at=None):
     at = at or AppTest.from_file(str(ROOT / "app.py"), default_timeout=90)
     at.run()
     if page != "MRI 뷰어":
-        at.sidebar.radio[0].set_value(page).run()
+        at.radio(key="nav_page").set_value(page).run()
     assert not at.exception, at.exception
     return at
 

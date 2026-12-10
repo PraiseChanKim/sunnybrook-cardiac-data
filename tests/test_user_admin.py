@@ -90,7 +90,7 @@ def env(monkeypatch):
 
 def open_page(env):
     at = AppTest.from_file(str(ROOT / "app.py"), default_timeout=60).run()
-    at.sidebar.radio[0].set_value("사용자 관리").run()
+    at.radio(key="nav_page").set_value("사용자 관리").run()
     assert not at.exception, at.exception
     return at
 

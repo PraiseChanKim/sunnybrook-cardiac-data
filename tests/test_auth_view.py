@@ -183,5 +183,7 @@ def test_main_app_opens_viewer_for_each_role(stored_role, role):
     page.session_state[auth.SESSION_KEY] = USER
     page.run()
     assert not page.exception
-    assert page.sidebar.radio[0].value == "MRI 뷰어"
-    assert list(page.sidebar.radio[0].options) == auth_view.pages_for(role)
+    nav = page.radio(key="nav_page")  # 상단 메뉴
+    assert nav.value == "MRI 뷰어"
+    assert list(nav.options) == auth_view.pages_for(role)
+    assert len(page.sidebar.radio) == 0  # 사이드바 메뉴는 없다

@@ -41,7 +41,8 @@ from src.imaging.image_processing import (
     apply_canny,
 )
 from src.ui.ai_comment_view import render_ai_comment
-from src.ui.auth_view import pages_for, render_account, require_login
+from src.ui.auth_view import require_login
+from src.ui.layout import page_notice, page_title, render_top_bar
 from src.review.review_page import render_review_page, render_review_panel
 from src.review.review_page import get_store as get_review_store
 from src.backend.access import can_view_case, require_view
@@ -53,37 +54,12 @@ st.set_page_config(
     page_title="Sunnybrook Cardiac PACS",
     page_icon="🫀",
     layout="wide",
-    initial_sidebar_state=320,
+    initial_sidebar_state="collapsed",
 )
 
 
 st.markdown("""
 <style>
-
-/* ==============================
-   1. 사이드바 제목
-============================== */
-
-section[data-testid="stSidebar"] h1 {
-    font-size: 28px !important;
-    font-weight: 700 !important;
-}
-
-/* ==============================
-   2. 사이드바 메뉴
-============================== */
-
-section[data-testid="stSidebar"] [role="radiogroup"] label {
-    padding: 10px 8px !important;
-    margin-bottom: 5px !important;
-    border-radius: 8px !important;
-    min-height: 45px !important;
-}
-
-section[data-testid="stSidebar"] [role="radiogroup"] label p {
-    font-size: 18px !important;
-    font-weight: 600 !important;
-}
 
 /* ==============================
    3. 메인 화면 제목
@@ -356,31 +332,10 @@ def show_roi_comparison(before, after, algorithm, title):
 user, role = require_login()
 
 # ------------------------------------------
-# Sidebar
+# 상단 바 (로고 · 역할별 메뉴 · 계정)
 # ------------------------------------------
 
-st.sidebar.title("■ Sunnybrook PACS")
-st.sidebar.caption("Cardiac MRI Management System")
-st.sidebar.divider()
-
-page = st.sidebar.radio(
-    "메뉴",
-    pages_for(role),
-    index=1,
-)
-
-st.sidebar.divider()
-render_account(user, role)
-st.sidebar.caption("교육 및 연구용 시스템")
-st.sidebar.caption("실제 의료 진단용이 아닙니다.")
-
-# ------------------------------------------
-# Main Header
-# ------------------------------------------
-
-st.title("Sunnybrook Cardiac PACS")
-st.caption("Medical Image Management & Analysis")
-st.divider()
+page = render_top_bar(user, role)
 
 # ------------------------------------------
 # Local Dataset
@@ -400,7 +355,7 @@ else:
 # ------------------------------------------
 
 if page == "대시보드":
-    st.header("Dashboard")
+    page_title("대시보드")
 
     col1, col2, col3 = st.columns(3)
 
@@ -419,7 +374,7 @@ if page == "대시보드":
 # ------------------------------------------
 
 elif page == "MRI 뷰어":
-    st.header("MRI Viewer")
+    page_title("MRI 뷰어")
 
     if not cases:
         st.error(
@@ -1432,13 +1387,15 @@ elif page == "MRI 뷰어":
 # ------------------------------------------
 
 elif page == "케이스 관리":
-    st.header("Case Management")
+    page_title("케이스 관리")
     st.info("C 담당 케이스 관리 기능을 연결할 예정입니다.")
 
 elif page == "검토 관리":
-    st.header("Review Management")
+    page_title("검토 관리")
     render_review_page(cases, user, role)
 
 elif page == "사용자 관리":
-    st.header("User Management")
+    page_title("사용자 관리")
     render_user_management(user)
+
+page_notice()
