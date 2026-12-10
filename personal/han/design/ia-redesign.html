@@ -378,7 +378,7 @@
   .cw-head .cw-nav .grp { font-size: 12px; color: var(--muted); margin-right: 2px; }
 
   /* 1단계: 케이스 고르기 */
-  .pick { max-width: 1240px; margin: 0 auto; }
+  .pick { max-width: 1040px; margin: 0 auto; }
   .pick .hero { padding: 28px 0 18px; }
   .pick-search { display: flex; justify-content: center; margin: 2px 0 6px; }
   .pick-search input { width: 340px; text-align: center; }
@@ -597,8 +597,8 @@
           <div class="card-head center"><div class="seg" id="pickSeg"></div></div>
           <div class="pick-search"><input class="uline" id="pickQ" placeholder="케이스 ID 또는 환자 그룹으로 찾기"></div>
           <div class="table-area"><table>
-            <colgroup><col style="width:17%"><col style="width:19%"><col style="width:17%"><col style="width:13%"><col style="width:12%"><col style="width:10%"><col></colgroup>
-            <thead><tr><th>케이스</th><th>환자 그룹</th><th>영상</th><th>상태</th><th>담당</th><th>EF</th><th></th></tr></thead>
+            <colgroup><col style="width:19%"><col style="width:20%"><col style="width:19%"><col style="width:15%"><col style="width:15%"><col></colgroup>
+            <thead><tr><th>케이스</th><th>환자 그룹</th><th>영상</th><th>상태</th><th>담당</th><th>EF</th></tr></thead>
             <tbody id="pickRows"></tbody>
           </table></div>
         </div>
@@ -1130,6 +1130,8 @@
     next.classList.toggle("hidden", step === 3);
     next.disabled = step === 1 && !cwCase;
     next.title = next.disabled ? "먼저 표에서 케이스를 고르세요" : "";
+    // 1단계는 표에서 줄을 누르면 바로 넘어가므로 아래 이동 줄 자체를 숨긴다
+    document.getElementById("cwPager").style.visibility = step === 1 ? "hidden" : "";
     prev.onclick = () => cwGo(step - 1);
     next.onclick = () => cwGo(step + 1);
   }
@@ -1195,8 +1197,8 @@
     if (animate) { void body.offsetWidth; setTimeout(() => body.classList.remove("enter"), 600); }
     body.innerHTML = rows.map((c, i) => `<tr class="row ${c[0] === cwCase ? "cur" : ""}" data-id="${c[0]}" style="--i:${i}">
         <td class="id">${c[0]}</td><td class="sub">${group(c[0])}</td><td class="sub">단면 ${c[1]} × 위상 20</td>
-        <td>${STATUS(c[2])}</td><td class="sub">${who(c[3])}</td><td class="sub ef">${efOf(c[0])}%</td><td class="open">분석하기 →</td></tr>`).join("")
-      || `<tr><td colspan="7" class="empty">${q ? "찾는 케이스가 없습니다." : "이 묶음에 케이스가 없습니다."}</td></tr>`;
+        <td>${STATUS(c[2])}</td><td class="sub">${who(c[3])}</td><td class="sub ef">${efOf(c[0])}%</td></tr>`).join("")
+      || `<tr><td colspan="6" class="empty">${q ? "찾는 케이스가 없습니다." : "이 묶음에 케이스가 없습니다."}</td></tr>`;
     body.querySelectorAll("tr.row").forEach(tr => tr.onclick = () => {
       if (cwCase !== tr.dataset.id) { cwCase = tr.dataset.id; resetView(); }
       cwGo(2);
