@@ -359,6 +359,79 @@
   .pane-in { animation: row-in 240ms cubic-bezier(.2,.8,.2,1) both; }
 
   [hidden] { display: none !important; }
+  /* 2·3단계 머리: 가운데 큰 케이스 ID + 한 줄 부제목 (왼쪽 자세히 | 오른쪽 상태 · 할 일) */
+  .cw-head2 { text-align: center; padding: 20px 0 22px; }
+  .cw-head2 .t { display: inline-flex; align-items: center; gap: 18px; }
+  .cw-head2 .t b { font-size: 32px; font-weight: 700; letter-spacing: -0.01em; }
+  .cw-head2 .t button { background: none; border: 0; color: var(--link); font-size: 22px; cursor: pointer; padding: 0 6px; line-height: 1; }
+  .cw-head2 .t button:disabled { color: var(--muted); opacity: .4; cursor: default; }
+  .cw-head2 .pos { display: block; font-size: 12px; color: var(--muted); margin-top: 2px; font-variant-numeric: tabular-nums; }
+  .cw-head2 .line { display: inline-flex; align-items: center; gap: 14px; margin-top: 8px; font-size: 14px; color: var(--sub); }
+  .cw-head2 .line .sep { width: 1px; height: 13px; background: var(--line); }
+  .cw-head2 .line .st { font-weight: 600; }
+  .cw-head2 .line .todo { color: var(--text); }
+
+  .ana { max-width: 1240px; margin: 0 auto; }
+  /* 영상 한 장일 때도 왼쪽 칸 가운데에 두어 옵션과 사이가 비지 않게 */
+  .ana .views .imgs { justify-content: center; }
+  .ana .views .pctl, .ana .views .under, .ana .views .dcm { margin-left: auto; margin-right: auto; }
+  .rv3 { max-width: 1320px; margin: 0 auto; }
+  .views .ib { position: relative; }
+  .views .ov { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
+  .ov .exp { fill: none; stroke: var(--link); stroke-width: .7; }
+  .ov .ai { fill: none; stroke: var(--pale); stroke-width: .7; stroke-dasharray: 2 1.4; }
+  .views .under { display: flex; align-items: center; gap: 14px; max-width: 460px; margin-top: 18px; font-size: 13px; }
+  .views .under .sp, .under .sp { flex: 1; }
+  .under .text-btn { font-size: 14px; }
+  .dcm { max-width: 460px; display: grid; grid-template-columns: 1fr 1fr; gap: 0 24px; font-size: 13px; overflow: hidden; max-height: 0; opacity: 0;
+    transition: max-height 320ms ease, opacity 200ms ease, margin 200ms ease; }
+  .dcm.open { max-height: 300px; opacity: 1; margin-top: 10px; }
+  .dcm div { padding: 7px 0; border-bottom: 1px solid rgba(74,71,66,.4); display: flex; justify-content: space-between; }
+  .dcm div span { color: var(--muted); }
+  .dcm .note { grid-column: 1 / -1; border: 0; color: var(--muted); font-size: 12px; }
+  .loc .sec { font-size: 12px; color: var(--muted); letter-spacing: .04em; margin: 18px 0 2px; }
+  .loc .sec:first-child { margin-top: 0; }
+  .loc .chks { display: flex; gap: 18px; padding: 6px 0; }
+  .loc .text-btn { font-size: 13px; padding-left: 0; }
+  .loc .mrow { display: flex; justify-content: space-between; padding: 8px 0; border-bottom: 1px solid rgba(74,71,66,.4); font-size: 14px; }
+  .loc .mrow span { color: var(--sub); }
+  .loc .mrow b { font-variant-numeric: tabular-nums; font-weight: 600; }
+  .loc .method { display: flex; justify-content: space-between; padding: 9px 8px; margin: 0 -8px; border-radius: 6px; cursor: pointer; font-size: 14px; color: var(--sub); }
+  .loc .method:hover { background: var(--hover); }
+  .loc .method.on { color: var(--text); font-weight: 600; box-shadow: inset 2px 0 0 var(--brand); }
+  .loc .method b { font-variant-numeric: tabular-nums; }
+
+  /* 좌심실 기능 */
+  .lv-top { display: flex; align-items: flex-end; gap: 56px; padding: 6px 0 26px; }
+  .ef-big { width: 320px; }
+  .ef-big b { display: block; font-size: 44px; font-weight: 700; font-variant-numeric: tabular-nums; line-height: 1.1; }
+  .ef-big > span { font-size: 13px; color: var(--sub); }
+  .range { position: relative; height: 6px; margin-top: 12px; border-radius: 3px; background: rgba(255,255,255,.08); }
+  .range .norm { position: absolute; top: 0; bottom: 0; background: rgba(255,153,156,.35); border-radius: 3px; }
+  .range .mk { position: absolute; top: -4px; width: 3px; height: 14px; border-radius: 2px; background: var(--brand); transform: translateX(-50%); transition: left 300ms ease; }
+  .range-l { display: flex; justify-content: space-between; font-size: 11px; color: var(--muted); margin-top: 6px; }
+  .lv-n { font-size: 12px; color: var(--sub); }
+  .lv-n b { display: block; font-size: 26px; color: var(--text); font-variant-numeric: tabular-nums; }
+  .lv-grid { display: grid; grid-template-columns: minmax(0, 1fr) 340px; gap: 48px; align-items: start; }
+  .bars2 { display: flex; align-items: flex-end; gap: 10px; height: 230px; padding-top: 8px; border-bottom: 1px solid var(--line); }
+  .bars2 .s { flex: 1; display: flex; flex-direction: column; align-items: center; height: 100%; justify-content: flex-end; cursor: pointer; }
+  .bars2 .s .pr { display: flex; align-items: flex-end; gap: 2px; width: 100%; height: 100%; justify-content: center; }
+  .bars2 .s i { display: block; width: 42%; border-radius: 2px 2px 0 0; transition: filter 160ms ease; }
+  .bars2 .s:hover i { filter: brightness(1.25); }
+  .bars2 .s .ed { background: var(--link); } .bars2 .s .es { background: var(--deep); }
+  .bars2 .s.cur .ed { box-shadow: 0 0 0 1px var(--text); }
+  .bars2-l { display: flex; gap: 10px; font-size: 11px; color: var(--muted); margin-top: 5px; }
+  .bars2-l span { flex: 1; text-align: center; }
+  .edes { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+  .edes figure { margin: 0; } .edes img { width: 100%; aspect-ratio: 1; object-fit: cover; border-radius: 8px; display: block; }
+  .edes figcaption { font-size: 12px; color: var(--sub); text-align: center; margin-top: 5px; }
+
+  /* AI: 단면 × 위상 Dice */
+  .heat { display: grid; gap: 3px; margin-top: 6px; }
+  .heat .c { height: 22px; border-radius: 3px; font-size: 10px; color: rgba(255,255,255,.75); display: grid; place-content: center; cursor: pointer; font-variant-numeric: tabular-nums; }
+  .heat .c:hover { outline: 1px solid var(--text); }
+  .heat .c.cur { outline: 2px solid var(--text); }
+  .heat .lab { font-size: 11px; color: var(--muted); display: grid; place-content: center; }
   /* ================= 케이스: 3단계 (1 고르기 → 2 영상 분석 → 3 검토) ================= */
   .steps { display: flex; justify-content: center; align-items: center; gap: 14px; padding: 26px 0 4px; }
   .steps button { display: flex; align-items: center; gap: 8px; background: none; border: 0; padding: 4px 2px;
@@ -584,9 +657,10 @@
   <section class="view" id="v-case">
     <div class="steps" id="cwSteps"></div>
 
-    <div class="cw-head" id="cwHead" hidden>
-      <div class="title"><b id="cwId"></b><span class="st" id="cwSt"></span><span class="todo" id="cwTodo"></span><span class="meta" id="cwMeta"></span></div>
-      <div class="cw-nav" title="같은 묶음 안에서 케이스만 바꿉니다 (단계는 그대로)"><span class="grp" id="cwGrp"></span><button id="cwPrev">‹</button><span class="pos" id="cwPos"></span><button id="cwNext">›</button></div>
+    <div class="cw-head2" id="cwHead" hidden>
+      <div class="t" title="같은 묶음 안에서 케이스만 바꿉니다 (단계는 그대로)"><button id="cwPrev">‹</button><b id="cwId"></b><button id="cwNext">›</button></div>
+      <span class="pos" id="cwPos"></span>
+      <div class="line"><span id="cwMeta"></span><span class="sep"></span><span class="st" id="cwSt"></span><span class="todo" id="cwTodo"></span></div>
     </div>
 
     <!-- ① 케이스 고르기 -->
@@ -605,39 +679,79 @@
       </div>
     </div>
 
-    <!-- ② 영상 분석 -->
+    <!-- ② 영상 분석: 탭 3개 (영상 · 좌심실 기능 · AI 분할). 재생과 분석을 한 화면에 -->
     <div class="step-pane" data-step="2" hidden>
-      <div class="u-tabs" id="cwCenterTabs">
-        <button class="on" data-p="img">영상</button><button data-p="lv">좌심실 기능</button><button data-p="ai">AI 분할</button><button data-p="val">성능 검증</button>
-      </div>
-      <div id="cwCenter">
-        <div data-pane="img">
-          <div class="tool-row">
-            <span class="mode" id="cwMode"><button class="on" data-m="play">재생</button> · <button data-m="ana">분석</button></span>
-            <span class="sp"></span>
-            <span class="tl">밝기·대비 ▾</span><span class="tl">윤곽선 표시</span><span class="tl">PNG 저장</span><span class="tl">DICOM 정보</span>
-          </div>
-          <div class="stage2">
-            <div class="views">
-              <div class="imgs">
-                <figure class="fr"><img id="cwImg" alt="cine 프레임"><figcaption id="capA" hidden>원본</figcaption></figure>
-                <figure class="fr" id="frB" hidden><img id="cwImg2" alt="영상처리 결과"><div class="roi" id="roiBox" hidden></div><figcaption id="capB"></figcaption></figure>
+      <div class="ana">
+        <div class="card-head center" style="padding:4px 0 18px"><div class="seg" id="anaSeg"><span class="ind"></span>
+          <button class="on" data-tab="img" data-dot="none">영상</button><button data-tab="lv" data-dot="none">좌심실 기능</button><button data-tab="ai" data-dot="none">AI 분할</button>
+        </div></div>
+        <div id="cwCenter">
+          <!-- 영상: 왼쪽 영상(처리하면 원본/결과 나란히), 오른쪽 옵션을 늘 펼쳐 둔다 -->
+          <div data-pane="img">
+            <div class="stage2">
+              <div class="views">
+                <div class="imgs">
+                  <figure class="fr"><div class="ib"><img id="cwImg" alt="cine 프레임"><svg class="ov" id="ovA" viewBox="0 0 100 100"></svg><div class="roi" id="roiA" hidden></div></div><figcaption id="capA" hidden>원본</figcaption></figure>
+                  <figure class="fr" id="frB" hidden><div class="ib"><img id="cwImg2" alt="영상처리 결과"><svg class="ov" id="ovB" viewBox="0 0 100 100"></svg><div class="roi" id="roiB" hidden></div></div><figcaption id="capB"></figcaption></figure>
+                </div>
+                <div class="pctl" id="cwPctl">
+                  <button class="play" id="cwPlay">▶</button>
+                  <div class="track"><div class="fill" id="cwFill"></div><span class="mk" style="left:0%">ED</span><span class="mk" style="left:36.8%">ES</span></div>
+                  <span class="ph" id="cwPh">위상 1 / 20 · ED</span>
+                </div>
+                <div class="under">
+                  <span class="sub">Space 재생 · ←/→ 위상 · ↑/↓ 단면</span><span class="sp"></span>
+                  <button class="text-btn" id="pngBtn">PNG 저장</button><button class="text-btn" id="dcmBtn">DICOM 정보 ▾</button>
+                </div>
+                <div class="dcm" id="dcmBox">
+                  <div><span>장비</span>MR · GE Signa 1.5T</div><div><span>시리즈</span>CINE SAX</div>
+                  <div><span>행 × 열</span>256 × 256</div><div><span>픽셀 간격</span>1.37 × 1.37 mm</div>
+                  <div><span>단면 두께</span>8 mm</div><div><span>단면 간격</span>10 mm</div>
+                  <div><span>TR / TE</span>3.4 / 1.5 ms</div><div><span>Flip angle</span>60°</div>
+                  <div><span>Trigger time</span>0 ms</div><div><span>위상 수</span>20</div>
+                  <div class="note">환자를 알아볼 수 있는 태그는 보여 주지 않습니다.</div>
+                </div>
               </div>
-              <div class="pctl" id="cwPctl">
-                <button class="play" id="cwPlay">▶</button>
-                <div class="track"><div class="fill" id="cwFill"></div><span class="mk" style="left:0%">ED</span><span class="mk" style="left:36.8%">ES</span></div>
-                <span class="ph" id="cwPh">위상 1 / 20 · ED</span>
+              <div class="loc" id="cwLoc"></div>
+            </div>
+          </div>
+
+          <!-- 좌심실 기능 -->
+          <div data-pane="lv" hidden>
+            <div class="lv-top">
+              <div class="ef-big"><b id="lvEf"></b><span>박출률 (EF)</span>
+                <div class="range"><i class="norm" style="left:68.75%;width:18.75%"></i><i class="mk" id="lvMk"></i></div>
+                <div class="range-l"><span>0</span><span>정상 55~70%</span><span>80</span></div></div>
+              <div class="lv-n"><b id="lvEdv"></b>EDV mL</div><div class="lv-n"><b id="lvEsv"></b>ESV mL</div><div class="lv-n"><b id="lvSv"></b>SV mL</div>
+            </div>
+            <div class="lv-grid">
+              <div>
+                <div class="work-title">단면별 좌심실 면적 (mm²) · <span style="color:var(--link)">■</span> ED <span style="color:var(--deep)">■</span> ES</div>
+                <div class="bars2" id="lvBars"></div>
+                <div class="note">면적은 전문가 윤곽 기준입니다. 단면을 누르면 '영상' 탭의 그 단면으로 갑니다.</div>
+              </div>
+              <div>
+                <div class="work-title">ED · ES 위상</div>
+                <div class="edes"><figure><img id="lvEd"><figcaption>ED · 위상 1</figcaption></figure><figure><img id="lvEs"><figcaption>ES · 위상 8</figcaption></figure></div>
+                <div class="note">부피 = Σ(단면 면적 × 단면 간격 10 mm)<br>EF = (EDV − ESV) ÷ EDV</div>
               </div>
             </div>
-            <div class="loc" id="cwLoc"></div>
+          </div>
+
+          <!-- AI 분할: 지금 프레임 비교 + 케이스 전체 검증 -->
+          <div data-pane="ai" hidden>
+            <div class="stage2">
+              <div class="views">
+                <div class="imgs"><figure class="fr"><div class="ib"><img id="aiImg" alt="AI 분할"><svg class="ov" id="ovAi" viewBox="0 0 100 100"></svg></div>
+                  <figcaption><span style="color:var(--link)">━</span> 전문가 윤곽 &nbsp; <span style="color:var(--pale)">┅</span> <span id="aiName">AI 모델</span></figcaption></figure></div>
+              </div>
+              <div class="loc" id="aiLoc"></div>
+            </div>
+            <div class="work-title" style="margin-top:30px">케이스 전체 검증 · 단면 × 위상 Dice</div>
+            <div class="heat" id="aiHeat"></div>
+            <div class="under" style="max-width:none"><span class="sub" id="aiSum"></span><span class="sp"></span><button class="text-btn">케이스 전체 다시 계산</button></div>
           </div>
         </div>
-        <div data-pane="lv" hidden>
-          <div class="ef-row"><div><b>25.2%</b>박출률 (EF)</div><div><b>201.8</b>EDV mL</div><div><b>151.0</b>ESV mL</div><div><b>50.8</b>SV mL</div></div>
-          <div class="ph-box">단면별 ED · ES 면적 막대그래프</div>
-        </div>
-        <div data-pane="ai" hidden><div class="ph-box">AI 분할 결과 · 전문가 윤곽 비교 (Dice)</div></div>
-        <div data-pane="val" hidden><div class="ph-box">케이스 전체 AI 성능 검증</div></div>
       </div>
     </div>
 
@@ -1151,15 +1265,14 @@
     head.hidden = step === 1 || !c;
     if (head.hidden) return;
     const list = caseList(), idx = list.findIndex(x => x[0] === cwCase);
-    const g = cwGroups().find(g => g[3] === list);
+    const g = cwGroups().find(g => g[3].some(x => x[0] === cwCase));
     document.getElementById("cwId").textContent = c[0];
     document.getElementById("cwSt").innerHTML = STATUS(c[2]);
     const todo = todoText(c);
     document.getElementById("cwTodo").textContent = todo;
     document.getElementById("cwTodo").style.display = todo ? "" : "none";
     document.getElementById("cwMeta").textContent = `${group(c[0])} · cine MRI · 단면 ${c[1]} × 위상 20 · 담당 ${who(c[3])}`;
-    document.getElementById("cwGrp").textContent = g ? g[1] : "";
-    document.getElementById("cwPos").textContent = `${idx + 1} / ${list.length}`;
+    document.getElementById("cwPos").textContent = `${g ? g[1] + " " : ""}${idx + 1} / ${list.length}`;
     const prev = document.getElementById("cwPrev"), next = document.getElementById("cwNext");
     prev.disabled = idx <= 0; next.disabled = idx < 0 || idx >= list.length - 1;
     prev.onclick = () => { cwCase = list[idx - 1][0]; resetView(); cwGo(step); };
@@ -1208,88 +1321,178 @@
   // ---------- ② 영상 분석 ----------
   // 영상처리: [설정 이름, 최소, 최대, 간격, 기본값]
   const ALGOS = { "원본": null, "CLAHE": ["Clip Limit", 1, 10, 0.5, 2.0], "Gaussian Blur": ["Sigma", 0, 5, 0.5, 1.0], "Canny": ["Low Threshold", 0, 250, 5, 50] };
-  let view;
-  function resetView() { view = { mode: "play", sl: 0, ph: 1, algo: "원본", val: null, cmp: true, roi: false, flash: "" }; }
+  const METHODS = [["AI 모델 (ONNX)", 0], ["알고리즘 (Otsu + 형태학)", 1], ["알고리즘 (영역 확장)", 2]];
+  let view, anaTab = "img";
+  function resetView() { view = { sl: 0, ph: 1, algo: "원본", val: null, cmp: true, roi: false, exp: true, ai: false, lvl: 128, wid: 255, method: 0, flash: "" }; }
   resetView();
+  const processed = () => view.algo !== "원본";
   const algoVal = () => view.val ?? (ALGOS[view.algo] ? ALGOS[view.algo][4] : null);
   function procText() {
     const v = algoVal();
-    if (view.algo === "원본") return "원본";
+    if (!processed()) return "원본";
     return { "CLAHE": `CLAHE (clip ${v.toFixed(1)})`, "Gaussian Blur": `Gaussian Blur (σ ${v.toFixed(1)})`, "Canny": `Canny (${v} / ${v * 3})` }[view.algo];
   }
   const filterOf = (algo, v) => algo === "CLAHE" ? `contrast(${1 + v * 0.15})` : algo === "Gaussian Blur" ? `blur(${v * 0.9}px)` : algo === "Canny" ? `grayscale(1) contrast(${2 + v / 50}) brightness(.7)` : "";
+  // 밝기·대비 (window level / width) 흉내
+  const toneOf = () => `brightness(${(1 + (128 - view.lvl) / 128).toFixed(2)}) contrast(${(255 / view.wid).toFixed(2)})`;
   const frameOf = ph => ph >= 5 && ph <= 11 ? FR[1] : FR[0];
   const phLabel = ph => `위상 ${ph} / 20${ph === 1 ? " · ED" : ph === 8 ? " · ES" : ""}`;
+  // 윤곽선: 전문가 윤곽은 ED(1)·ES(8) 위상에만 있다
+  const lvR = ph => 10.5 - 3.5 * Math.sin(Math.PI * Math.min(Math.max(ph - 1, 0), 14) / 14);
+  function contours(svg, showExp, showAi, method = 0) {
+    const r = lvR(view.ph), hasExp = view.ph === 1 || view.ph === 8;
+    const off = [[0.6, -0.4, 0.95], [1.4, 0.9, 1.12], [-1.2, 1.5, 0.86]][method];
+    svg.innerHTML = (showExp && hasExp ? `<ellipse class="exp" cx="50" cy="53.6" rx="${r}" ry="${r * 1.04}"/>` : "")
+      + (showAi ? `<ellipse class="ai" cx="${50 + off[0]}" cy="${53.6 + off[1]}" rx="${r * off[2]}" ry="${r * off[2] * 0.98}"/>` : "");
+  }
   function setFrame(ph) {
     view.ph = ph;
-    document.getElementById("cwImg").src = frameOf(ph);
-    document.getElementById("cwImg2").src = frameOf(ph);
+    ["cwImg", "cwImg2", "aiImg"].forEach(id => document.getElementById(id).src = frameOf(ph));
     document.getElementById("cwFill").style.width = ((ph - 1) / 19 * 100) + "%";
     document.getElementById("cwPh").textContent = phLabel(ph);
+    contours(document.getElementById("ovA"), view.exp, view.ai);
+    contours(document.getElementById("ovB"), view.exp, view.ai);
+    const lp = document.getElementById("locPhB"); if (lp) lp.textContent = phLabel(ph);
+    const ls = document.getElementById("locPh"); if (ls && +ls.value !== ph) ls.value = ph;
+  }
+  function anaGo(key) {
+    anaTab = key;
+    const seg = document.getElementById("anaSeg");
+    seg.querySelectorAll("button").forEach(b => b.classList.toggle("on", b.dataset.tab === key));
+    seg.place && seg.place();
+    document.querySelectorAll("#cwCenter [data-pane]").forEach(p => { p.hidden = p.dataset.pane !== key; if (!p.hidden) { p.classList.remove("pane-in"); void p.offsetWidth; p.classList.add("pane-in"); } });
+    if (key !== "img") stopPlay();
+    renderStage();
   }
   function renderStage() {
     const c = byId(cwCase);
     if (!view.sl) view.sl = Math.ceil(c[1] / 2);
-    const ana = view.mode === "ana", pair = ana && view.cmp && view.algo !== "원본";
+    const seg = document.getElementById("anaSeg");
+    if (!seg.place) seg.place = initSeg(seg, key => anaGo(key));
+    requestAnimationFrame(() => seg.place(false));
+    if (anaTab === "img") renderImg(); else if (anaTab === "lv") renderLv(c); else renderAi(c);
+  }
+  // 영상 탭: 처리하지 않으면 한 장, 처리하면 원본 / 결과 나란히. 옵션은 늘 펼쳐 둔다
+  function renderImg() {
+    const pair = processed() && view.cmp;
     setFrame(view.ph);
-    // 재생: 원본 한 장 · 분석: 원본 / 결과 나란히 (비교를 끄면 결과 한 장)
-    document.getElementById("cwImg").style.filter = ana && !pair ? filterOf(view.algo, algoVal()) : "";
-    document.getElementById("cwImg2").style.filter = filterOf(view.algo, algoVal());
+    const fx = filterOf(view.algo, algoVal());
+    document.getElementById("cwImg").style.filter = (processed() && !pair ? fx + " " : "") + toneOf();
+    document.getElementById("cwImg2").style.filter = fx + " " + toneOf();
     document.getElementById("frB").hidden = !pair;
-    document.getElementById("capA").hidden = !ana;
+    document.getElementById("capA").hidden = !processed();
     document.getElementById("capA").textContent = pair ? "원본" : procText();
     document.getElementById("capB").textContent = procText();
-    document.getElementById("roiBox").hidden = !(ana && view.roi);
-    if (ana && view.roi && !pair) document.getElementById("frB").hidden = true;
-    document.getElementById("cwPctl").hidden = ana;
-    if (ana) stopPlay();
+    document.getElementById("roiA").hidden = !(view.roi && !pair);
+    document.getElementById("roiB").hidden = !(view.roi && pair);
     renderLoc();
   }
   function renderLoc() {
     const c = byId(cwCase), total = c[1];
-    document.querySelectorAll("#cwMode button").forEach(b => b.classList.toggle("on", b.dataset.m === view.mode));
-    const flash = view.flash ? `<div class="flash">${view.flash}</div>` : "";
-    const slice = `<div class="row"><span>단면</span><span><button data-d="-1">‹</button><b>${view.sl} / ${total}</b><button data-d="1">›</button></span></div>`;
-    let html;
-    if (view.mode === "play") {
-      html = flash + slice + `<div class="row"><span>전문가 윤곽</span><b style="color:var(--link)">위상 1 · 8</b></div>
-        <div class="note">↑/↓ 단면 · Space 재생/정지 · ←/→ 한 위상<br>'분석'을 누르면 이 자리에 영상처리·ROI 옵션이 나옵니다.</div>`;
-    } else {
-      const spec = ALGOS[view.algo], val = algoVal();
-      const bars = Array.from({ length: 18 }, (_, i) => 8 + Math.round(38 * Math.exp(-((i - 7) ** 2) / 14) + ((i * 7) % 5)));
-      html = flash + slice + `<div class="opt"><label>분석할 위상<b>${phLabel(view.ph)}</b></label><input type="range" min="1" max="20" value="${view.ph}" id="locPh"></div>
-        <div class="opt"><label>영상처리</label><div class="algos">${Object.keys(ALGOS).map(a => `<button class="${a === view.algo ? "on" : ""}" data-a="${a}">${a}</button>`).join("")}</div></div>
-        ${spec ? `<div class="opt"><label>${spec[0]}<b>${val}</b></label><input type="range" min="${spec[1]}" max="${spec[2]}" step="${spec[3]}" value="${val}" id="locVal"></div>` : ""}
-        <label class="chk"><input type="checkbox" id="chkCmp" ${view.cmp ? "checked" : ""}> 원본 / 결과 나란히 비교</label>
-        <label class="chk"><input type="checkbox" id="chkRoi" ${view.roi ? "checked" : ""}> ROI 고르기</label>
-        ${view.roi ? `<div class="roi-stats">평균 <b>118.6</b> · 표준편차 <b>21.3</b> · 픽셀 <b>1,024</b></div><div class="hist-bars">${bars.map(h => `<i style="height:${h}px"></i>`).join("")}</div>` : ""}`;
-    }
-    html += `<div class="note">검토하기로 넘어가면 지금 단면 · 위상 · 영상처리 설정이 메모에 함께 남습니다.</div>`;
+    const spec = ALGOS[view.algo], val = algoVal();
+    const bars = Array.from({ length: 18 }, (_, i) => 8 + Math.round(38 * Math.exp(-((i - 7) ** 2) / 14) + ((i * 7) % 5)));
+    let html = (view.flash ? `<div class="flash">${view.flash}</div>` : "") + `
+      <div class="sec">위치</div>
+      <div class="row"><span>단면</span><span><button data-d="-1">‹</button><b>${view.sl} / ${total}</b><button data-d="1">›</button></span></div>
+      <div class="opt"><label>위상<b id="locPhB">${phLabel(view.ph)}</b></label><input type="range" min="1" max="20" value="${view.ph}" id="locPh"></div>
+      <div class="sec">표시</div>
+      <div class="chks"><label class="chk"><input type="checkbox" id="chkExp" ${view.exp ? "checked" : ""}> 전문가 윤곽</label><label class="chk"><input type="checkbox" id="chkAi" ${view.ai ? "checked" : ""}> AI 윤곽</label></div>
+      <div class="opt"><label>밝기 (level)<b>${view.lvl}</b></label><input type="range" min="0" max="255" value="${view.lvl}" data-t="lvl"></div>
+      <div class="opt"><label>대비 (width)<b>${view.wid}</b></label><input type="range" min="20" max="255" value="${view.wid}" data-t="wid"></div>
+      <button class="text-btn" id="autoWin">자동 맞춤</button>
+      <div class="sec">영상처리</div>
+      <div class="opt" style="border:0"><div class="algos">${Object.keys(ALGOS).map(a => `<button class="${a === view.algo ? "on" : ""}" data-a="${a}">${a}</button>`).join("")}</div></div>
+      ${spec ? `<div class="opt"><label>${spec[0]}<b>${val}</b></label><input type="range" min="${spec[1]}" max="${spec[2]}" step="${spec[3]}" value="${val}" id="locVal"></div>
+        <label class="chk"><input type="checkbox" id="chkCmp" ${view.cmp ? "checked" : ""}> 원본 / 결과 나란히</label>` : ""}
+      <div class="sec">ROI</div>
+      <label class="chk"><input type="checkbox" id="chkRoi" ${view.roi ? "checked" : ""}> 영역 고르기</label>
+      ${view.roi ? `<div class="roi-stats">평균 <b>118.6</b> · 표준편차 <b>21.3</b> · 면적 <b>1,922 mm²</b></div><div class="hist-bars">${bars.map(h => `<i style="height:${h}px"></i>`).join("")}</div>` : ""}`;
     const box = document.getElementById("cwLoc");
     box.innerHTML = html;
     box.querySelectorAll("[data-d]").forEach(b => b.onclick = () => { view.sl = Math.min(total, Math.max(1, view.sl + +b.dataset.d)); view.flash = ""; renderLoc(); });
-    box.querySelectorAll("[data-a]").forEach(b => b.onclick = () => { view.algo = b.dataset.a; view.val = null; view.flash = ""; renderStage(); });
-    const ph = box.querySelector("#locPh");
-    if (ph) ph.oninput = e => { setFrame(+e.target.value); e.target.previousElementSibling.querySelector("b").textContent = phLabel(view.ph); };
+    box.querySelectorAll("[data-a]").forEach(b => b.onclick = () => { view.algo = b.dataset.a; view.val = null; view.flash = ""; renderImg(); });
+    box.querySelector("#locPh").oninput = e => setFrame(+e.target.value);
+    box.querySelectorAll("[data-t]").forEach(r => r.oninput = e => { view[r.dataset.t] = +e.target.value; r.previousElementSibling.querySelector("b").textContent = e.target.value;
+      const fx = filterOf(view.algo, algoVal()), pair = processed() && view.cmp;
+      document.getElementById("cwImg").style.filter = (processed() && !pair ? fx + " " : "") + toneOf();
+      document.getElementById("cwImg2").style.filter = fx + " " + toneOf(); });
+    box.querySelector("#autoWin").onclick = () => { view.lvl = 112; view.wid = 196; renderImg(); toast("영상 밝기 분포에 맞춰 밝기·대비를 조정했습니다"); };
     const v = box.querySelector("#locVal");
     if (v) v.oninput = e => { view.val = +e.target.value; e.target.previousElementSibling.querySelector("b").textContent = view.val;
-      document.getElementById("cwImg2").style.filter = filterOf(view.algo, view.val);
-      if (document.getElementById("frB").hidden) document.getElementById("cwImg").style.filter = filterOf(view.algo, view.val);
-      document.getElementById("capB").textContent = procText(); };
-    const cmp = box.querySelector("#chkCmp"); if (cmp) cmp.onchange = e => { view.cmp = e.target.checked; renderStage(); };
-    const roi = box.querySelector("#chkRoi"); if (roi) roi.onchange = e => { view.roi = e.target.checked; renderStage(); };
+      const fx = filterOf(view.algo, view.val) + " " + toneOf();
+      document.getElementById(view.cmp ? "cwImg2" : "cwImg").style.filter = fx;
+      document.getElementById(view.cmp ? "capB" : "capA").textContent = procText(); };
+    const on = (id, k) => { const el = box.querySelector("#" + id); if (el) el.onchange = e => { view[k] = e.target.checked; renderImg(); }; };
+    on("chkCmp", "cmp"); on("chkRoi", "roi"); on("chkExp", "exp"); on("chkAi", "ai");
   }
-  document.querySelectorAll("#cwMode button").forEach(b => b.onclick = () => { view.mode = b.dataset.m; view.flash = ""; renderStage(); });
-  document.querySelectorAll("#cwCenterTabs button").forEach(b => b.onclick = () => {
-    document.querySelectorAll("#cwCenterTabs button").forEach(x => x.classList.toggle("on", x === b));
-    document.querySelectorAll("#cwCenter [data-pane]").forEach(p => { p.hidden = p.dataset.pane !== b.dataset.p; if (!p.hidden) { p.classList.remove("pane-in"); void p.offsetWidth; p.classList.add("pane-in"); } });
-  });
+  document.getElementById("pngBtn").onclick = () => toast(`${cwCase}_s${view.sl}_p${view.ph}${processed() ? "_" + view.algo.replace(/ /g, "") : ""}.png 저장 완료`);
+  document.getElementById("dcmBtn").onclick = e => { const open = document.getElementById("dcmBox").classList.toggle("open"); e.target.textContent = open ? "DICOM 정보 ▴" : "DICOM 정보 ▾"; };
+
+  // 좌심실 기능 탭
+  const EDV_BASE = { N: 132, HYP: 118, "HF-I": 214, "HF-NI": 236 };
+  function renderLv(c) {
+    const ef = +efOf(c[0]), gk = c[0].replace(/^SC-/, "").replace(/-\d+$/, "");
+    const edv = EDV_BASE[gk] + (+c[0].match(/\d+$/)[0] % 7) * 3.1, esv = edv * (1 - ef / 100);
+    document.getElementById("lvEf").textContent = ef + "%";
+    document.getElementById("lvEdv").textContent = edv.toFixed(1);
+    document.getElementById("lvEsv").textContent = esv.toFixed(1);
+    document.getElementById("lvSv").textContent = (edv - esv).toFixed(1);
+    document.getElementById("lvMk").style.left = Math.min(100, ef / 80 * 100) + "%";
+    const n = c[1], ed = [], es = [];
+    for (let i = 1; i <= n; i++) { const a = Math.sin(Math.PI * (i - 0.3) / (n + 0.4)) * (edv * 9.5) / n + 30; ed.push(a); es.push(a * (1 - ef / 100) * (i === 1 ? 0.8 : 1)); }
+    const max = Math.max(...ed);
+    document.getElementById("lvBars").innerHTML = ed.map((a, i) => `<div class="s ${i + 1 === view.sl ? "cur" : ""}" data-s="${i + 1}" title="단면 ${i + 1} · ED ${Math.round(a * 10)} mm² · ES ${Math.round(es[i] * 10)} mm²">
+        <div class="pr"><i class="ed" style="height:${a / max * 100}%"></i><i class="es" style="height:${es[i] / max * 100}%"></i></div></div>`).join("");
+    document.getElementById("lvBars").insertAdjacentHTML("afterend", "");
+    const lab = document.getElementById("lvBarsL") || Object.assign(document.createElement("div"), { id: "lvBarsL", className: "bars2-l" });
+    lab.innerHTML = ed.map((_, i) => `<span>${i + 1}</span>`).join("");
+    document.getElementById("lvBars").after(lab);
+    document.querySelectorAll("#lvBars .s").forEach(s => s.onclick = () => { view.sl = +s.dataset.s; anaGo("img"); });
+    document.getElementById("lvEd").src = FR[0]; document.getElementById("lvEs").src = FR[1];
+  }
+
+  // AI 분할 탭
+  const diceOf = (s, p, m) => Math.max(0.5, Math.min(0.97, 0.93 - m * 0.07 - (s === 1 ? 0.22 : 0) - (p === 8 ? 0.04 : 0) - ((s * 13 + p) % 5) * 0.01));
+  function renderAi(c) {
+    if (view.ph !== 1 && view.ph !== 8) view.ph = 1;
+    setFrame(view.ph);
+    document.getElementById("aiImg").style.filter = "";
+    contours(document.getElementById("ovAi"), true, true, view.method);
+    document.getElementById("aiName").textContent = METHODS[view.method][0];
+    const d = diceOf(view.sl, view.ph, view.method), expA = Math.round(lvR(view.ph) ** 2 * 11.2), aiA = Math.round(expA * [0.95, 1.12, 0.86][view.method] ** 2);
+    document.getElementById("aiLoc").innerHTML = `
+      <div class="sec">이 프레임 · 단면 ${view.sl} · ${phLabel(view.ph)}</div>
+      <div class="chks"><button class="text-btn" data-ph="1" ${view.ph === 1 ? 'style="color:var(--text)"' : ""}>ED</button><button class="text-btn" data-ph="8" ${view.ph === 8 ? 'style="color:var(--text)"' : ""}>ES</button>
+        <span class="sp"></span><button class="text-btn" data-d="-1">‹ 단면</button><button class="text-btn" data-d="1">단면 ›</button></div>
+      <div class="mrow"><span>Dice</span><b>${d.toFixed(2)}</b></div>
+      <div class="mrow"><span>IoU</span><b>${(d / (2 - d)).toFixed(2)}</b></div>
+      <div class="mrow"><span>면적 (전문가 / 분할)</span><b>${expA.toLocaleString()} / ${aiA.toLocaleString()} mm²</b></div>
+      <div class="sec">분할 방법 비교 · 누르면 영상에 겹쳐 봅니다</div>
+      ${METHODS.map(([nm], m) => `<div class="method ${m === view.method ? "on" : ""}" data-m="${m}"><span>${nm}</span><b>${diceOf(view.sl, view.ph, m).toFixed(2)}</b></div>`).join("")}
+      <div class="note">AI 결과는 참고용입니다. 판정은 검토 담당자가 합니다.</div>`;
+    const box = document.getElementById("aiLoc");
+    box.querySelectorAll("[data-ph]").forEach(b => b.onclick = () => { view.ph = +b.dataset.ph; renderAi(c); });
+    box.querySelectorAll("[data-d]").forEach(b => b.onclick = () => { view.sl = Math.min(c[1], Math.max(1, view.sl + +b.dataset.d)); renderAi(c); });
+    box.querySelectorAll("[data-m]").forEach(b => b.onclick = () => { view.method = +b.dataset.m; renderAi(c); });
+    // 케이스 전체: 단면 × (ED, ES)
+    const heat = document.getElementById("aiHeat"), n = c[1];
+    heat.style.gridTemplateColumns = `40px repeat(${n}, minmax(0, 1fr))`;
+    let all = [];
+    heat.innerHTML = [1, 8].map(p => `<div class="lab">${p === 1 ? "ED" : "ES"}</div>` + Array.from({ length: n }, (_, i) => {
+      const dv = diceOf(i + 1, p, view.method); all.push([dv, i + 1, p]);
+      return `<div class="c ${i + 1 === view.sl && p === view.ph ? "cur" : ""}" data-s="${i + 1}" data-p="${p}" style="background:hsl(358 100% 68% / ${((dv - 0.5) / 0.47 * 0.85 + 0.08).toFixed(2)})" title="단면 ${i + 1} · ${p === 1 ? "ED" : "ES"} · Dice ${dv.toFixed(2)}">${dv.toFixed(2)}</div>`;
+    }).join("")).join("") + `<div></div>` + Array.from({ length: n }, (_, i) => `<div class="lab">${i + 1}</div>`).join("");
+    heat.querySelectorAll(".c").forEach(el => el.onclick = () => { view.sl = +el.dataset.s; view.ph = +el.dataset.p; renderAi(c); });
+    const mean = all.reduce((a, x) => a + x[0], 0) / all.length, worst = all.sort((a, b) => a[0] - b[0])[0];
+    document.getElementById("aiSum").innerHTML = `평균 Dice <b style="color:var(--text)">${mean.toFixed(2)}</b> · 가장 낮은 곳 단면 ${worst[1]} ${worst[2] === 1 ? "ED" : "ES"} (${worst[0].toFixed(2)}) · 칸을 누르면 그 프레임으로`;
+  }
+
   // 메모를 누르면: 2단계로 돌아가 그 메모를 쓸 때의 단면·위상·영상처리로 맞춘다
   function jumpTo(m) {
-    document.querySelector('#cwCenterTabs button[data-p="img"]').click();
-    view = { mode: m.algo === "원본" ? "play" : "ana", sl: m.sl, ph: m.ph, algo: m.algo, val: m.val ?? null, cmp: true, roi: false,
-             flash: `메모 시점으로 이동 · 단면 ${m.sl} · 위상 ${m.ph} · ${m.proc}` };
-    cwGo(2);
+    resetView();
+    Object.assign(view, { sl: m.sl, ph: m.ph, algo: m.algo, val: m.val ?? null, flash: `메모 시점으로 이동 · 단면 ${m.sl} · 위상 ${m.ph} · ${m.proc}` });
+    anaTab = "img";
+    cwGo(2); anaGo("img");
   }
 
   // ---------- ③ 검토 · 보완 · 기록 · 연습 ----------
@@ -1304,12 +1507,12 @@
     if (!view.sl) view.sl = Math.ceil(c[1] / 2);
     const snap = document.getElementById("snapImg");
     snap.src = frameOf(view.ph);
-    snap.style.filter = view.mode === "ana" ? filterOf(view.algo, algoVal()) : "";
-    document.getElementById("snapCap").innerHTML = `단면 ${view.sl} · ${phLabel(view.ph)}<small>${view.mode === "ana" ? procText() : "원본 (재생 화면)"}</small>`;
+    snap.style.filter = processed() ? filterOf(view.algo, algoVal()) : "";
+    document.getElementById("snapCap").innerHTML = `단면 ${view.sl} · ${phLabel(view.ph)}<small>${procText()}</small>`;
     document.getElementById("snapBack").onclick = () => cwGo(2);
 
     const memoHidden = role === "registrar" && st !== "completed";  // 등록 담당자는 검토 완료 케이스의 메모만 (2026-12-10 결정)
-    const attach = `<div class="attach">메모에 함께 남는 시점: <b>단면 ${view.sl} · 위상 ${view.ph} · ${view.mode === "ana" ? procText() : "원본"}</b></div>`;
+    const attach = `<div class="attach">메모에 함께 남는 시점: <b>단면 ${view.sl} · 위상 ${view.ph} · ${procText()}</b></div>`;
     let title = "", html = "";
     if (role === "reviewer") {
       const mine = assignee === ME.reviewer;
@@ -1364,8 +1567,8 @@
     box.querySelectorAll(".memo.link").forEach(el => el.onclick = () => jumpTo(memos[+el.dataset.i]));
     box.querySelectorAll(".chips span").forEach(s => s.onclick = () => { const t = document.getElementById("memoIn"); t.value = (t.value ? t.value + " " : "") + s.textContent + "."; t.focus(); });
     const $ = id => box.querySelector("#" + id);
-    const newMemo = text => ({ by: ME.reviewer, at: now(), text, proc: view.mode === "ana" ? procText() : "원본", sl: view.sl, ph: view.ph,
-                              algo: view.mode === "ana" ? view.algo : "원본", val: view.mode === "ana" ? algoVal() : null });
+    const newMemo = text => ({ by: ME.reviewer, at: now(), text, proc: procText(), sl: view.sl, ph: view.ph,
+                              algo: view.algo, val: processed() ? algoVal() : null });
     const save = () => {
       const text = $("memoIn").value.trim();
       if (!text) return false;
