@@ -509,6 +509,8 @@
   .work { max-width: 640px; }
   .work-title { font-size: 12px; color: var(--muted); letter-spacing: .04em; margin-bottom: 10px; }
   .work .memo-in { min-height: 110px; }
+  /* 3단계 가운데 제목: 크고 굵게, 흰색 */
+  #workTitle { font-size: 20px; font-weight: 700; color: var(--text); letter-spacing: -0.01em; margin-bottom: 14px; }
   .work .acts { justify-content: flex-start; }
   .work .reason-box { overflow: hidden; max-height: 0; opacity: 0; transition: max-height 300ms ease, opacity 200ms ease; }
   .work .reason-box.open { max-height: 200px; opacity: 1; }
@@ -856,7 +858,7 @@
     <div class="step-pane" data-step="3" hidden>
       <div class="rv3">
         <aside class="snap">
-          <div class="work-title">마지막으로 본 영상</div>
+          <div class="work-title">해당 영상</div>
           <img id="snapImg" alt="마지막으로 본 프레임">
           <div class="cap" id="snapCap"></div>
           <button class="text-btn" id="snapBack">← 영상 분석에서 다시 보기</button>
@@ -1681,7 +1683,7 @@
     if (role === "reviewer") {
       const mine = assignee === ME.reviewer;
       if (mine && ["assigned", "in_review"].includes(st)) {
-        title = "검토: 메모를 확인하고 판정하세요";
+        title = "검토하기";
         html = (memos.length ? "" : `<div class="notice">아직 메모가 없습니다. <a style="color:var(--link);cursor:pointer" id="toStage">← 영상 분석</a>에서 보면서 남겨 주세요.</div>`)
           // 메모를 먼저 훑어보고 → 아래에서 판정
           + `<div class="work-title">메모 ${memos.length}개</div>` + memoHtml(memos, true)
