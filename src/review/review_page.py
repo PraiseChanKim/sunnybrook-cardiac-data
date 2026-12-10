@@ -24,7 +24,9 @@ from datetime import datetime, timedelta, timezone
 
 import streamlit as st
 
+from src.backend.access import require_view, visible_cases
 from src.backend.review_store import Change, ReviewStore, ReviewStoreError
+from src.backend.users import PermissionDenied
 
 from .review_memo import (
     MemoError, can_write_memo, describe_processing, edit_memo,
@@ -329,7 +331,10 @@ def _render_review_page(cases, user, role: str) -> None:
 
     with list_col:
         st.subheader("업무 목록")
-        all_cases = store.get_cases(case_ids)
+        # 역할별로 볼 수 있는 케이스만 남긴다 (docs/access-policy.md)
+        # 검토 담당자는 배정된 케이스와 완료된 케이스만 본다.
+        all_cases = visible_cases(store.get_cases(case_ids), user.uid, role)
+        case_ids = [c["case_id"] for c in all_cases]
         if role == REVIEWER:
             work = split_work_list(all_cases, user.uid)
             st.caption(f"처리할 업무 {len(work['todo'])}건 · 완료 {len(work['done'])}건")
@@ -351,6 +356,11 @@ def _render_review_page(cases, user, role: str) -> None:
         )
 
     case = store.get_case(case_id)
+    try:  # 메모·이력을 읽기 직전에 한 번 더 확인한다.
+        require_view(case, user.uid, role)
+    except PermissionDenied as e:
+        st.error(str(e))
+        return
     memos = store.list_memos(case_id)
     history = store.list_history(case_id)
     with detail_col:
