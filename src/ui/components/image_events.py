@@ -102,6 +102,7 @@ def handle(event, ctx: dict, state) -> None:
     elif kind == "lv_slice":
         _set_slice(state, case_id, slices, payload.get("slice"))
         state[FLASH_KEY] = f"단면 {int(_num(payload.get('slice'), 0))}로 맞췄습니다. 영상 탭에서 볼 수 있습니다."
+        case_events.set_open_tab(state, "img")  # 시안처럼 영상 탭까지 이동한다
     elif kind == "phase":
         current = state[f"slice_{case_id}"] if f"slice_{case_id}" in state else slices[0]
         count = int(ctx.get("phase_count") or 1)

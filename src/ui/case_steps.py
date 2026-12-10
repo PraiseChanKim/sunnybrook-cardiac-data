@@ -93,6 +93,8 @@ _CSS3 = """
 .st-key-rv3 > div:nth-child(1) { flex: 0 0 230px !important; width: 230px !important; }
 .st-key-rv3 > div:nth-child(2) { flex: 1 1 0 !important; width: auto !important; }
 .st-key-rv3 > div:nth-child(3) { flex: 0 0 340px !important; width: 340px !important; }
+/* 시안 .work는 가운데 칸 안에서 640px까지만 쓴다 (칸 자체는 1fr이라 오른쪽 칸 자리는 그대로) */
+.st-key-rv3_m { max-width: 640px !important; }
 </style>
 """
 
