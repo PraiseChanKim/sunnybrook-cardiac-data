@@ -2,6 +2,12 @@
 
 서버가 프레임마다 rerun하면 느리므로 프레임 전체를 PNG(base64)로 한 번에 보내고,
 streamlit.components.v1.html 안의 JS가 재생/정지, 속도, 위상 슬라이더, 반복 재생을 처리한다.
+
+색은 팀 퍼스널 컬러(하트 색 #ff5a5f, hsl 358 100% 68%)에서 명도·채도만 바꾼 값과
+흰색·검정·회색만 쓴다. (.streamlit/config.toml의 primaryColor, linkColor와 같은 값)
+
+state_key를 주면 현재 위상을 브라우저 sessionStorage에 저장해 두었다가,
+Streamlit rerun으로 플레이어를 다시 그릴 때 그 위상에서 다시 시작한다.
 """
 
 from __future__ import annotations
@@ -20,8 +26,37 @@ from PIL import Image
 from src.imaging import cine
 
 SPEEDS = (0.5, 1.0, 2.0)
+# 1x는 실제 심박 속도라 화면에서 따라가기에 너무 빠르므로 반 속도로 시작한다.
+DEFAULT_SPEED = 0.5
 DEFAULT_INTERVAL_MS = 40.0  # TriggerTime이 없을 때 1x 속도 (25fps)
 CONTROLS_HEIGHT = 64  # 영상 아래 컨트롤 영역 높이 (px)
+PLAY_BUTTON_SIZE = 36  # 원형 재생 버튼 지름 (px)
+
+# 팀 색 (하트 색 #ff5a5f의 명도·채도만 바꾼 값)
+ACCENT_COLOR = "#d0393e"  # 재생 버튼·슬라이더: 흰 글자와 대비가 되는 진한 하트색
+CONTOUR_DOT_COLOR = "#ff999c"  # 전문가 윤곽이 있는 위상 표시 점: 밝은 하트색
+
+STATE_KEY_PREFIX = "cine"
+
+
+def cine_state_key(case_or_title: str, slice_no: int | str) -> str:
+    """sessionStorage에 위상을 저장할 키를 만든다.
+
+    예: cine_state_key("SC-HF-I-01", 3) → "cine:SC-HF-I-01:3"
+    """
+
+    return f"{STATE_KEY_PREFIX}:{case_or_title}:{slice_no}"
+
+
+def _script_json(value) -> str:
+    """<script> 안에 넣을 JSON. 문자열에 </script> 등이 있어도 태그를 닫지 못하게 한다."""
+
+    return (
+        json.dumps(value, ensure_ascii=False)
+        .replace("<", "\\u003c")
+        .replace(">", "\\u003e")
+        .replace("&", "\\u0026")
+    )
 
 
 def encode_png_base64(image: np.ndarray) -> str:
@@ -65,8 +100,15 @@ def build_player_html(
     loop: bool = True,
     autoplay: bool = False,
     title: str = "",
+    state_key: str | None = None,
 ) -> str:
-    """플레이어 HTML 문자열을 만든다. (Streamlit 없이 테스트 가능)"""
+    """플레이어 HTML 문자열을 만든다. (Streamlit 없이 테스트 가능)
+
+    start_phase: 처음 보여 줄 위상 (범위 밖이면 1..프레임 수로 맞춤)
+    state_key: 주면 위상이 바뀔 때마다 sessionStorage[state_key]에 저장하고,
+        다시 열 때 저장된 위상이 범위 안이면 start_phase 대신 그 위상에서 시작한다.
+        None이면 저장·복원하지 않는다.
+    """
 
     if not frames_b64:
         raise ValueError("재생할 프레임이 없습니다.")
@@ -83,7 +125,7 @@ def build_player_html(
         if flag
     )
     speed_options = "".join(
-        f'<option value="{s}"{" selected" if s == 1.0 else ""}>{s:g}x</option>'
+        f'<option value="{s}"{" selected" if s == DEFAULT_SPEED else ""}>{s:g}x</option>'
         for s in SPEEDS
     )
     title_html = f'<div class="title">{html.escape(title)}</div>' if title else ""
@@ -101,14 +143,16 @@ def build_player_html(
   .screen img {{ max-width: 100%; max-height: 100%; image-rendering: auto; }}
   .controls {{ display: flex; align-items: center; gap: 8px; padding: 8px 10px 4px;
                height: {CONTROLS_HEIGHT - 16}px; }}
-  button {{ width: 32px; height: 28px; border: none; border-radius: 4px; cursor: pointer;
-            background: rgb(207, 66, 80); color: #fff; font-size: 14px; flex: none; }}
+  button {{ width: {PLAY_BUTTON_SIZE}px; height: {PLAY_BUTTON_SIZE}px; border: none;
+            border-radius: 50%; cursor: pointer; padding: 0; flex: none;
+            display: flex; align-items: center; justify-content: center;
+            background: {ACCENT_COLOR}; color: #fff; font-size: 14px; line-height: 1; }}
   button:hover {{ filter: brightness(1.1); }}
   .track {{ position: relative; flex: 1; min-width: 60px; }}
-  input[type=range] {{ width: 100%; margin: 0; accent-color: rgb(207, 66, 80); }}
+  input[type=range] {{ width: 100%; margin: 0; accent-color: {ACCENT_COLOR}; }}
   .dots {{ position: relative; height: 6px; margin: 0 7px; }}
   .dot {{ position: absolute; top: 1px; width: 4px; height: 4px; margin-left: -2px;
-          border-radius: 50%; background: rgb(0, 220, 120); }}
+          border-radius: 50%; background: {CONTOUR_DOT_COLOR}; }}
   .label {{ font-size: 12px; white-space: nowrap; min-width: 64px; text-align: center;
             font-variant-numeric: tabular-nums; }}
   select {{ background: rgb(62, 59, 54); color: inherit; border: 1px solid rgb(80, 76, 70);
@@ -132,6 +176,7 @@ def build_player_html(
   const contour = {json.dumps(has_contour)};
   const baseInterval = {float(interval_ms)};
   const loop = {json.dumps(bool(loop))};
+  const stateKey = {_script_json(state_key)};
   const img = document.getElementById("frame");
   const slider = document.getElementById("slider");
   const label = document.getElementById("label");
@@ -140,11 +185,27 @@ def build_player_html(
   // 디코딩을 미리 해 두어 재생 중 깜빡임을 줄인다.
   const sources = frames.map(b => "data:image/png;base64," + b);
   sources.forEach(src => {{ const i = new Image(); i.src = src; }});
-  let phase = {start};
   let timer = null;
+
+  // sessionStorage를 막아 둔 브라우저(비공개 모드 등)에서도 재생은 되게 오류를 무시한다.
+  function loadPhase(fallback) {{
+    if (!stateKey) return fallback;
+    try {{
+      const saved = parseInt(window.sessionStorage.getItem(stateKey), 10);
+      if (Number.isInteger(saved) && saved >= 1 && saved <= frames.length) return saved;
+    }} catch (e) {{}}
+    return fallback;
+  }}
+  function savePhase(p) {{
+    if (!stateKey) return;
+    try {{ window.sessionStorage.setItem(stateKey, String(p)); }} catch (e) {{}}
+  }}
+
+  let phase = loadPhase({start});
 
   function show(p) {{
     phase = p;
+    savePhase(p);
     img.src = sources[p - 1];
     slider.value = p;
     label.textContent = "위상 " + p + " / " + frames.length + (contour[p - 1] ? " ●" : "");
@@ -183,6 +244,7 @@ def render_cine_frames(
     loop: bool = True,
     autoplay: bool = False,
     title: str = "",
+    state_key: str | None = None,
 ) -> None:
     """이미 PNG base64로 만든 프레임 목록을 플레이어로 그린다."""
 
@@ -195,6 +257,7 @@ def render_cine_frames(
         loop=loop,
         autoplay=autoplay,
         title=title,
+        state_key=state_key,
     )
     height = size + CONTROLS_HEIGHT + (22 if title else 0) + 8
     components.html(player, width=size + 4, height=height)
@@ -211,10 +274,13 @@ def render_cine_player(
     loop: bool = True,
     autoplay: bool = False,
     title: str = "",
+    state_key: str | None = None,
 ) -> list[bool]:
     """한 단면(group_case_cine 결과의 값 하나)을 cine 플레이어로 재생한다.
 
-    1x 속도는 TriggerTime 간격(실제 심장 박동 속도)을 따른다.
+    1x 속도는 TriggerTime 간격(실제 심장 박동 속도)을 따르고, 처음에는 0.5x로 재생한다.
+    state_key: cine_state_key(케이스 ID 또는 제목, 단면 번호)로 만든 키를 주면
+        rerun 뒤에도 마지막으로 보던 위상을 이어서 보여 준다. None이면 start_phase부터.
     Returns: 위상별 전문가 윤곽 유무 (화면에서 안내 문구 등에 쓸 수 있다)
     """
 
@@ -237,5 +303,6 @@ def render_cine_player(
         loop=loop,
         autoplay=autoplay,
         title=title,
+        state_key=state_key,
     )
     return has_contour
