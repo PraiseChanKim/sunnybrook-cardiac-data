@@ -48,7 +48,7 @@ def test_help_view_renders_and_searches():
     at = AppTest.from_function(_help_app, args=("guest",)).run()
     assert not at.exception
     text = " ".join(m.value for m in at.markdown)
-    assert "검토가 끝난 케이스만" in text
+    assert "검토가 끝나고 공개된 케이스만" in text
     assert "Space" in text
 
     at.text_input(key="help_glossary_search").input("Dice").run()

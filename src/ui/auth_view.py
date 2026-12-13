@@ -26,11 +26,12 @@ ROLE_LABELS = {
 }
 
 PAGES_BY_ROLE = {
-    users.REGISTRAR: ("대시보드", "MRI 뷰어", "케이스 관리"),
-    users.REVIEWER: ("대시보드", "MRI 뷰어", "검토 관리"),
-    users.ADMIN: ("대시보드", "MRI 뷰어", "케이스 관리", "검토 관리", "사용자 관리"),
+    # 첫 칸은 역할별 첫 화면, "케이스"는 모두가 같이 쓰는 케이스 작업 공간 (시안 ia-redesign.html)
+    users.REGISTRAR: ("접수", "케이스"),
+    users.REVIEWER: ("내 업무", "케이스"),
+    users.ADMIN: ("배정", "케이스", "접수", "사용자"),
     # 로그인 없이 둘러보기: 검토가 끝난 케이스만 읽는다 (docs/access-policy.md)
-    access.GUEST: ("대시보드", "MRI 뷰어"),
+    access.GUEST: ("둘러보기", "케이스"),
 }
 
 GUEST_KEY = "guest_mode"
@@ -70,12 +71,26 @@ _HEART_SVG = (
 # - 오류는 버튼 아래에 붉은 테두리 띠로만 보인다 (배경색 없음).
 _LOGIN_CSS = """
 <style>
+@import url("https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/variable/pretendardvariable-dynamic-subset.min.css");
+/* 서체 Pretendard, 입력 칸은 밑줄만, 칸 이름은 작은 회색 글씨 (역할별 화면과 같은 규칙, 시안 ia-redesign.html) */
+html, body, [data-testid="stAppViewContainer"], p, li, label, input, textarea, button, h1, h2, h3,
+[data-testid="stMarkdownContainer"], [data-testid="stCaptionContainer"], [data-testid="stWidgetLabel"] {
+  font-family: "Pretendard Variable", Pretendard, -apple-system, "Apple SD Gothic Neo", sans-serif !important; }
+[data-testid="stIconMaterial"], .material-symbols-rounded { font-family: "Material Symbols Rounded" !important; }
+[data-testid="stHeader"] { display: none; }
+[data-testid="stTextInputRootElement"] { background: transparent !important; border: 0 !important;
+  border-bottom: 1px solid rgba(74, 71, 66, 0.75) !important; border-radius: 0 !important; box-shadow: none !important; }
+[data-testid="stTextInputRootElement"]:focus-within { border-bottom-color: #ff5a5f !important; }
+[data-testid="stTextInput"] input { background: transparent !important; }
+[data-testid="stMain"] label[data-testid="stWidgetLabel"] p { font-size: 12px !important; font-weight: 400 !important;
+  color: rgba(237, 235, 232, 0.42); }
 [data-testid="stMainBlockContainer"] { max-width: 412px; padding: 18vh 16px 48px; }
 .login-brand { display: flex; align-items: center; justify-content: center; gap: 10px;
   animation: login-rise 420ms cubic-bezier(0.2, 0.8, 0.2, 1) both; }
-.login-brand h1 { margin: 0; padding: 0; font-size: 26px; font-weight: 700; }
+.login-brand h1 { margin: 0; padding: 0; font-size: 22px; font-weight: 700; white-space: nowrap; }
 .login-tagline { text-align: center; opacity: 0.6; font-size: 15px; margin: 4px 0 28px;
   animation: login-rise 420ms 60ms cubic-bezier(0.2, 0.8, 0.2, 1) both; }
+[data-testid="stCaptionContainer"] { text-align: center; text-wrap: balance; word-break: keep-all; }
 .login-or { text-align: center; opacity: 0.45; font-size: 13px; margin: 14px 0 6px; }
 .login-heading { text-align: center; font-size: 18px; font-weight: 600; margin: 20px 0 4px; }
 [data-testid="InputInstructions"] { display: none; }  /* "Press Enter to submit form" 안내 숨김 */

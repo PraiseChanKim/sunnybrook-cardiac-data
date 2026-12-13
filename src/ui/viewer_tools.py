@@ -21,7 +21,7 @@ from src.imaging import dicom_info, lv_function, viewing
 from src.review.review_status import REVISION
 from src.ui import help_content
 from src.ui.cine_view import load_case_series, load_slice_pngs
-from src.ui.layout import badge_html
+from src.ui import ui_kit
 
 LEVEL_KEY = "view_level"
 WIDTH_KEY = "view_width"
@@ -53,7 +53,7 @@ def render_case_header(where, case_id: str, state: dict | None, *, slice_count: 
         _HEADER_CSS
         + '<div class="case-head">'
         + f'<span class="case-id">{html.escape(case_id)}</span>'
-        + badge_html(rows["상태"], case_info.STATUS_TONES.get(status, "muted"))
+        + ui_kit.status_html(status)
         + "".join(f'<span class="meta">{html.escape(m)}</span>' for m in meta if m)
         + "</div>",
         unsafe_allow_html=True,
@@ -123,42 +123,6 @@ def phase_markers(lv: dict) -> dict[int, str]:
     return {lv["ed_phase"]: "ED", lv["es_phase"]: "ES"}
 
 
-def render_lv_function(lv: dict, selected_slice: int) -> None:
-    if "error" in lv:
-        st.info(lv["error"])
-        return
-    m1, m2, m3, m4 = st.columns(4)
-    m1.metric("박출률 (EF)", f"{lv['ef_pct']:.1f}%")
-    m2.metric("확장기말 용적 (EDV)", f"{lv['edv_ml']:.1f} mL")
-    m3.metric("수축기말 용적 (ESV)", f"{lv['esv_ml']:.1f} mL")
-    m4.metric("1회 박출량 (SV)", f"{lv['sv_ml']:.1f} mL")
-    st.caption(
-        f"ED 위상 {lv['ed_phase']} · ES 위상 {lv['es_phase']} · 단면 간격 {lv['spacing_mm']:g} mm · "
-        f"계산에 쓴 단면 {len(lv['slices_used'])}개. "
-        "교육용 참고: EF는 보통 50% 이상을 정상 범위로 봅니다."
-    )
-
-    rows = lv["per_slice"]
-    st.markdown("**단면별 좌심실 내강 면적 (mm²)**")
-    st.bar_chart(
-        {
-            "단면": [f"{r['slice']:02d}" for r in rows],
-            "ED": [r["ed_area_mm2"] or 0 for r in rows],
-            "ES": [r["es_area_mm2"] or 0 for r in rows],
-        },
-        x="단면", y=["ED", "ES"], color=["#ff999c", "#d0393e"], stack=False, height=260,
-    )
-    current = next((r for r in rows if r["slice"] == selected_slice), None)
-    if current and current["ed_area_mm2"] and current["es_area_mm2"] is not None:
-        fac = (current["ed_area_mm2"] - current["es_area_mm2"]) / current["ed_area_mm2"] * 100
-        st.caption(f"지금 보는 단면 {selected_slice}: 면적 변화율(FAC) {fac:.1f}% "
-                   f"(ED {current['ed_area_mm2']:.0f} → ES {current['es_area_mm2']:.0f} mm²)")
-    elif current is None:
-        st.caption(f"지금 보는 단면 {selected_slice}에는 ED·ES 윤곽이 없습니다.")
-    st.caption(lv["note"])
-
-
-# ── DICOM 정보 ────────────────────────────────────────
 def render_dicom_details(path) -> None:
     with st.expander("DICOM 정보"):
         try:
@@ -192,24 +156,57 @@ def _on_topup(actor_uid: str, case: dict, train_dir: str, key: str) -> None:
     st.session_state[UPLOAD_MSG_KEY] = ("success", f"영상 {len(saved)}장을 추가했습니다.")
 
 
-def render_case_activity(case_id: str, state: dict | None, *, store, user, role: str,
-                         names: dict[str, str], train_dir) -> None:
-    """보완 요청 사유(있으면), 보완 영상 추가(등록·관리 담당자), 처리 이력."""
-    state = state or {"case_id": case_id, "status": "received", "assignee": None}
+def _history(store, case_id: str) -> list[dict] | None:
     try:
-        history = store.list_history(case_id)
+        return store.list_history(case_id)
     except ReviewStoreError as error:
         st.caption(str(error))
-        return
+        return None
 
-    request = case_timeline.latest_revision_request(history)
-    if request and state.get("status") == REVISION and role != access.GUEST:
-        who = names.get(request["by"], "검토 담당자")
-        st.warning(
-            f"**보완 요청** · {who} · {case_timeline.format_kst(request['at'])}\n\n"
-            f"{request['reason']}",
-            icon=":material/assignment_return:",
+
+def _on_public(case_id: str, store, uid: str, role: str, key: str) -> None:
+    try:
+        store.set_public(case_id, uid, role, bool(st.session_state.get(key)))
+        st.toast("Guest에게 공개했습니다." if st.session_state.get(key) else "Guest 공개를 해제했습니다.")
+    except (PermissionDenied, ReviewStoreError, ValueError) as error:
+        st.session_state[key] = not st.session_state.get(key)
+        st.toast(str(error))
+
+
+def render_public_toggle(case_id: str, state: dict | None, *, store, user, role: str) -> None:
+    """Guest 공개 여부. 담당 검토자만 바꾸고(검토 중·완료), 다른 담당자는 상태만 본다. Guest에게는 안 보인다."""
+    if role == access.GUEST:
+        return
+    state = state or {}
+    public = state.get("public") is True
+    if access.can_set_public(state, user.uid, role):
+        key = f"public_{case_id}"
+        st.toggle(
+            "Guest 공개", value=public, key=key,
+            on_change=_on_public, args=(case_id, store, user.uid, role, key),
+            help="검토가 끝난 케이스 중 공개한 것만 Guest(로그인 없이 둘러보기)가 봅니다. 기본은 비공개입니다.",
         )
+    else:
+        mine = role == users.REVIEWER and state.get("assignee") == user.uid
+        note = "검토를 시작하면 정할 수 있습니다" if mine else "담당 검토자가 정합니다"
+        st.caption(f"Guest 공개: {'공개' if public else '비공개'} ({note})")
+
+
+def render_case_requests(case_id: str, state: dict | None, *, store, user, role: str,
+                         names: dict[str, str], train_dir, show_request: bool = True) -> None:
+    """검토 탭 아래: 재검토 요청 사유(있으면)와 보완 영상 추가(등록·관리 담당자)."""
+    state = state or {"case_id": case_id, "status": "received", "assignee": None}
+    # [han 수정 2026-12-10] show_request=False이면 요청 사유는 3단계 화면(컴포넌트)이 이미 보여 준다
+    if show_request and state.get("status") == REVISION and role != access.GUEST:
+        history = _history(store, case_id)
+        request = case_timeline.latest_revision_request(history or [])
+        if request:
+            who = names.get(request["by"], "검토 담당자")
+            st.warning(
+                f"**재검토 요청**&nbsp; {who}, {case_timeline.format_kst(request['at'])}\n\n"
+                f"{request['reason']}",
+                icon=":material/assignment_return:",
+            )
 
     if role in (users.REGISTRAR, users.ADMIN) and state.get("status") in storage.ADDABLE_STATUSES:
         with st.expander("보완 영상 추가", expanded=state.get("status") == REVISION):
@@ -223,14 +220,60 @@ def render_case_activity(case_id: str, state: dict | None, *, store, user, role:
             if state.get("status") == REVISION:
                 st.caption("영상을 보충한 뒤 위의 '보완 후 재제출'을 누르세요.")
 
+
+def render_case_history(case_id: str, *, store, role: str, names: dict[str, str]) -> None:
+    """이력 탭: 상태 변경 기록 (Guest는 이름을 가리고 사유를 뺀다)."""
+    history = _history(store, case_id)
+    if history is None:
+        return
     rows = case_timeline.timeline(history, names, mask=role == access.GUEST)
-    with st.expander(f"처리 이력 {len(rows)}건"):
-        if not rows:
-            st.caption("아직 상태 변경 기록이 없습니다.")
-        for row in rows:
-            line = f"`{row['at']}` **{row['action_label']}** · {row['from_label']} → {row['to_label']} · {row['who']}"
-            if row.get("assignee") and row["action_label"] in ("담당자 배정", "담당자 변경"):
-                line += f" → {row['assignee']}"
-            st.markdown(line)
-            if row.get("reason"):
-                st.caption(f"사유: {row['reason']}")
+    if not rows:
+        st.caption("아직 상태 변경 기록이 없습니다.")
+    for row in rows:
+        line = f"`{row['at']}` **{row['action_label']}**&nbsp; {row['from_label']} → {row['to_label']}, {row['who']}"
+        if row.get("assignee") and row["action_label"] in ("담당자 배정", "담당자 변경"):
+            line += f" → {row['assignee']}"
+        st.markdown(line)
+        if row.get("reason"):
+            st.caption(f"사유: {row['reason']}")
+
+
+def render_case_report(case_id: str, *, store, user, role: str, show_memos: bool = True) -> None:
+    """리포트 탭: 요약 리포트와 전체 메모. 내가 쓴 메모는 여기서 고칠 수 있다 (검토 관리 메뉴를 대신함)."""
+    from src.review import review_page
+    from src.review.review_memo import can_write_memo, describe_processing
+    from src.review.review_report import build_report, report_to_markdown
+
+    try:
+        case = store.get_case(case_id)
+        memos = store.list_memos(case_id)
+        history = store.list_history(case_id)
+    except ReviewStoreError as error:
+        st.error(str(error))
+        return
+    name = review_page._name
+    rep = build_report(case, memos, history, generated_by=name(user.uid))
+    m1, m2 = st.columns(2)
+    m1.metric("메모", f"{rep['memo_count']}개")
+    m2.metric("검토 소요", rep["review_time"] or "-")
+    if rep["algorithms"]:
+        st.caption("사용한 처리: " + ", ".join(f"{k} {n}회" for k, n in rep["algorithms"].items()))
+    md = report_to_markdown(rep)
+    st.download_button("리포트 내려받기 (.md)", md, file_name=f"report_{case_id}.md", mime="text/markdown",
+                       key=f"report_dl_{case_id}", icon=":material/download:", width="stretch")
+    st.caption(rep["disclaimer"])
+    if not show_memos:  # 3단계에서는 메모를 가운데에서 따로 보여 준다
+        return
+    for m in reversed(memos):
+        with st.container(border=True):
+            st.write(m["text"])
+            st.caption(f"commented by {name(m['by'])} at {review_page._hhmm(m['at'])}, {describe_processing(m)}"
+                       + (f", 수정 {len(m['edits'])}회" if m["edits"] else ""))
+            if m["by"] == user.uid and can_write_memo(case, user.uid, role):
+                with st.expander("수정하기"):
+                    st.text_area("새 내용", value=m["text"], key=f"review_edit_{m['memo_id']}")
+                    st.button("수정 저장", key=f"review_save_{m['memo_id']}", on_click=review_page._on_edit,
+                              args=(case_id, m["memo_id"], user.uid, role))
+            for e in m["edits"]:
+                tag = " (완료 후 수정)" if e.get("after_completion") else ""
+                st.caption(f"↳ {review_page._hhmm(e['at'])}{tag} 이전 내용: {e['old_text']}")

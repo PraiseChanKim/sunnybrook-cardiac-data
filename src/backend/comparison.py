@@ -1,17 +1,19 @@
-"""AI 분할과 전문가 윤곽의 비교 수치, 겹친 영상.
+"""AI 분할과 전문가 윤곽의 비교 수치 (LLM 참고 코멘트에 보내는 값).
 
 마스크는 부위 이름을 키로 한 dict로 다룬다. 값은 원본과 같은 크기의 2차원 배열이며
 0이 아닌 픽셀이 해당 부위다. 예: {"lv_cavity": mask}
 
 전문가 윤곽은 일부 영상의 좌심실에만 있다. 윤곽이 없는 부위는 AI 결과만 담는다.
+수치는 화면의 'AI vs Expert' 평가와 같은 함수(ai_evaluation.compare_masks)로 계산한다.
+영상은 만들지도 보내지도 않는다. 실제 병원 영상이라면 외부 서비스로 보낼 수 없기 때문이다.
 """
 
 from __future__ import annotations
 
-import cv2
 import numpy as np
 
 from src.backend.llm import STRUCTURES
+from src.imaging import ai_evaluation
 from src.imaging.ai_batch_evaluation import LV_CAVITY, LV_MYO
 from src.imaging.ai_evaluation import expert_region_masks
 
@@ -19,8 +21,18 @@ from src.imaging.ai_evaluation import expert_region_masks
 AI_CLASS_IDS = {"lv_cavity": 1, "lv_myocardium": 2, "rv_cavity": 3}
 _EXPERT_REGION_NAMES = {LV_CAVITY: "lv_cavity", LV_MYO: "lv_myocardium"}
 
-_AI_COLOR = (0, 0, 255)  # BGR 빨강
-_EXPERT_COLOR = (0, 255, 0)  # BGR 초록
+# 겹침 정도 구분. LLM이 고르지 않고 이 기준값으로 앱이 정한다 (잠정값, 팀에서 확정 필요)
+OVERLAP_HIGH = 0.85
+OVERLAP_LOW = 0.70
+
+
+def overlap_level(dice: float | None) -> str:
+    """Dice로 겹침 정도를 high / medium / low로 나눈다. 비교 기준이 없으면 none."""
+    if dice is None:
+        return "none"
+    if dice >= OVERLAP_HIGH:
+        return "high"
+    return "medium" if dice >= OVERLAP_LOW else "low"
 
 
 def masks_from_labels(labels: np.ndarray) -> dict[str, np.ndarray]:
@@ -73,7 +85,8 @@ def compare_masks(
 ) -> dict:
     """부위별 수치. pixel_spacing(mm)을 주면 면적을 mm²로도 담는다.
 
-    전문가 윤곽이 있는 부위: dice, AI·전문가 면적, 한쪽에만 있는 영역
+    전문가 윤곽이 있는 부위: dice, iou, 겹침 구분, AI·전문가 면적, 면적 차이·오차율,
+        겹친 영역(true_positive)과 한쪽에만 있는 영역(false_positive=AI에만, false_negative=전문가에만)
     없는 부위: AI 면적만 (expert_available=False)
     """
     if not ai_masks:
@@ -89,14 +102,20 @@ def compare_masks(
         entry = {"expert_available": expert is not None}
         areas = {"ai_area": int(ai.sum())}
         if expert is not None:
+            scores = ai_evaluation.compare_masks(ai, expert)
+            entry["dice"] = round(scores["dice"], 4)
+            entry["iou"] = round(scores["iou"], 4)
+            entry["overlap"] = overlap_level(entry["dice"])
+            entry["area_error_percent"] = round(scores["area_error_percent"], 2)
             areas.update(
-                expert_area=int(expert.sum()),
-                ai_only=int((ai & ~expert).sum()),
-                expert_only=int((expert & ~ai).sum()),
+                expert_area=scores["expert_area"],
+                area_difference=scores["area_difference"],  # AI - 전문가
+                true_positive=scores["true_positive"],
+                false_positive=scores["false_positive"],
+                false_negative=scores["false_negative"],
             )
-            total = areas["ai_area"] + areas["expert_area"]
-            overlap = int((ai & expert).sum())
-            entry["dice"] = round(2 * overlap / total, 4) if total else None
+        else:
+            entry["overlap"] = overlap_level(None)
         entry.update({f"{key}_px": value for key, value in areas.items()})
         if pixel_spacing is not None:
             entry.update(
@@ -109,36 +128,26 @@ def compare_masks(
     return metrics
 
 
-def _png(image: np.ndarray) -> bytes:
-    ok, buffer = cv2.imencode(".png", image)
-    if not ok:
-        raise ValueError("PNG 영상을 만들 수 없습니다.")
-    return buffer.tobytes()
+def case_validation_summary(batch_results: dict | None) -> dict | None:
+    """케이스 성능 검증(ai_batch_evaluation.run_case_evaluation) 결과를 LLM에 보낼 요약 수치로.
 
-
-def build_images(
-    image: np.ndarray, ai_masks: dict, expert_masks: dict | None = None
-) -> list[tuple[str, bytes]]:
-    """원본과 부위별 윤곽 영상을 (설명, PNG) 목록으로 만든다.
-
-    image: load_dicom이 돌려주는 0~255 uint8 2차원 영상
+    프레임별 표 전체 대신 개수·평균·최소·최대만 보낸다. 결과가 없으면 None.
     """
-    image = np.asarray(image)
-    if image.ndim != 2 or image.dtype != np.uint8:
-        raise ValueError("0~255(uint8) 2차원 영상이 필요합니다.")
-
-    images = [("원본", _png(image))]
-    for name, ai, expert in _structures(image.shape, ai_masks, expert_masks or {}):
-        overlay = cv2.cvtColor(image, cv2.COLOR_GRAY2BGR)
-        layers = [(ai, _AI_COLOR)]
-        label = f"{name} 윤곽: 빨강=AI (전문가 윤곽 없음)"
-        if expert is not None:
-            layers.append((expert, _EXPERT_COLOR))
-            label = f"{name} 윤곽: 빨강=AI, 초록=전문가"
-        for mask, color in layers:
-            contours, _ = cv2.findContours(
-                mask.astype(np.uint8), cv2.RETR_LIST, cv2.CHAIN_APPROX_NONE
-            )
-            cv2.drawContours(overlay, contours, -1, color, 1)
-        images.append((label, _png(overlay)))
-    return images
+    if not batch_results or not batch_results.get("rows"):
+        return None
+    dice = [float(row["Dice"]) for row in batch_results["rows"]]
+    iou = [float(row["IoU"]) for row in batch_results["rows"]]
+    errors = [float(row["절대 면적 오차(%)"]) for row in batch_results["rows"]]
+    return {
+        "region": _EXPERT_REGION_NAMES.get(batch_results["region"], batch_results["region"]),
+        "ai_class": batch_results["ai_class"],
+        "eligible_frames": batch_results["eligible_count"],
+        "evaluated_frames": len(dice),
+        "failed_frames": len(batch_results.get("errors", [])),
+        "mean_dice": round(sum(dice) / len(dice), 4),
+        "min_dice": round(min(dice), 4),
+        "max_dice": round(max(dice), 4),
+        "mean_iou": round(sum(iou) / len(iou), 4),
+        "mean_area_error_percent": round(sum(errors) / len(errors), 2),
+        "frames_below_low": sum(value < OVERLAP_LOW for value in dice),
+    }

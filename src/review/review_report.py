@@ -144,7 +144,7 @@ def report_to_markdown(report: dict) -> str:
             lines.append(f"  {m['ai']}")
     ai = report.get("ai") or {}
     if ai.get("review_count"):
-        lines += ["", "## AI 결과 검토",
+        lines += ["", "## AI 분할 결과 판정",
                   f"- 모델: {', '.join(ai['models'])}",
                   "- 판단: " + ", ".join(f"{k} {v}건" for k, v in ai["counts"].items()),
                   ]

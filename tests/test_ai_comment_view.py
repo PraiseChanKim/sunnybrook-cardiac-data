@@ -28,16 +28,19 @@ def app():
         contours={"inner": inner} if st.session_state.get("expert", True) else {},
         user=User(),
         role=st.session_state.get("role", "reviewer"),
+        frame_info={"slice": 3, "slice_count": 10, "phase": 1, "phase_count": 20, "phase_label": "ED"},
     )
 
 
 OPINION = {
     "opinion": {
         "summary": "요약 문장",
-        "structures": [{"name": "lv_cavity", "agreement": "good", "comment": "설명"}],
-        "check_points": ["좌측 경계"],
+        "structures": [{"name": "lv_cavity", "explanation": "부위 설명"}],
+        "possibilities": [{"statement": "좁게 칠했을 수 있습니다.", "basis": "dice=0.8"}],
+        "check_points": ["내강 경계"],
         "limitations": "한 장",
     },
+    "instruction": llm.DEFAULT_INSTRUCTION,
     "model": "test-model",
     "requested_at": "2026-12-09T00:00:00+00:00",
 }
@@ -56,8 +59,8 @@ def backend(monkeypatch):
         state["saved"] = {"record_id": "analysis_x", **values}
         return state["saved"]
 
-    def get_or_create(uid, case_id, record_id, images, *, refresh=False):
-        state["calls"].append((refresh, [label for label, _ in images]))
+    def get_or_create(uid, case_id, record_id, *, refresh=False):
+        state["calls"].append(refresh)
         return OPINION
 
     monkeypatch.setattr(analysis, "list_analyses", list_analyses)
@@ -86,10 +89,21 @@ def test_reviewer_creates_comment_and_sees_it(backend):
     at.button[0].click().run()
 
     assert not at.exception
-    assert backend["calls"][0][0] is False
-    assert backend["saved"]["metrics"]["lv_cavity"]["expert_available"] is True
-    assert "요약 문장" in texts(at.markdown)
-    assert "진단이 아니며" in texts(at.caption)
+    assert backend["calls"][0] is False
+    payload = backend["saved"]["metrics"]
+    assert payload["structures"]["lv_cavity"]["expert_available"] is True
+    assert payload["frame"]["phase_label"] == "ED"  # 영상 대신 프레임 위치를 수치로
+    assert "요약 문장" in texts(at.markdown) and "좁게 칠했을 수 있습니다" in texts(at.markdown)
+    assert "영상을 보지 않고 수치 정보를 토대로" in texts(at.caption)
+
+
+def test_old_format_comment_is_not_shown(backend, monkeypatch):
+    # 예전 요청 문구(영상을 보내던 때)로 받은 코멘트는 보여주지 않는다
+    at = run()
+    at.button[0].click().run()
+    monkeypatch.setattr(analysis, "list_opinions", lambda *a: [{**OPINION, "instruction": "old"}])
+    at = run()
+    assert at.button[0].label == "LLM 설명 받기"
 
 
 def test_saved_comment_is_shown_without_calling(backend):
@@ -107,8 +121,8 @@ def test_frame_without_expert_contour_uses_ai_only(backend):
     at = run(expert=False)
     assert "AI 결과만 설명하는 부위" in texts(at.caption)
     at.button[0].click().run()
-    assert backend["saved"]["metrics"]["lv_cavity"]["expert_available"] is False
-    assert "전문가 윤곽 없음" in backend["calls"][0][1][1]
+    entry = backend["saved"]["metrics"]["structures"]["lv_cavity"]
+    assert entry["expert_available"] is False and entry["overlap"] == "none"
 
 
 def test_non_reviewer_cannot_create(backend):

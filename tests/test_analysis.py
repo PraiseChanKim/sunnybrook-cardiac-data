@@ -70,7 +70,7 @@ class FakeLLM:
     def __init__(self):
         self.calls = []
 
-    def __call__(self, images, metrics):
+    def __call__(self, metrics):
         self.calls.append(metrics)
         return {
             "opinion": {"summary": f"의견 {len(self.calls)}"},
@@ -92,7 +92,7 @@ def save(db, actor="rev", **changes):
 
 def opinion(db, record_id, request, actor="rev", **kwargs):
     return analysis.get_or_create_opinion(
-        actor, "C1", record_id, [], db=db, request=request, **kwargs
+        actor, "C1", record_id, db=db, request=request, **kwargs
     )
 
 
@@ -151,7 +151,7 @@ def test_failed_call_saves_nothing():
     db = FakeDB()
     record_id = save(db)["record_id"]
 
-    def fail(images, metrics):
+    def fail(metrics):
         raise llm.LLMError("실패")
 
     with pytest.raises(llm.LLMError):

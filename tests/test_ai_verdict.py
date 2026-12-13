@@ -1,4 +1,4 @@
-"""LLM 코멘트 아래 'AI 결과 판정' 칸 테스트 — python -m pytest tests/test_ai_verdict.py -v
+"""LLM 코멘트 아래 'AI 분할 결과 판정' 칸 테스트 — python -m pytest tests/test_ai_verdict.py -v
 
 Firebase 없이 메모리 저장소를 끼워서, 검토자가 AI 결과를 판정하면 검토 메모로 저장되는지 확인한다.
 """
