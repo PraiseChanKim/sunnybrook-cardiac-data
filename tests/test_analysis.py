@@ -163,3 +163,17 @@ def test_failed_call_saves_nothing():
 def test_unknown_record_is_rejected(record_id):
     with pytest.raises(analysis.AnalysisError):
         opinion(FakeDB(), record_id, FakeLLM())
+
+
+def test_other_reviewer_cannot_save_or_request_on_completed_case():
+    """완료된 케이스는 다른 검토자에게도 보이지만 읽기 전용이다. 저장과 LLM 호출은 담당 검토자만."""
+    db = FakeDB()
+    db.store[f"{cases.CASES_COLLECTION}/C1"]["status"] = "completed"
+    with pytest.raises(PermissionDenied):
+        save(db, "other")
+
+    record = save(db)  # 담당 검토자는 된다
+    request = FakeLLM()
+    with pytest.raises(PermissionDenied):
+        opinion(db, record["record_id"], request, "other")
+    assert request.calls == []

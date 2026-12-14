@@ -3,8 +3,10 @@
 Firebase·Streamlit 없이 동작하는 순수 함수 모듈입니다.
 메모는 dict로 만들고, 백엔드(Firestore)에서는 돌려받은 dict를 그대로 저장하면 됩니다.
 
-- 메모 작성: 검토 중이거나 완료된 케이스의 담당 검토자 (완료 후 작성은 after_completion 표시)
-- 메모 수정: 작성자 본인만, 이전 내용은 edits 목록에 남김 (완료 후 수정도 표시)
+- 메모 작성: 검토 중인 케이스의 담당 검토자. 완료된 케이스는 읽기 전용이고, 고치려면 관리 담당자가
+  '완료 후 재검토'(사유 필수, 이력에 남음)로 다시 연 뒤에 쓴다. (2026-12-14 변경: 병원 시스템처럼 확정 기록은
+  재검토 절차 없이 바뀌지 않게 함. 예전에 완료 후 쓴 메모의 after_completion 표시는 리포트에 그대로 남는다)
+- 메모 수정: 작성자 본인만, 이전 내용은 edits 목록에 남김
 - 처리 기록 연결(선택): imaging 파트의 processing_record를 받으면
   algorithm·params·frame을 메모에 함께 저장 → "어떤 처리 결과를 보고 쓴 메모인지" 추적
 """
@@ -20,15 +22,11 @@ MAX_MEMO_LENGTH = 2000
 
 
 def can_write_memo(case: dict, user_uid: str, user_role: str) -> bool:
-    """메모 작성·수정 가능 여부.
+    """메모 작성·수정·삭제 가능 여부: 검토 중인 케이스의 담당 검토자만.
 
-    검토 중(review_status.can_edit_memo)이거나, 완료된 케이스의 담당 검토자.
-    완료 후에도 소견을 덧붙이거나 고칠 수 있고, 대신 기록에 '완료 후'로 표시한다.
+    완료된 케이스는 읽기 전용이다. 완료 후 고치려면 재검토(reopen)로 '검토 중'으로 되돌려야 한다.
     """
-    if can_edit_memo(case, user_uid, user_role):
-        return True
-    return (case.get("status") == COMPLETED and user_role == REVIEWER
-            and case.get("assignee") == user_uid)
+    return can_edit_memo(case, user_uid, user_role)
 
 
 class MemoError(Exception):
@@ -76,7 +74,7 @@ def create_memo(
 ) -> dict:
     """새 메모 dict를 만든다. 작성할 수 없으면 MemoError."""
     if not can_write_memo(case, user_uid, user_role):
-        raise MemoError("검토 중이거나 완료된 케이스의 담당 검토자만 메모를 작성할 수 있습니다.")
+        raise MemoError("검토 중인 케이스의 담당 검토자만 메모를 작성할 수 있습니다. 완료된 케이스는 재검토로 다시 열어야 합니다.")
 
     return {
         "memo_id": memo_id or f"memo_{uuid.uuid4().hex[:8]}",
@@ -105,7 +103,7 @@ def edit_memo(
     if memo.get("by") != user_uid:
         raise MemoError("메모 작성자만 수정할 수 있습니다.")
     if not can_write_memo(case, user_uid, user_role):
-        raise MemoError("검토 중이거나 완료된 케이스에서만 메모를 수정할 수 있습니다.")
+        raise MemoError("검토 중인 케이스에서만 메모를 수정할 수 있습니다. 완료된 케이스는 재검토로 다시 열어야 합니다.")
 
     text = _check_text(new_text)
     if text == memo["text"]:
@@ -129,7 +127,7 @@ def check_delete_memo(case: dict, memo: dict, user_uid: str, user_role: str) -> 
     if memo.get("by") != user_uid:
         raise MemoError("메모 작성자만 지울 수 있습니다.")
     if not can_write_memo(case, user_uid, user_role):
-        raise MemoError("검토 중이거나 완료된 케이스에서만 메모를 지울 수 있습니다.")
+        raise MemoError("검토 중인 케이스에서만 메모를 지울 수 있습니다. 완료된 케이스는 재검토로 다시 열어야 합니다.")
 
 
 def describe_processing(memo: dict) -> str:

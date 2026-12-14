@@ -99,7 +99,9 @@ def test_inputs_not_modified():
 
 def test_after_completion_memo_marked_in_report():
     case, memos, history = run_scenario()
-    extra = create_memo(case, "rev1", REVIEWER, "완료 후 다시 보니 추가 소견", now=at(30))
+    # 2026-12-14부터 완료 후에는 메모를 쓸 수 없다. 예전에 완료 후 쓴 기록이 리포트에 계속 표시되는지만 확인한다.
+    extra = create_memo({**case, "status": "in_review"}, "rev1", REVIEWER, "완료 후 다시 보니 추가 소견", now=at(30))
+    extra["after_completion"] = True
     rep = build_report(case, memos + [extra], history, generated_by="admin1")
     assert rep["after_completion_count"] == 1
     assert "[완료 후 추가]" in report_to_markdown(rep)
