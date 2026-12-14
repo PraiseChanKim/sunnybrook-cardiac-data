@@ -37,7 +37,11 @@ def _now_iso(now: datetime | None) -> str:
 def _require_assignee(actor_uid: str, case_id: str, db) -> dict:
     """저장과 LLM 호출은 담당 검토자만 할 수 있다."""
     users.require_role(actor_uid, users.REVIEWER, db=db)
-    return cases.get_case(actor_uid, case_id, db=db)
+    case = cases.get_case(actor_uid, case_id, db=db)
+    # 완료된 케이스는 다른 검토자에게도 보이지만(읽기 전용), 저장과 LLM 호출은 담당 검토자만 한다
+    if case.get("assignee") != actor_uid:
+        raise users.PermissionDenied("이 케이스의 담당 검토자만 분석 결과를 저장하거나 LLM 의견을 요청할 수 있습니다.")
+    return case
 
 
 def _analyses(db, case_id: str):

@@ -44,7 +44,7 @@ git clone https://github.com/PraiseChanKim/sunnybrook-cardiac-data.git
 
 LLM 참고 의견을 쓰려면 보내기 전에 `secrets.toml`의 `[gemini]`를 채운다([README](../README.md#llm-참고-의견-설정)). 설정을 바꾸면 다시 보내고 서비스를 다시 시작한다.
 
-분할 AI 모델 파일(`models/cine_model.onnx`)은 git에 올리지 않는다. 서버로 보내는 방법은 아직 정하지 않았고 `upload.sh`는 이 파일을 보내지 않는다.
+분할 AI 모델 파일(`models/cine_model.onnx`)은 git에 올리지 않고 `upload.sh`도 보내지 않는다. 서버의 저장소 폴더 `models/`에 `scp`로 직접 넣어 두며(현재 배포 서버에는 있다), 파일은 팀원에게 따로 전달받는다.
 
 ```bash
 bash deploy/upload.sh ~/.ssh/<키이름>.pem <포트> s.jedutools.io
@@ -80,7 +80,7 @@ ssh -i ~/.ssh/<키이름>.pem -p <포트> -N -L 3000:localhost:3000 ubuntu@s.jed
 ```
 
 ### 외부 접속
-**아직 확인하지 못했다.** 서버의 3000번 포트를 외부에 여는 방법과 접속 주소를 확인한 뒤 여기에 적는다. SSH 터널은 키가 있는 사람만 쓸 수 있어 제출용 접속 주소가 될 수 없다.
+JCloud 콘솔의 **접속 주소** 표에서 서버 내부 포트 3000이 공인 포트로 연결된다(2026-12 기준 44045). 주소는 `http://s.jedutools.io:<공인 포트>`이며, 개발 컴퓨터에서 응답(200)과 상태 확인(`/_stcore/health`)을 확인했다. 제출 전에 학교 밖 네트워크에서도 접속되는지 한 번 더 확인한다.
 
 ## 8. 업데이트와 문제 확인
 
@@ -98,7 +98,7 @@ ssh -i ~/.ssh/<키이름>.pem -p <포트> -N -L 3000:localhost:3000 ubuntu@s.jed
 - `secrets.toml`에는 Firebase 서비스 계정 키가 있다. 서버와 개발 컴퓨터 밖에 복사하지 않는다.
 
 ## 10. 배포 확인 목록
-- [ ] 학교 밖 네트워크에서 접속된다
+- [ ] 학교 밖 네트워크에서 접속된다 (개발 컴퓨터에서는 확인함)
 - [ ] 로그인과 로그아웃이 된다
 - [ ] 영상이 보이고 영상 처리가 된다
 - [ ] 서버를 다시 시작해도 접속된다

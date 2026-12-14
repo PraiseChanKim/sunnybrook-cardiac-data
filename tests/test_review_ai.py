@@ -58,9 +58,10 @@ def test_unknown_verdict_and_wrong_people():
         save_ai_review(case(), "admin1", ADMIN, APPROVE, "", AI)
 
 
-def test_after_completion_ai_review_is_flagged():
-    r = save_ai_review(case("completed"), "rev1", REVIEWER, REJECT, "다시 보니 경계 오류", AI)
-    assert r.memo["after_completion"] is True and r.case["status"] == "completed"
+def test_completed_case_cannot_get_new_ai_review_until_reopened():
+    # 2026-12-14: 완료된 케이스는 읽기 전용이다. 고치려면 재검토(reopen)로 다시 열어야 한다.
+    with pytest.raises((MemoError, TransitionError)):
+        save_ai_review(case("completed"), "rev1", REVIEWER, REJECT, "다시 보니 경계 오류", AI)
 
 
 def test_describe_and_summary_and_report():
