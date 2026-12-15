@@ -62,9 +62,14 @@ def open_case(state, ctx, case_id, step) -> None:
 # ── 상태 바꾸기 (배정 · 다시 열기 · 재제출) ─────────────
 def change_status(state, ctx, action: str, ids, *, target: str | None = None, reason: str = "") -> None:
     uid = ctx.get("uid")
-    needed = users.REGISTRAR if action == "resubmit" else users.ADMIN
+    # 동작마다 할 수 있는 역할 (review_page.ACTION_ROLES). 화면의 역할이 그중 하나일 때만 진행한다.
+    allowed = review_page.ACTION_ROLES.get(action, ())
+    role = ctx.get("role")
+    if role not in allowed:
+        say(state, "error", "이 작업을 할 권한이 없습니다.")
+        return
     try:
-        review_page.check_role(uid, needed)  # 화면과 별개로 서버 역할 재확인
+        review_page.check_role(uid, role)  # 화면과 별개로 서버 역할 재확인
     except review_page.AccessDenied as error:
         say(state, "error", str(error))
         return
@@ -76,9 +81,9 @@ def change_status(state, ctx, action: str, ids, *, target: str | None = None, re
     for cid in ids:
         def change(case):
             if action == "resubmit":
-                r = apply_action(case, "resubmit", uid, users.REGISTRAR)
+                r = apply_action(case, "resubmit", uid, role)
             else:
-                r = apply_action(case, action, uid, users.ADMIN, assignee=target, reason=reason)
+                r = apply_action(case, action, uid, role, assignee=target, reason=reason)
             return Change(r.new_status, r.assignee, history=[r.history_entry])
         try:
             review_page.get_store().apply(cid, uid, change)

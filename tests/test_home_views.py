@@ -97,11 +97,19 @@ def test_assign_needs_reviewer_and_case(env):
     assert env["store"].cases[CASES[0]]["assignee"] == "rev2"
 
 
-def test_only_admin_can_assign(env):
+def test_registrar_assigns_from_the_assign_page(env):
     at = open_as(env, "reg1")
-    send(at, "ui_intake", "act", {"action": "assign", "ids": [CASES[0]], "target": "rev1"})
-    assert env["store"].cases == {}  # 서버가 등록 담당자의 배정을 막는다
-    assert at.session_state["pages_msg"][0] == "error"
+    at.radio(key="nav_page").set_value("배정").run()
+    assert MOUNTS["ui_assign"]["data"]["actions"]["done"] is None  # 다시 열기는 관리 담당자만
+    send(at, "ui_assign", "act", {"action": "assign", "ids": [CASES[0]], "target": "rev1"})
+    assert env["store"].cases[CASES[0]]["assignee"] == "rev1"
+    assert at.session_state["pages_msg"][0] == "success"
+
+
+def test_reviewer_cannot_assign(env):
+    at = open_as(env, "rev1")
+    send(at, "ui_mine", "act", {"action": "assign", "ids": [CASES[0]], "target": "rev1"})
+    assert env["store"].cases == {}  # 서버가 검토 담당자의 배정을 막는다
 
 
 def test_reviewer_my_work_shows_revision_reason(env):

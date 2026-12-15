@@ -102,3 +102,28 @@ def test_open_case_supports_supplement_step(store):
     assert state["case_pick"] == "C1" and state["case_step"] == 3 and state["nav_page"] == "케이스"
     pages_events.handle(event("open_case", {"case_id": "C1", "step": 9}, "e2"), ctx, state)
     assert state["case_step"] == 2  # 알 수 없는 단계는 2단계로
+
+
+def test_registrar_can_assign_and_reassign_but_not_reopen(store):
+    ctx = {"uid": "reg1", "role": "registrar", "case_ids": ["C1", "C2"]}
+    state = {}
+    pages_events.handle(event("act", {"action": "assign", "ids": ["C1"], "target": "rev1"}, "a1"), ctx, state)
+    assert store.cases["C1"]["status"] == "assigned" and store.cases["C1"]["assignee"] == "rev1"
+    pages_events.handle(event("act", {"action": "reassign", "ids": ["C1"], "target": "rev2"}, "a2"), ctx, state)
+    assert store.cases["C1"]["assignee"] == "rev2" and state["pages_msg"][0] == "success"
+    store.apply("C2", "admin1", lambda case: Change("completed", "rev1"))
+    pages_events.handle(event("act", {"action": "reopen", "ids": ["C2"], "reason": "다시"}, "a3"), ctx, state)
+    assert store.cases["C2"]["status"] == "completed" and state["pages_msg"][0] == "error"
+
+
+def test_reviewer_cannot_assign_from_the_board(store):
+    ctx = {"uid": "rev1", "role": "reviewer", "case_ids": ["C1"]}
+    state = {}
+    pages_events.handle(event("act", {"action": "assign", "ids": ["C1"], "target": "rev1"}, "b1"), ctx, state)
+    assert store.cases == {} and state["pages_msg"][0] == "error"
+
+
+def test_assign_board_hides_reopen_for_registrar():
+    assert assign_view.actions_for(users.ADMIN)["done"]["event"] == "reopen"
+    reg = assign_view.actions_for(users.REGISTRAR)
+    assert reg["done"] is None and reg["todo"]["event"] == "assign" and reg["doing"]["event"] == "reassign"
