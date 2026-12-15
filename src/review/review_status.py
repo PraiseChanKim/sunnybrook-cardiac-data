@@ -10,7 +10,8 @@ apply_action()의 결과(new_status, history_entry)만 저장하면 됩니다.
     검토 중 --request_revision--> 보완 요청(REVISION)
     보완 요청 --resubmit--> 검토 중
     완료 --reopen--> 검토 중   (사유 필수, 이력에 남음)
-    배정·검토 중 --reassign--> 배정   (관리 담당자가 담당 검토자를 바꿈, 기존 메모는 남음)
+    배정·검토 중 --reassign--> 배정   (관리·등록 담당자가 담당 검토자를 바꿈, 기존 메모는 남음)
+    배정(assign)·재배정(reassign)은 관리 담당자와 등록 담당자가 할 수 있다.
 """
 
 from __future__ import annotations
@@ -34,7 +35,7 @@ STATUS_LABELS = {
 }
 
 # ── 역할 ──────────────────────────────────────────────
-REGISTRAR = "registrar"  # 등록 담당자: 케이스·영상 접수
+REGISTRAR = "registrar"  # 등록 담당자: 케이스·영상 접수, 검토자 배정
 REVIEWER = "reviewer"    # 검토 담당자: 처리·비교·메모
 ADMIN = "admin"          # 관리 담당자: 배정·진행 현황
 
@@ -58,7 +59,7 @@ class Rule:
 
 
 RULES: dict[str, Rule] = {
-    "assign": Rule(RECEIVED, ASSIGNED, frozenset({ADMIN})),
+    "assign": Rule(RECEIVED, ASSIGNED, frozenset({ADMIN, REGISTRAR})),
     "start": Rule(ASSIGNED, IN_REVIEW, frozenset({REVIEWER}), assignee_only=True),
     "complete": Rule(IN_REVIEW, COMPLETED, frozenset({REVIEWER}), assignee_only=True),
     "request_revision": Rule(
@@ -67,7 +68,7 @@ RULES: dict[str, Rule] = {
     "resubmit": Rule(REVISION, IN_REVIEW, frozenset({REGISTRAR})),
     "reopen": Rule(COMPLETED, IN_REVIEW, frozenset({ADMIN}), reason_required=True),
     # [재배정 추가] 새 담당자는 '배정'부터 다시 시작한다. 사유는 선택.
-    "reassign": Rule(ASSIGNED, ASSIGNED, frozenset({ADMIN}), also_from=frozenset({IN_REVIEW})),
+    "reassign": Rule(ASSIGNED, ASSIGNED, frozenset({ADMIN, REGISTRAR}), also_from=frozenset({IN_REVIEW})),
 }
 
 ACTION_LABELS = {

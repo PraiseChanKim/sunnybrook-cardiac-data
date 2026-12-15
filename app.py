@@ -157,7 +157,7 @@ case_ids = [case.name for case in cases]
 # ------------------------------------------
 
 if page == "배정":
-    render_assign(case_ids, user, train_dir=TRAIN_DIR)
+    render_assign(case_ids, user, role, train_dir=TRAIN_DIR)
 
 elif page == "내 업무":
     render_my_work(case_ids, user, train_dir=TRAIN_DIR)

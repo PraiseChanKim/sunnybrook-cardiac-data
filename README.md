@@ -63,7 +63,7 @@ cp .streamlit/secrets.toml.example .streamlit/secrets.toml
 
 | `role` 값 | 담당 | 메뉴 |
 |---|---|---|
-| `registrar` | 등록 담당자 | 접수, 케이스 |
+| `registrar` | 등록 담당자 | 접수, 배정, 케이스 |
 | `reviewer` | 검토 담당자 | 내 업무, 케이스 |
 | `admin` | 관리 담당자 | 배정, 케이스, 접수, 사용자 |
 | (Guest) | 로그인 없이 둘러보기 | 둘러보기, 케이스 |

@@ -56,10 +56,16 @@ def test_reassign_needs_new_assignee(assignee):
                      assignee=assignee)
 
 
-@pytest.mark.parametrize("role,uid", [(REVIEWER, "rev1"), (REGISTRAR, "reg1")])
-def test_only_admin_can_reassign(role, uid):
+def test_reviewer_cannot_reassign():
     with pytest.raises(TransitionError, match="권한"):
-        apply_action(make_case(IN_REVIEW, "rev1"), "reassign", uid, role, assignee="rev2")
+        apply_action(make_case(IN_REVIEW, "rev1"), "reassign", "rev1", REVIEWER, assignee="rev2")
+
+
+def test_registrar_can_assign_and_reassign():
+    r = apply_action(make_case(RECEIVED), "assign", "reg1", REGISTRAR, assignee="rev1")
+    assert r.new_status == ASSIGNED and r.assignee == "rev1"
+    r = apply_action(make_case(IN_REVIEW, "rev1"), "reassign", "reg1", REGISTRAR, assignee="rev2")
+    assert r.new_status == ASSIGNED and r.assignee == "rev2"
 
 
 @pytest.mark.parametrize("status", [RECEIVED, REVISION, COMPLETED])

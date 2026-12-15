@@ -65,7 +65,7 @@ def test_visitor_sees_only_login_form(stored_role):
 @pytest.mark.parametrize(
     "role,menu",
     [
-        (users.REGISTRAR, ["접수", "케이스"]),
+        (users.REGISTRAR, ["접수", "배정", "케이스"]),
         (users.REVIEWER, ["내 업무", "케이스"]),
         (users.ADMIN, ["배정", "케이스", "접수", "사용자"]),
     ],

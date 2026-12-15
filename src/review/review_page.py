@@ -48,7 +48,7 @@ ALGORITHM_KEYS = {"CLAHE": "clahe", "Gaussian Blur": "gaussian_blur", "Canny Edg
 
 # 동작별로 서버에서 다시 확인할 역할
 ACTION_ROLES = {
-    "assign": (ADMIN,), "reopen": (ADMIN,), "reassign": (ADMIN,),
+    "assign": (ADMIN, REGISTRAR), "reopen": (ADMIN,), "reassign": (ADMIN, REGISTRAR),
     "start": (REVIEWER,), "complete": (REVIEWER,), "request_revision": (REVIEWER,),
     "resubmit": (REGISTRAR,),
 }

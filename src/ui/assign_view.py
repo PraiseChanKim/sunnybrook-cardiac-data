@@ -1,10 +1,11 @@
-"""케이스 배정 관리 (관리 담당자 첫 화면).
+"""케이스 배정 관리 (관리 담당자 첫 화면, 등록 담당자도 접수 다음에 쓴다).
 
 시안: personal/han/design/ia-redesign.html 의 '배정'
 - 위: 검토 담당자별 업무량 막대 (검토 중, 재검토 요청, 검토 완료). 누르면 배정 대상으로 고르고,
   그 사람이 맡은 케이스만 강조하고 다른 사람 케이스는 흐리게 한다. 다시 누르면 선택 해제.
 - 탭: 검토 전, 검토 중, 재검토 요청, 검토 완료
 - 표에서 여러 건을 골라 맨 아래 한 줄로 배정 / 담당자 변경 / 다시 열기
+  (다시 열기는 관리 담당자만. 등록 담당자는 배정과 담당자 변경만 한다)
 - 화면은 components/pages_ui.*가 시안 그대로 그린다. 상태 변경은 components/pages_events.py가
   검토 규칙(apply_action)과 서버 역할 재확인(check_role)을 그대로 따라 처리한다.
 """
@@ -65,7 +66,15 @@ def reviewer_counts(states: list[dict], uid: str) -> tuple[int, int, int]:
             sum(s == "completed" for s in mine))
 
 
-def build_page(states: list[dict], names: dict, reviewers: list[str], train_dir) -> dict:
+def actions_for(role: str) -> dict:
+    """역할별 맨 아래 동작. 등록 담당자는 다시 열기를 할 수 없다 (검토 규칙 reopen)."""
+    if role == users.ADMIN:
+        return ACTIONS
+    return {**ACTIONS, "done": None}
+
+
+def build_page(states: list[dict], names: dict, reviewers: list[str], train_dir,
+               role: str = users.ADMIN) -> dict:
     """컴포넌트에 보낼 값 (시안 renderRows, renderReviewers)."""
     reviewers = sorted(reviewers, key=lambda uid: (sum(reviewer_counts(states, uid)[:2]), names.get(uid, uid)))
     groups = {t[0]: [s for s in states if _status(s) in t[2]] for t in TABS}
@@ -83,13 +92,13 @@ def build_page(states: list[dict], names: dict, reviewers: list[str], train_dir)
                  for uid in reviewers],
         "teamEmpty": "" if reviewers else "검토 담당자 역할을 가진 계정이 없습니다. 사용자 관리에서 먼저 지정하세요.",
         "tabs": [{"key": t[0], "label": t[1], "dot": t[3], "count": len(groups[t[0]])} for t in TABS],
-        "cols": list(COLS), "check": True, "rows": rows, "actions": ACTIONS, "hint": "보기만 가능",
+        "cols": list(COLS), "check": True, "rows": rows, "actions": actions_for(role), "hint": "보기만 가능",
         "version": zlib.crc32(repr([(s["case_id"], _status(s), s.get("assignee")) for s in states]).encode()),
         "fixKey": repr({k: len(v) for k, v in groups.items()}),
     }
 
 
-def render_assign(case_ids: list[str], user, *, train_dir) -> None:
+def render_assign(case_ids: list[str], user, role: str = users.ADMIN, *, train_dir) -> None:
     store = review_page.get_store()
     try:
         states = store.get_cases(case_ids)
@@ -98,5 +107,5 @@ def render_assign(case_ids: list[str], user, *, train_dir) -> None:
     except ReviewStoreError as error:
         st.error(str(error))
         return
-    pages_ui.mount("page", build_page(states, names, reviewers, train_dir), key="ui_assign",
-                   ctx={"uid": user.uid, "role": users.ADMIN, "case_ids": list(case_ids)})
+    pages_ui.mount("page", build_page(states, names, reviewers, train_dir, role), key="ui_assign",
+                   ctx={"uid": user.uid, "role": role, "case_ids": list(case_ids)})
